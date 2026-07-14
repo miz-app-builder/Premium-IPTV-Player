@@ -1,0 +1,59 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { Toaster } from '@/components/ui/toaster';
+import { TooltipProvider } from '@/components/ui/tooltip';
+import NotFound from '@/pages/not-found';
+import { Route, Switch, Router as WouterRouter } from 'wouter';
+
+import { SidebarShell } from '@/components/layout/sidebar-shell';
+import Home from '@/pages/home';
+import AccountsPage from '@/pages/accounts';
+import LivePage from '@/pages/live';
+import MoviesPage from '@/pages/movies';
+import SeriesPage from '@/pages/series';
+import SearchPage from '@/pages/search';
+import FavoritesPage from '@/pages/favorites';
+import PlayerPage from '@/pages/player';
+import SettingsPage from '@/pages/settings';
+
+const queryClient = new QueryClient({
+  defaultOptions: {
+    queries: {
+      retry: 1,
+      refetchOnWindowFocus: false,
+    },
+  },
+});
+
+function Router() {
+  return (
+    <SidebarShell>
+      <Switch>
+        <Route path="/" component={Home} />
+        <Route path="/accounts" component={AccountsPage} />
+        <Route path="/live" component={LivePage} />
+        <Route path="/movies" component={MoviesPage} />
+        <Route path="/series" component={SeriesPage} />
+        <Route path="/search" component={SearchPage} />
+        <Route path="/favorites" component={FavoritesPage} />
+        <Route path="/player" component={PlayerPage} />
+        <Route path="/settings" component={SettingsPage} />
+        <Route component={NotFound} />
+      </Switch>
+    </SidebarShell>
+  );
+}
+
+function App() {
+  return (
+    <QueryClientProvider client={queryClient}>
+      <TooltipProvider>
+        <WouterRouter base={import.meta.env.BASE_URL.replace(/\/$/, '')}>
+          <Router />
+        </WouterRouter>
+        <Toaster />
+      </TooltipProvider>
+    </QueryClientProvider>
+  );
+}
+
+export default App;

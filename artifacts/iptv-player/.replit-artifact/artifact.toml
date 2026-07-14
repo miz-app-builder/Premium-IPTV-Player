@@ -1,0 +1,27 @@
+kind = "web"
+previewPath = "/"
+title = "Premium IPTV Player"
+version = "1.0.0"
+id = "artifacts/iptv-player"
+router = "path"
+
+[[services]]
+name = "web"
+paths = [ "/" ]
+localPort = 19315
+
+[services.development]
+run = "pnpm --filter @workspace/iptv-player run dev"
+
+[services.production]
+build = [ "pnpm", "--filter", "@workspace/iptv-player", "run", "build" ]
+serve = "static"
+publicDir = "artifacts/iptv-player/dist/public"
+
+[[services.production.rewrites]]
+from = "/*"
+to = "/index.html"
+
+[services.env]
+PORT = "19315"
+BASE_PATH = "/"

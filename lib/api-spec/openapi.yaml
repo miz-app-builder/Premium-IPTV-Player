@@ -1,22 +1,39 @@
 openapi: 3.1.0
 info:
-  # Do not change the title, if the title changes, the import paths will be broken
   title: Api
   version: 0.1.0
-  description: API specification
+  description: Premium IPTV Player API
 servers:
   - url: /api
     description: Base API path
 tags:
   - name: health
     description: Health operations
+  - name: accounts
+    description: Playlist account management
+  - name: channels
+    description: Live TV channels
+  - name: movies
+    description: VOD movies
+  - name: series
+    description: VOD series
+  - name: favorites
+    description: User favorites
+  - name: progress
+    description: Watch progress and continue watching
+  - name: search
+    description: Global search
+  - name: settings
+    description: User settings
+  - name: dashboard
+    description: Dashboard summaries
+
 paths:
   /healthz:
     get:
       operationId: healthCheck
       tags: [health]
       summary: Health check
-      description: Returns server health status
       responses:
         "200":
           description: Healthy
@@ -24,6 +41,667 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/HealthStatus"
+
+  # ── Accounts ──────────────────────────────────────────────────────────────
+  /accounts:
+    get:
+      operationId: listAccounts
+      tags: [accounts]
+      summary: List all playlist accounts
+      responses:
+        "200":
+          description: List of accounts
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Account"
+    post:
+      operationId: createAccount
+      tags: [accounts]
+      summary: Add a new playlist account
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AccountInput"
+      responses:
+        "201":
+          description: Created account
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Account"
+        "400":
+          description: Validation error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /accounts/{id}:
+    get:
+      operationId: getAccount
+      tags: [accounts]
+      summary: Get account by ID
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Account details
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Account"
+        "404":
+          description: Not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+    delete:
+      operationId: deleteAccount
+      tags: [accounts]
+      summary: Delete an account and all its content
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "204":
+          description: Deleted
+
+  /accounts/{id}/sync:
+    post:
+      operationId: syncAccount
+      tags: [accounts]
+      summary: Sync/refresh playlist for an account
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Sync result
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SyncResult"
+        "404":
+          description: Not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  # ── Channels ───────────────────────────────────────────────────────────────
+  /channels:
+    get:
+      operationId: listChannels
+      tags: [channels]
+      summary: List live TV channels
+      parameters:
+        - name: accountId
+          in: query
+          schema:
+            type: integer
+        - name: category
+          in: query
+          schema:
+            type: string
+        - name: search
+          in: query
+          schema:
+            type: string
+        - name: favoritesOnly
+          in: query
+          schema:
+            type: boolean
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            default: 50
+        - name: offset
+          in: query
+          schema:
+            type: integer
+            default: 0
+      responses:
+        "200":
+          description: List of channels
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ChannelList"
+
+  /channels/categories:
+    get:
+      operationId: listChannelCategories
+      tags: [channels]
+      summary: List channel categories
+      parameters:
+        - name: accountId
+          in: query
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: List of categories
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Category"
+
+  /channels/recent:
+    get:
+      operationId: listRecentChannels
+      tags: [channels]
+      summary: Get recently watched channels
+      parameters:
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            default: 10
+      responses:
+        "200":
+          description: Recently watched channels
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Channel"
+
+  /channels/{id}:
+    get:
+      operationId: getChannel
+      tags: [channels]
+      summary: Get channel by ID
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Channel details
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Channel"
+        "404":
+          description: Not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  # ── Movies ─────────────────────────────────────────────────────────────────
+  /movies:
+    get:
+      operationId: listMovies
+      tags: [movies]
+      summary: List VOD movies
+      parameters:
+        - name: accountId
+          in: query
+          schema:
+            type: integer
+        - name: category
+          in: query
+          schema:
+            type: string
+        - name: search
+          in: query
+          schema:
+            type: string
+        - name: favoritesOnly
+          in: query
+          schema:
+            type: boolean
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            default: 50
+        - name: offset
+          in: query
+          schema:
+            type: integer
+            default: 0
+      responses:
+        "200":
+          description: List of movies
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MovieList"
+
+  /movies/categories:
+    get:
+      operationId: listMovieCategories
+      tags: [movies]
+      summary: List movie categories
+      parameters:
+        - name: accountId
+          in: query
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: List of categories
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Category"
+
+  /movies/recent:
+    get:
+      operationId: listRecentMovies
+      tags: [movies]
+      summary: Get recently watched movies
+      parameters:
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            default: 10
+      responses:
+        "200":
+          description: Recently watched movies
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Movie"
+
+  /movies/{id}:
+    get:
+      operationId: getMovie
+      tags: [movies]
+      summary: Get movie by ID
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Movie details
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Movie"
+        "404":
+          description: Not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  # ── Series ─────────────────────────────────────────────────────────────────
+  /series:
+    get:
+      operationId: listSeries
+      tags: [series]
+      summary: List VOD series
+      parameters:
+        - name: accountId
+          in: query
+          schema:
+            type: integer
+        - name: category
+          in: query
+          schema:
+            type: string
+        - name: search
+          in: query
+          schema:
+            type: string
+        - name: favoritesOnly
+          in: query
+          schema:
+            type: boolean
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            default: 50
+        - name: offset
+          in: query
+          schema:
+            type: integer
+            default: 0
+      responses:
+        "200":
+          description: List of series
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SeriesList"
+
+  /series/categories:
+    get:
+      operationId: listSeriesCategories
+      tags: [series]
+      summary: List series categories
+      parameters:
+        - name: accountId
+          in: query
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: List of categories
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Category"
+
+  /series/{id}:
+    get:
+      operationId: getSeriesById
+      tags: [series]
+      summary: Get series by ID
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Series details
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SeriesDetail"
+        "404":
+          description: Not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /series/{id}/seasons:
+    get:
+      operationId: listSeasons
+      tags: [series]
+      summary: List seasons for a series
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: List of seasons
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Season"
+
+  /series/{id}/seasons/{seasonNum}/episodes:
+    get:
+      operationId: listEpisodes
+      tags: [series]
+      summary: List episodes for a season
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+        - name: seasonNum
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: List of episodes
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Episode"
+
+  # ── Favorites ──────────────────────────────────────────────────────────────
+  /favorites:
+    get:
+      operationId: listFavorites
+      tags: [favorites]
+      summary: List all favorites
+      parameters:
+        - name: itemType
+          in: query
+          schema:
+            type: string
+            enum: [channel, movie, series]
+      responses:
+        "200":
+          description: List of favorites
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Favorite"
+    post:
+      operationId: addFavorite
+      tags: [favorites]
+      summary: Add an item to favorites
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/FavoriteInput"
+      responses:
+        "201":
+          description: Created favorite
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Favorite"
+
+  /favorites/{id}:
+    delete:
+      operationId: removeFavorite
+      tags: [favorites]
+      summary: Remove a favorite
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "204":
+          description: Removed
+
+  # ── Progress ───────────────────────────────────────────────────────────────
+  /progress:
+    get:
+      operationId: listProgress
+      tags: [progress]
+      summary: List watch progress (continue watching)
+      parameters:
+        - name: itemType
+          in: query
+          schema:
+            type: string
+            enum: [channel, movie, episode]
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            default: 20
+      responses:
+        "200":
+          description: List of progress entries
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/WatchProgress"
+
+  /progress/{itemType}/{itemId}:
+    put:
+      operationId: updateProgress
+      tags: [progress]
+      summary: Update or create watch progress for an item
+      parameters:
+        - name: itemType
+          in: path
+          required: true
+          schema:
+            type: string
+            enum: [channel, movie, episode]
+        - name: itemId
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/WatchProgressInput"
+      responses:
+        "200":
+          description: Updated progress
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WatchProgress"
+    delete:
+      operationId: deleteProgress
+      tags: [progress]
+      summary: Delete watch progress for an item
+      parameters:
+        - name: itemType
+          in: path
+          required: true
+          schema:
+            type: string
+            enum: [channel, movie, episode]
+        - name: itemId
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "204":
+          description: Deleted
+
+  # ── Search ─────────────────────────────────────────────────────────────────
+  /search:
+    get:
+      operationId: globalSearch
+      tags: [search]
+      summary: Search across all content
+      parameters:
+        - name: q
+          in: query
+          required: true
+          schema:
+            type: string
+        - name: type
+          in: query
+          schema:
+            type: string
+            enum: [all, channel, movie, series]
+            default: all
+        - name: accountId
+          in: query
+          schema:
+            type: integer
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            default: 20
+      responses:
+        "200":
+          description: Search results
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SearchResults"
+
+  # ── Settings ───────────────────────────────────────────────────────────────
+  /settings:
+    get:
+      operationId: getSettings
+      tags: [settings]
+      summary: Get user settings
+      responses:
+        "200":
+          description: Settings object
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Settings"
+    put:
+      operationId: updateSettings
+      tags: [settings]
+      summary: Update user settings
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SettingsInput"
+      responses:
+        "200":
+          description: Updated settings
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Settings"
+
+  # ── Dashboard ──────────────────────────────────────────────────────────────
+  /dashboard:
+    get:
+      operationId: getDashboard
+      tags: [dashboard]
+      summary: Get dashboard summary
+      responses:
+        "200":
+          description: Dashboard data
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Dashboard"
+
 components:
   schemas:
     HealthStatus:
@@ -34,3 +712,423 @@ components:
       required:
         - status
 
+    ErrorResponse:
+      type: object
+      properties:
+        error:
+          type: string
+      required:
+        - error
+
+    # ── Account ──────────────────────────────────────────────────────────────
+    Account:
+      type: object
+      required: [id, name, type, createdAt]
+      properties:
+        id:
+          type: integer
+        name:
+          type: string
+        type:
+          type: string
+          enum: [m3u_url, xtream, local]
+        url:
+          type: ["string", "null"]
+        serverUrl:
+          type: ["string", "null"]
+        username:
+          type: ["string", "null"]
+        lastSyncedAt:
+          type: ["string", "null"]
+        channelCount:
+          type: integer
+        movieCount:
+          type: integer
+        seriesCount:
+          type: integer
+        createdAt:
+          type: string
+
+    AccountInput:
+      type: object
+      required: [name, type]
+      properties:
+        name:
+          type: string
+        type:
+          type: string
+          enum: [m3u_url, xtream, local]
+        url:
+          type: string
+          description: M3U playlist URL
+        serverUrl:
+          type: string
+          description: Xtream Codes server URL
+        username:
+          type: string
+        password:
+          type: string
+
+    SyncResult:
+      type: object
+      required: [channelCount, movieCount, seriesCount]
+      properties:
+        channelCount:
+          type: integer
+        movieCount:
+          type: integer
+        seriesCount:
+          type: integer
+        message:
+          type: string
+
+    # ── Channel ──────────────────────────────────────────────────────────────
+    Channel:
+      type: object
+      required: [id, name, streamUrl]
+      properties:
+        id:
+          type: integer
+        accountId:
+          type: integer
+        name:
+          type: string
+        groupTitle:
+          type: ["string", "null"]
+        logoUrl:
+          type: ["string", "null"]
+        streamUrl:
+          type: string
+        isFavorite:
+          type: boolean
+        lastWatchedAt:
+          type: ["string", "null"]
+
+    ChannelList:
+      type: object
+      required: [items, total]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/Channel"
+        total:
+          type: integer
+
+    # ── Movie ─────────────────────────────────────────────────────────────────
+    Movie:
+      type: object
+      required: [id, name, streamUrl]
+      properties:
+        id:
+          type: integer
+        accountId:
+          type: integer
+        name:
+          type: string
+        category:
+          type: ["string", "null"]
+        posterUrl:
+          type: ["string", "null"]
+        streamUrl:
+          type: string
+        description:
+          type: ["string", "null"]
+        releaseDate:
+          type: ["string", "null"]
+        durationSeconds:
+          type: ["integer", "null"]
+        isFavorite:
+          type: boolean
+        progressSeconds:
+          type: ["integer", "null"]
+        lastWatchedAt:
+          type: ["string", "null"]
+
+    MovieList:
+      type: object
+      required: [items, total]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/Movie"
+        total:
+          type: integer
+
+    # ── Series ────────────────────────────────────────────────────────────────
+    SeriesItem:
+      type: object
+      required: [id, name]
+      properties:
+        id:
+          type: integer
+        accountId:
+          type: integer
+        name:
+          type: string
+        category:
+          type: ["string", "null"]
+        posterUrl:
+          type: ["string", "null"]
+        description:
+          type: ["string", "null"]
+        releaseDate:
+          type: ["string", "null"]
+        isFavorite:
+          type: boolean
+        seasonCount:
+          type: integer
+
+    SeriesDetail:
+      type: object
+      required: [id, name]
+      properties:
+        id:
+          type: integer
+        accountId:
+          type: integer
+        name:
+          type: string
+        category:
+          type: ["string", "null"]
+        posterUrl:
+          type: ["string", "null"]
+        description:
+          type: ["string", "null"]
+        releaseDate:
+          type: ["string", "null"]
+        isFavorite:
+          type: boolean
+        seasons:
+          type: array
+          items:
+            $ref: "#/components/schemas/Season"
+
+    SeriesList:
+      type: object
+      required: [items, total]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/SeriesItem"
+        total:
+          type: integer
+
+    Season:
+      type: object
+      required: [id, seasonNum]
+      properties:
+        id:
+          type: integer
+        seriesId:
+          type: integer
+        seasonNum:
+          type: integer
+        name:
+          type: ["string", "null"]
+        episodeCount:
+          type: integer
+
+    Episode:
+      type: object
+      required: [id, episodeNum, streamUrl]
+      properties:
+        id:
+          type: integer
+        seasonId:
+          type: integer
+        episodeNum:
+          type: integer
+        name:
+          type: ["string", "null"]
+        streamUrl:
+          type: string
+        durationSeconds:
+          type: ["integer", "null"]
+        airDate:
+          type: ["string", "null"]
+        progressSeconds:
+          type: ["integer", "null"]
+
+    # ── Category ─────────────────────────────────────────────────────────────
+    Category:
+      type: object
+      required: [name, count]
+      properties:
+        name:
+          type: string
+        count:
+          type: integer
+
+    # ── Favorites ────────────────────────────────────────────────────────────
+    Favorite:
+      type: object
+      required: [id, itemType, itemId, createdAt]
+      properties:
+        id:
+          type: integer
+        itemType:
+          type: string
+          enum: [channel, movie, series]
+        itemId:
+          type: integer
+        createdAt:
+          type: string
+        channel:
+          $ref: "#/components/schemas/Channel"
+        movie:
+          $ref: "#/components/schemas/Movie"
+        series:
+          $ref: "#/components/schemas/SeriesItem"
+
+    FavoriteInput:
+      type: object
+      required: [itemType, itemId]
+      properties:
+        itemType:
+          type: string
+          enum: [channel, movie, series]
+        itemId:
+          type: integer
+
+    # ── Progress ─────────────────────────────────────────────────────────────
+    WatchProgress:
+      type: object
+      required: [id, itemType, itemId, positionSeconds, updatedAt]
+      properties:
+        id:
+          type: integer
+        itemType:
+          type: string
+          enum: [channel, movie, episode]
+        itemId:
+          type: integer
+        positionSeconds:
+          type: integer
+        durationSeconds:
+          type: ["integer", "null"]
+        updatedAt:
+          type: string
+        channel:
+          $ref: "#/components/schemas/Channel"
+        movie:
+          $ref: "#/components/schemas/Movie"
+        episode:
+          $ref: "#/components/schemas/Episode"
+
+    WatchProgressInput:
+      type: object
+      required: [positionSeconds]
+      properties:
+        positionSeconds:
+          type: integer
+        durationSeconds:
+          type: integer
+
+    # ── Search ────────────────────────────────────────────────────────────────
+    SearchResult:
+      type: object
+      required: [type, id, name]
+      properties:
+        type:
+          type: string
+          enum: [channel, movie, series]
+        id:
+          type: integer
+        name:
+          type: string
+        posterUrl:
+          type: ["string", "null"]
+        category:
+          type: ["string", "null"]
+
+    SearchResults:
+      type: object
+      required: [results, total]
+      properties:
+        results:
+          type: array
+          items:
+            $ref: "#/components/schemas/SearchResult"
+        total:
+          type: integer
+
+    # ── Settings ─────────────────────────────────────────────────────────────
+    Settings:
+      type: object
+      properties:
+        theme:
+          type: string
+          enum: [dark, light, system]
+          default: dark
+        language:
+          type: string
+          default: en
+        autoPlay:
+          type: boolean
+          default: true
+        hardwareAcceleration:
+          type: boolean
+          default: true
+        defaultQuality:
+          type: string
+          enum: [auto, 1080p, 720p, 480p, 360p]
+          default: auto
+        subtitleLanguage:
+          type: string
+          default: en
+        bufferSize:
+          type: string
+          enum: [small, medium, large]
+          default: medium
+
+    SettingsInput:
+      type: object
+      properties:
+        theme:
+          type: string
+          enum: [dark, light, system]
+        language:
+          type: string
+        autoPlay:
+          type: boolean
+        hardwareAcceleration:
+          type: boolean
+        defaultQuality:
+          type: string
+          enum: [auto, 1080p, 720p, 480p, 360p]
+        subtitleLanguage:
+          type: string
+        bufferSize:
+          type: string
+          enum: [small, medium, large]
+
+    # ── Dashboard ────────────────────────────────────────────────────────────
+    Dashboard:
+      type: object
+      required: [accountCount, channelCount, movieCount, seriesCount, favoriteCount]
+      properties:
+        accountCount:
+          type: integer
+        channelCount:
+          type: integer
+        movieCount:
+          type: integer
+        seriesCount:
+          type: integer
+        favoriteCount:
+          type: integer
+        continueWatching:
+          type: array
+          items:
+            $ref: "#/components/schemas/WatchProgress"
+        recentChannels:
+          type: array
+          items:
+            $ref: "#/components/schemas/Channel"
+        recentMovies:
+          type: array
+          items:
+            $ref: "#/components/schemas/Movie"

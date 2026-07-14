@@ -1,0 +1,309 @@
+import { Router } from "express";
+import { db } from "@workspace/db";
+import {
+  accountsTable,
+  channelsTable,
+  moviesTable,
+  seriesTable,
+  seasonsTable,
+  episodesTable,
+} from "@workspace/db";
+import { eq, sql } from "drizzle-orm";
+import { CreateAccountBody, SyncAccountParams, GetAccountParams, DeleteAccountParams } from "@workspace/api-zod";
+
+const router = Router();
+
+// GET /accounts
+router.get("/accounts", async (req, res) => {
+  const accounts = await db.select().from(accountsTable).orderBy(accountsTable.createdAt);
+  res.json(
+    accounts.map((a) => ({
+      ...a,
+      createdAt: a.createdAt.toISOString(),
+      lastSyncedAt: a.lastSyncedAt?.toISOString() ?? null,
+      password: undefined,
+    }))
+  );
+});
+
+// POST /accounts
+router.post("/accounts", async (req, res) => {
+  const parsed = CreateAccountBody.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: "Invalid input" });
+    return;
+  }
+  const data = parsed.data;
+  const [account] = await db
+    .insert(accountsTable)
+    .values({
+      name: data.name,
+      type: data.type,
+      url: data.url ?? null,
+      serverUrl: data.serverUrl ?? null,
+      username: data.username ?? null,
+      password: data.password ?? null,
+    })
+    .returning();
+  res.status(201).json({
+    ...account,
+    createdAt: account.createdAt.toISOString(),
+    lastSyncedAt: null,
+    password: undefined,
+  });
+});
+
+// GET /accounts/:id
+router.get("/accounts/:id", async (req, res) => {
+  const parsed = GetAccountParams.safeParse({ id: Number(req.params.id) });
+  if (!parsed.success) {
+    res.status(400).json({ error: "Invalid id" });
+    return;
+  }
+  const [account] = await db
+    .select()
+    .from(accountsTable)
+    .where(eq(accountsTable.id, parsed.data.id));
+  if (!account) {
+    res.status(404).json({ error: "Account not found" });
+    return;
+  }
+  res.json({
+    ...account,
+    createdAt: account.createdAt.toISOString(),
+    lastSyncedAt: account.lastSyncedAt?.toISOString() ?? null,
+    password: undefined,
+  });
+});
+
+// DELETE /accounts/:id
+router.delete("/accounts/:id", async (req, res) => {
+  const parsed = DeleteAccountParams.safeParse({ id: Number(req.params.id) });
+  if (!parsed.success) {
+    res.status(400).json({ error: "Invalid id" });
+    return;
+  }
+  await db.delete(accountsTable).where(eq(accountsTable.id, parsed.data.id));
+  res.status(204).end();
+});
+
+// POST /accounts/:id/sync
+router.post("/accounts/:id/sync", async (req, res) => {
+  const parsed = SyncAccountParams.safeParse({ id: Number(req.params.id) });
+  if (!parsed.success) {
+    res.status(400).json({ error: "Invalid id" });
+    return;
+  }
+  const [account] = await db
+    .select()
+    .from(accountsTable)
+    .where(eq(accountsTable.id, parsed.data.id));
+  if (!account) {
+    res.status(404).json({ error: "Account not found" });
+    return;
+  }
+
+  let channelCount = 0;
+  let movieCount = 0;
+  let seriesCount = 0;
+
+  try {
+    if (account.type === "m3u_url" && account.url) {
+      const response = await fetch(account.url, { signal: AbortSignal.timeout(15000) });
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      const text = await response.text();
+      const entries = parseM3U(text);
+
+      // Remove old content for this account
+      await db.delete(channelsTable).where(eq(channelsTable.accountId, account.id));
+      await db.delete(moviesTable).where(eq(moviesTable.accountId, account.id));
+      await db.delete(seriesTable).where(eq(seriesTable.accountId, account.id));
+
+      for (const entry of entries) {
+        if (!entry.streamUrl) continue;
+        // Basic heuristic: VOD streams often contain /movie/ or /series/
+        if (entry.streamUrl.includes("/movie/") || entry.group?.toLowerCase().includes("movie") || entry.group?.toLowerCase().includes("vod")) {
+          await db.insert(moviesTable).values({
+            accountId: account.id,
+            name: entry.name,
+            category: entry.group ?? null,
+            streamUrl: entry.streamUrl,
+            posterUrl: entry.logo ?? null,
+          });
+          movieCount++;
+        } else if (entry.streamUrl.includes("/series/") || entry.group?.toLowerCase().includes("series")) {
+          // Insert as series; skip seasons/episodes for M3U
+          const existingSeries = await db
+            .select()
+            .from(seriesTable)
+            .where(eq(seriesTable.name, entry.name))
+            .limit(1);
+          if (existingSeries.length === 0) {
+            const [s] = await db.insert(seriesTable).values({
+              accountId: account.id,
+              name: entry.name,
+              category: entry.group ?? null,
+              posterUrl: entry.logo ?? null,
+            }).returning();
+            const [season] = await db.insert(seasonsTable).values({ seriesId: s.id, seasonNum: 1, name: "Season 1" }).returning();
+            await db.insert(episodesTable).values({
+              seasonId: season.id,
+              episodeNum: 1,
+              name: entry.name,
+              streamUrl: entry.streamUrl,
+            });
+            seriesCount++;
+          }
+        } else {
+          await db.insert(channelsTable).values({
+            accountId: account.id,
+            name: entry.name,
+            groupTitle: entry.group ?? null,
+            logoUrl: entry.logo ?? null,
+            streamUrl: entry.streamUrl,
+          });
+          channelCount++;
+        }
+      }
+    } else if (account.type === "xtream" && account.serverUrl && account.username && account.password) {
+      const base = `${account.serverUrl}/player_api.php?username=${encodeURIComponent(account.username)}&password=${encodeURIComponent(account.password)}`;
+
+      // Remove old content
+      await db.delete(channelsTable).where(eq(channelsTable.accountId, account.id));
+      await db.delete(moviesTable).where(eq(moviesTable.accountId, account.id));
+      await db.delete(seriesTable).where(eq(seriesTable.accountId, account.id));
+
+      // Live streams
+      const [liveCats, liveStreams, vodStreams, seriesStreams] = await Promise.allSettled([
+        fetch(`${base}&action=get_live_categories`, { signal: AbortSignal.timeout(15000) }).then((r) => r.json()),
+        fetch(`${base}&action=get_live_streams`, { signal: AbortSignal.timeout(20000) }).then((r) => r.json()),
+        fetch(`${base}&action=get_vod_streams`, { signal: AbortSignal.timeout(20000) }).then((r) => r.json()),
+        fetch(`${base}&action=get_series`, { signal: AbortSignal.timeout(20000) }).then((r) => r.json()),
+      ]);
+
+      const catMap: Record<string, string> = {};
+      if (liveCats.status === "fulfilled" && Array.isArray(liveCats.value)) {
+        for (const c of liveCats.value) catMap[c.category_id] = c.category_name;
+      }
+
+      if (liveStreams.status === "fulfilled" && Array.isArray(liveStreams.value)) {
+        const rows = liveStreams.value.slice(0, 2000).map((s: Record<string, unknown>) => ({
+          accountId: account.id,
+          name: String(s.name ?? "Unknown"),
+          groupTitle: catMap[String(s.category_id)] ?? null,
+          logoUrl: s.stream_icon ? String(s.stream_icon) : null,
+          streamUrl: `${account.serverUrl}/live/${account.username}/${account.password}/${s.stream_id}.m3u8`,
+        }));
+        if (rows.length > 0) {
+          for (let i = 0; i < rows.length; i += 500) {
+            await db.insert(channelsTable).values(rows.slice(i, i + 500));
+          }
+          channelCount = rows.length;
+        }
+      }
+
+      if (vodStreams.status === "fulfilled" && Array.isArray(vodStreams.value)) {
+        const rows = vodStreams.value.slice(0, 2000).map((s: Record<string, unknown>) => ({
+          accountId: account.id,
+          name: String(s.name ?? "Unknown"),
+          category: s.category_name ? String(s.category_name) : null,
+          posterUrl: s.stream_icon ? String(s.stream_icon) : null,
+          streamUrl: `${account.serverUrl}/movie/${account.username}/${account.password}/${s.stream_id}.mp4`,
+        }));
+        if (rows.length > 0) {
+          for (let i = 0; i < rows.length; i += 500) {
+            await db.insert(moviesTable).values(rows.slice(i, i + 500));
+          }
+          movieCount = rows.length;
+        }
+      }
+
+      if (seriesStreams.status === "fulfilled" && Array.isArray(seriesStreams.value)) {
+        for (const s of seriesStreams.value.slice(0, 500)) {
+          const [inserted] = await db.insert(seriesTable).values({
+            accountId: account.id,
+            name: String(s.name ?? "Unknown"),
+            category: s.category_name ? String(s.category_name) : null,
+            posterUrl: s.cover ? String(s.cover) : null,
+            description: s.plot ? String(s.plot) : null,
+            releaseDate: s.releaseDate ? String(s.releaseDate) : null,
+          }).returning();
+          // Fetch episodes
+          try {
+            const infoResp = await fetch(`${base}&action=get_series_info&series_id=${s.series_id}`, { signal: AbortSignal.timeout(10000) });
+            const info = await infoResp.json() as Record<string, unknown>;
+            if (info?.episodes && typeof info.episodes === "object") {
+              for (const [seasonNumStr, eps] of Object.entries(info.episodes as Record<string, unknown>)) {
+                const seasonNum = Number(seasonNumStr);
+                const [season] = await db.insert(seasonsTable).values({ seriesId: inserted.id, seasonNum, name: `Season ${seasonNum}` }).returning();
+                if (Array.isArray(eps)) {
+                  for (const ep of eps as Record<string, unknown>[]) {
+                    await db.insert(episodesTable).values({
+                      seasonId: season.id,
+                      episodeNum: Number(ep.episode_num ?? 1),
+                      name: ep.title ? String(ep.title) : null,
+                      streamUrl: `${account.serverUrl}/series/${account.username}/${account.password}/${ep.id}.mp4`,
+                      durationSeconds: ep.duration ? Number(String(ep.duration).split(":").reduce((acc, t, i, a) => acc + Number(t) * Math.pow(60, a.length - 1 - i), 0)) : null,
+                      airDate: ep.added ? String(ep.added) : null,
+                    });
+                  }
+                }
+              }
+            }
+          } catch {
+            // skip if series info fails
+          }
+          seriesCount++;
+        }
+      }
+    } else {
+      res.status(400).json({ error: "Account type not supported or missing credentials" });
+      return;
+    }
+  } catch (err) {
+    req.log.error({ err }, "Sync failed");
+    res.status(400).json({ error: "Failed to sync playlist. Check your URL or credentials." });
+    return;
+  }
+
+  // Update counts and lastSyncedAt
+  await db
+    .update(accountsTable)
+    .set({ channelCount, movieCount, seriesCount, lastSyncedAt: new Date() })
+    .where(eq(accountsTable.id, account.id));
+
+  res.json({ channelCount, movieCount, seriesCount, message: "Sync complete" });
+});
+
+// ── M3U parser ─────────────────────────────────────────────────────────────
+interface M3UEntry {
+  name: string;
+  group?: string;
+  logo?: string;
+  streamUrl?: string;
+}
+
+function parseM3U(text: string): M3UEntry[] {
+  const lines = text.split("\n").map((l) => l.trim());
+  const entries: M3UEntry[] = [];
+  let current: Partial<M3UEntry> = {};
+
+  for (const line of lines) {
+    if (line.startsWith("#EXTINF:")) {
+      current = {};
+      const nameMatch = line.match(/,(.+)$/);
+      if (nameMatch) current.name = nameMatch[1].trim();
+      const groupMatch = line.match(/group-title="([^"]*)"/);
+      if (groupMatch) current.group = groupMatch[1];
+      const logoMatch = line.match(/tvg-logo="([^"]*)"/);
+      if (logoMatch) current.logo = logoMatch[1];
+    } else if (line && !line.startsWith("#") && current.name) {
+      current.streamUrl = line;
+      entries.push(current as M3UEntry);
+      current = {};
+    }
+  }
+  return entries;
+}
+
+export default router;
