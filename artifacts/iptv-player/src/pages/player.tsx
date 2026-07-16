@@ -45,15 +45,22 @@ export default function PlayerPage() {
   const videoRef = useRef<HTMLVideoElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
 
+  // Read initial values from URL params (only on mount)
   const searchParams = new URLSearchParams(window.location.search);
-  const url      = searchParams.get("url");
-  const title    = searchParams.get("title") || "Unknown Content";
-  const type     = (searchParams.get("type") as string) || "movie";
+  const initUrl   = searchParams.get("url") || "";
+  const initTitle = searchParams.get("title") || "Unknown Content";
+  const type      = (searchParams.get("type") as string) || "movie";
   const itemIdStr = searchParams.get("id");
-  const itemId   = itemIdStr ? parseInt(itemIdStr) : null;
-  const fromPage = searchParams.get("from") || (type === "channel" ? "/live" : "/");
+  const itemId    = itemIdStr ? parseInt(itemIdStr) : null;
+  const fromPage  = searchParams.get("from") || (type === "channel" ? "/live" : "/");
 
   const { skipSeconds } = useSkipDuration();
+
+  // ── Active stream (updated in-place when navigating prev/next) ────────────
+  // Wouter doesn't re-render on query-string-only changes, so we use state
+  // instead of reading from window.location.search on every render.
+  const [currentUrl, setCurrentUrl]     = useState(initUrl);
+  const [currentTitle, setCurrentTitle] = useState(initTitle);
 
   // ── Playlist ──────────────────────────────────────────────────────────────
   const [playlist, setPlaylist] = useState<Playlist | null>(null);
@@ -62,7 +69,7 @@ export default function PlayerPage() {
     const key = type === "channel" ? "channelPlaylist" : "vodPlaylist";
     const pl = readPlaylist(key);
     setPlaylist(pl);
-  }, [type, url]);
+  }, [type]); // runs once on mount; goToItem updates playlist state directly
 
   const prevItem = playlist && playlist.currentIndex > 0
     ? playlist.items[playlist.currentIndex - 1] : null;
@@ -71,11 +78,16 @@ export default function PlayerPage() {
 
   const goToItem = useCallback((item: PlaylistItem, newIndex: number) => {
     if (!playlist) return;
+    // Update playlist index in state (no navigation needed)
+    const updated = { items: playlist.items, currentIndex: newIndex };
+    setPlaylist(updated);
+    // Persist for page refresh
     const key = type === "channel" ? "channelPlaylist" : "vodPlaylist";
-    sessionStorage.setItem(key, JSON.stringify({ items: playlist.items, currentIndex: newIndex }));
-    // use outer `type` so channels stay "channel", movies stay "movie" etc.
-    navigate(`/player?url=${encodeURIComponent(item.streamUrl)}&title=${encodeURIComponent(item.name)}&type=${type}&from=${fromPage}`);
-  }, [playlist, type, fromPage, navigate]);
+    sessionStorage.setItem(key, JSON.stringify(updated));
+    // Swap the active stream in-place — triggers HLS reload via useEffect
+    setCurrentUrl(item.streamUrl);
+    setCurrentTitle(item.name);
+  }, [playlist, type]);
 
   // ── Player state ──────────────────────────────────────────────────────────
   const [isPlaying, setIsPlaying]     = useState(true);
@@ -103,14 +115,14 @@ export default function PlayerPage() {
 
   // ── HLS / native ─────────────────────────────────────────────────────────
   useEffect(() => {
-    if (!url || !videoRef.current) return;
+    if (!currentUrl || !videoRef.current) return;
     const video = videoRef.current;
     let hls: Hls | null = null;
     setIsBuffering(true); setError(null); setProgress(0); setDuration(0);
 
-    if (Hls.isSupported() && (url.includes(".m3u8") || url.includes("/hls/"))) {
+    if (Hls.isSupported() && (currentUrl.includes(".m3u8") || currentUrl.includes("/hls/"))) {
       hls = new Hls({ enableWorker: true, lowLatencyMode: true, backBufferLength: 90 });
-      hls.loadSource(url);
+      hls.loadSource(currentUrl);
       hls.attachMedia(video);
       hls.on(Hls.Events.MANIFEST_PARSED, () => video.play().catch(() => {}));
       hls.on(Hls.Events.ERROR, (_, data) => {
@@ -120,14 +132,14 @@ export default function PlayerPage() {
           else { hls?.destroy(); setError("Fatal playback error."); }
         }
       });
-    } else if (video.canPlayType("application/vnd.apple.mpegurl") || url.includes(".mp4") || url.includes(".mkv")) {
-      video.src = url;
+    } else if (video.canPlayType("application/vnd.apple.mpegurl") || currentUrl.includes(".mp4") || currentUrl.includes(".mkv")) {
+      video.src = currentUrl;
       video.addEventListener("loadedmetadata", () => video.play().catch(() => {}));
     } else {
       setError("Video format not supported in this browser.");
     }
     return () => { hls?.destroy(); video.removeAttribute("src"); video.load(); };
-  }, [url]);
+  }, [currentUrl]);
 
   // ── Video events ──────────────────────────────────────────────────────────
   useEffect(() => {
@@ -441,7 +453,7 @@ export default function PlayerPage() {
             <ArrowLeft style={{ width: 20, height: 20 }} />
           </button>
           <div style={{ flex: 1, minWidth: 0 }}>
-            <h2 style={{ color: "white", fontWeight: 700, fontSize: 18, overflow: "hidden", whiteSpace: "nowrap", textOverflow: "ellipsis", textShadow: "0 2px 8px rgba(0,0,0,0.8)", margin: 0 }}>{title}</h2>
+            <h2 style={{ color: "white", fontWeight: 700, fontSize: 18, overflow: "hidden", whiteSpace: "nowrap", textOverflow: "ellipsis", textShadow: "0 2px 8px rgba(0,0,0,0.8)", margin: 0 }}>{currentTitle}</h2>
             <div style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 4 }}>
               {isLive && (
                 <span style={{ display: "inline-flex", alignItems: "center", gap: 4, padding: "2px 8px", borderRadius: 4, background: "hsl(var(--primary))", color: "white", fontSize: 11, fontWeight: 700, letterSpacing: 1, boxShadow: "0 0 10px rgba(225,29,72,0.8)" }}>
