@@ -1,37 +1,38 @@
 import { useState, useMemo, useEffect } from "react";
 import { Link } from "wouter";
-import { 
-  useListChannels, 
-  useListChannelCategories, 
-  useAddFavorite, 
+import {
+  useListChannels,
+  useListChannelCategories,
+  useAddFavorite,
   useRemoveFavorite,
   getListChannelsQueryKey
 } from "@workspace/api-client-react";
 import { useQueryClient } from "@tanstack/react-query";
-import { Search, Tv, Heart, Play, ChevronDown, X } from "lucide-react";
+import { Search, Tv, Heart, Play, ChevronDown, X, LayoutGrid, List } from "lucide-react";
 import { Input } from "@/components/ui/input";
-import { Button } from "@/components/ui/button";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { useToast } from "@/hooks/use-toast";
 
 export default function LivePage() {
   const [search, setSearch] = useState("");
-  const [debouncedSearch, setDebouncedSearch] = useState("");
   const [selectedCategory, setSelectedCategory] = useState<string | undefined>(undefined);
   const [showFavoritesOnly, setShowFavoritesOnly] = useState(false);
   const [mobileSearchOpen, setMobileSearchOpen] = useState(false);
+  const [mobileView, setMobileView] = useState<"grid" | "list">("grid");
 
-  // Debounce search for API calls
+  // JS-based breakpoint — reliable unlike Tailwind v4 md: classes
+  const [isMobile, setIsMobile] = useState(() => window.innerWidth < 768);
   useEffect(() => {
-    const timer = setTimeout(() => setDebouncedSearch(search), 400);
-    return () => clearTimeout(timer);
-  }, [search]);
+    const handler = () => setIsMobile(window.innerWidth < 768);
+    window.addEventListener("resize", handler);
+    return () => window.removeEventListener("resize", handler);
+  }, []);
 
   const { data: categoriesData } = useListChannelCategories();
-  
+
   const queryParams = useMemo(() => ({
     category: selectedCategory,
-    limit: 200
+    limit: 200,
   }), [selectedCategory]);
 
   const { data: channelsData, isLoading } = useListChannels(queryParams);
@@ -50,7 +51,7 @@ export default function LivePage() {
     }
     return items;
   }, [channelsData?.items, showFavoritesOnly, search]);
-  
+
   const queryClient = useQueryClient();
   const { toast } = useToast();
 
@@ -75,9 +76,9 @@ export default function LivePage() {
   const toggleFavorite = (e: React.MouseEvent, channel: any) => {
     e.preventDefault();
     if (channel.isFavorite) {
-      removeFavorite.mutate({ data: { itemType: 'channel', itemId: channel.id } });
+      removeFavorite.mutate({ data: { itemType: "channel", itemId: channel.id } });
     } else {
-      addFavorite.mutate({ data: { itemType: 'channel', itemId: channel.id } });
+      addFavorite.mutate({ data: { itemType: "channel", itemId: channel.id } });
     }
   };
 
@@ -86,199 +87,315 @@ export default function LivePage() {
     setMobileSearchOpen(prev => !prev);
   };
 
-  return (
-    <div className="flex flex-col md:flex-row md:h-[calc(100vh-4rem)] gap-4 md:gap-8 animate-in fade-in duration-500">
+  // ── Inline style helpers (Tailwind v4 CSS not generated for dynamic classes) ──
+  const iconBtnStyle = (active: boolean): React.CSSProperties => ({
+    flexShrink: 0,
+    width: 40,
+    height: 40,
+    borderRadius: 12,
+    display: "flex",
+    alignItems: "center",
+    justifyContent: "center",
+    border: `1px solid ${active ? "hsl(var(--primary))" : "hsl(var(--border) / 0.5)"}`,
+    background: active ? "hsl(var(--primary))" : "hsl(var(--card))",
+    color: active ? "hsl(var(--primary-foreground))" : "hsl(var(--muted-foreground))",
+    cursor: "pointer",
+    transition: "all 0.2s",
+    boxShadow: active ? "0 0 12px rgba(225,29,72,0.4)" : "none",
+  });
 
+  const gridStyle: React.CSSProperties = isMobile
+    ? mobileView === "grid"
+      ? { display: "flex", flexWrap: "wrap", gap: 8, paddingBottom: 96 }
+      : { display: "flex", flexDirection: "column", gap: 10, paddingBottom: 96 }
+    : { display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(260px, 1fr))", gap: 16, paddingBottom: 32 };
+
+  const skeletonStyle: React.CSSProperties = isMobile
+    ? mobileView === "grid"
+      ? { display: "flex", flexWrap: "wrap", gap: 8 }
+      : { display: "flex", flexDirection: "column", gap: 10 }
+    : { display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(260px, 1fr))", gap: 16 };
+
+  // calc col width as percentage for flex-wrap 3-col grid
+  const mobileColStyle: React.CSSProperties = {
+    width: "calc(33.333% - 6px)",
+    flexShrink: 0,
+    flexGrow: 0,
+    minWidth: 0,
+    boxSizing: "border-box",
+  };
+
+  return (
+    <div
+      style={{ display: "flex", flexDirection: isMobile ? "column" : "row", gap: isMobile ? 16 : 32, width: "100%", minWidth: 0, boxSizing: "border-box" }}
+      className="animate-in fade-in duration-500"
+    >
       {/* ── Desktop: vertical category sidebar ── */}
-      <div className="hidden md:flex w-64 flex-col shrink-0">
-        <h2 className="text-xl font-bold mb-4 tracking-tight">Categories</h2>
-        <ScrollArea className="flex-1 pr-4">
-          <div className="space-y-1">
-            <button
-              onClick={() => setSelectedCategory(undefined)}
-              className={`w-full text-left px-3 py-2.5 rounded-lg transition-colors text-sm font-medium flex justify-between items-center ${
-                !selectedCategory ? "bg-primary text-primary-foreground shadow-[0_0_15px_rgba(225,29,72,0.3)]" : "hover:bg-secondary text-muted-foreground hover:text-foreground"
-              }`}
-            >
-              <span>All Channels</span>
-            </button>
-            {categoriesData?.map(cat => (
+      {!isMobile && (
+        <div style={{ width: 256, flexShrink: 0, display: "flex", flexDirection: "column" }}>
+          <h2 className="text-xl font-bold mb-4 tracking-tight">Categories</h2>
+          <ScrollArea className="flex-1 pr-4">
+            <div className="space-y-1">
               <button
-                key={cat.name}
-                onClick={() => setSelectedCategory(cat.name)}
+                onClick={() => setSelectedCategory(undefined)}
                 className={`w-full text-left px-3 py-2.5 rounded-lg transition-colors text-sm font-medium flex justify-between items-center ${
-                  selectedCategory === cat.name ? "bg-primary text-primary-foreground shadow-[0_0_15px_rgba(225,29,72,0.3)]" : "hover:bg-secondary text-muted-foreground hover:text-foreground"
+                  !selectedCategory ? "bg-primary text-primary-foreground shadow-[0_0_15px_rgba(225,29,72,0.3)]" : "hover:bg-secondary text-muted-foreground hover:text-foreground"
                 }`}
               >
-                <span className="truncate pr-2">{cat.name || 'Uncategorized'}</span>
-                <span className={`text-[10px] px-1.5 py-0.5 rounded-full shrink-0 ${selectedCategory === cat.name ? 'bg-black/20 text-white' : 'bg-background text-muted-foreground'}`}>
-                  {cat.count}
-                </span>
+                <span>All Channels</span>
               </button>
-            ))}
-          </div>
-        </ScrollArea>
-      </div>
-
-      {/* ── Mobile: sticky bar — dropdown + favorites + search ── */}
-      <div className="md:hidden sticky top-14 z-40 bg-background/95 backdrop-blur-sm -mx-4 px-4 border-b border-border/30 pt-3 pb-3">
-
-        {/* Row: [Category Dropdown] [♥] [🔍] */}
-        <div className="flex items-center gap-2">
-
-          {/* Category dropdown */}
-          <div className="relative flex-1 min-w-0">
-            <select
-              value={selectedCategory ?? ""}
-              onChange={(e) => {
-                setSelectedCategory(e.target.value || undefined);
-                setShowFavoritesOnly(false);
-              }}
-              className="w-full h-10 rounded-xl border text-sm pl-3 pr-8 appearance-none cursor-pointer focus:outline-none focus:ring-1 focus:ring-primary truncate"
-              style={{ background: 'hsl(var(--card))', borderColor: 'hsl(var(--border) / 0.5)', color: 'hsl(var(--foreground))' }}
-            >
-              <option value="">All Channels</option>
               {categoriesData?.map(cat => (
-                <option key={cat.name} value={cat.name}>{cat.name || 'Other'}</option>
+                <button
+                  key={cat.name}
+                  onClick={() => setSelectedCategory(cat.name)}
+                  className={`w-full text-left px-3 py-2.5 rounded-lg transition-colors text-sm font-medium flex justify-between items-center ${
+                    selectedCategory === cat.name ? "bg-primary text-primary-foreground shadow-[0_0_15px_rgba(225,29,72,0.3)]" : "hover:bg-secondary text-muted-foreground hover:text-foreground"
+                  }`}
+                >
+                  <span className="truncate pr-2">{cat.name || "Uncategorized"}</span>
+                  <span className={`text-[10px] px-1.5 py-0.5 rounded-full shrink-0 ${selectedCategory === cat.name ? "bg-black/20 text-white" : "bg-background text-muted-foreground"}`}>
+                    {cat.count}
+                  </span>
+                </button>
               ))}
-            </select>
-            <ChevronDown className="absolute right-2.5 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground pointer-events-none" />
+            </div>
+          </ScrollArea>
+        </div>
+      )}
+
+      {/* ── Mobile: sticky bar ── */}
+      {isMobile && (
+        <div
+          style={{ position: "sticky", top: 56, zIndex: 40, background: "hsl(var(--background) / 0.95)", backdropFilter: "blur(8px)", borderBottom: "1px solid hsl(var(--border) / 0.3)", paddingTop: 12, paddingBottom: 12 }}
+        >
+          {/* Row: [Dropdown] [♥] [🔍] [⊞/≡] */}
+          <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+
+            {/* Category dropdown */}
+            <div style={{ position: "relative", flex: 1, minWidth: 0 }}>
+              <select
+                value={selectedCategory ?? ""}
+                onChange={(e) => {
+                  setSelectedCategory(e.target.value || undefined);
+                  setShowFavoritesOnly(false);
+                }}
+                style={{
+                  width: "100%",
+                  height: 40,
+                  borderRadius: 12,
+                  border: "1px solid hsl(var(--border) / 0.5)",
+                  background: "hsl(var(--card))",
+                  color: "hsl(var(--foreground))",
+                  fontSize: 14,
+                  paddingLeft: 12,
+                  paddingRight: 32,
+                  appearance: "none",
+                  cursor: "pointer",
+                  outline: "none",
+                }}
+              >
+                <option value="">All Channels</option>
+                {categoriesData?.map(cat => (
+                  <option key={cat.name} value={cat.name}>{cat.name || "Other"}</option>
+                ))}
+              </select>
+              <ChevronDown
+                style={{ position: "absolute", right: 10, top: "50%", transform: "translateY(-50%)", width: 16, height: 16, pointerEvents: "none", color: "hsl(var(--muted-foreground))" }}
+              />
+            </div>
+
+            {/* Favorites toggle */}
+            <button onClick={() => { setShowFavoritesOnly(prev => !prev); setSelectedCategory(undefined); }} style={iconBtnStyle(showFavoritesOnly)} title="Favorites">
+              <Heart style={{ width: 16, height: 16, fill: showFavoritesOnly ? "currentColor" : "none" }} />
+            </button>
+
+            {/* Search toggle */}
+            <button onClick={toggleMobileSearch} style={iconBtnStyle(mobileSearchOpen)} title="Search">
+              {mobileSearchOpen
+                ? <X style={{ width: 16, height: 16 }} />
+                : <Search style={{ width: 16, height: 16 }} />
+              }
+            </button>
+
+            {/* Grid / List toggle */}
+            <button
+              onClick={() => setMobileView(v => v === "grid" ? "list" : "grid")}
+              style={iconBtnStyle(false)}
+              title={mobileView === "grid" ? "Switch to list" : "Switch to grid"}
+            >
+              {mobileView === "grid"
+                ? <List style={{ width: 16, height: 16, color: "hsl(var(--foreground))" }} />
+                : <LayoutGrid style={{ width: 16, height: 16, color: "hsl(var(--foreground))" }} />
+              }
+            </button>
           </div>
 
-          {/* Favorites toggle */}
-          <button
-            onClick={() => {
-              setShowFavoritesOnly(prev => !prev);
-              setSelectedCategory(undefined);
-            }}
-            className={`shrink-0 w-10 h-10 rounded-xl flex items-center justify-center border transition-all duration-200 ${
-              showFavoritesOnly
-                ? 'bg-primary border-primary text-primary-foreground shadow-[0_0_12px_rgba(225,29,72,0.4)]'
-                : 'border-border/50 text-muted-foreground hover:text-foreground'
-            }`}
-            style={!showFavoritesOnly ? { background: 'hsl(var(--card))' } : {}}
-            title="Favorites"
-          >
-            <Heart className={`w-4 h-4 ${showFavoritesOnly ? 'fill-current' : ''}`} />
-          </button>
-
-          {/* Search toggle */}
-          <button
-            onClick={toggleMobileSearch}
-            className={`shrink-0 w-10 h-10 rounded-xl flex items-center justify-center border transition-all duration-200 ${
-              mobileSearchOpen
-                ? 'bg-primary border-primary text-primary-foreground shadow-[0_0_12px_rgba(225,29,72,0.4)]'
-                : 'border-border/50 text-muted-foreground hover:text-foreground'
-            }`}
-            style={!mobileSearchOpen ? { background: 'hsl(var(--card))' } : {}}
-            title="Search"
-          >
-            {mobileSearchOpen ? <X className="w-4 h-4" /> : <Search className="w-4 h-4" />}
-          </button>
+          {/* Search input */}
+          {mobileSearchOpen && (
+            <div style={{ position: "relative", marginTop: 8 }}>
+              <Search style={{ position: "absolute", left: 12, top: "50%", transform: "translateY(-50%)", width: 16, height: 16, color: "hsl(var(--muted-foreground))", pointerEvents: "none" }} />
+              <Input
+                placeholder="Search channels..."
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                className="focus-visible:ring-primary"
+                style={{ width: "100%", height: 40, paddingLeft: 40, paddingRight: 16, borderRadius: 12, fontSize: 14, background: "hsl(var(--card))", borderColor: "hsl(var(--border) / 0.5)" }}
+                autoFocus
+              />
+            </div>
+          )}
         </div>
+      )}
 
-        {/* Search input — slides in when open */}
-        {mobileSearchOpen && (
-          <div className="relative mt-2">
-            <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground pointer-events-none" />
+      {/* ── Main Channel Grid ── */}
+      <div style={{ flex: 1, display: "flex", flexDirection: "column", minWidth: 0, marginTop: isMobile ? 16 : 0 }}>
+
+        {/* Desktop search */}
+        {!isMobile && (
+          <div style={{ position: "relative", marginBottom: 24 }}>
+            <Search style={{ position: "absolute", left: 16, top: "50%", transform: "translateY(-50%)", width: 20, height: 20, color: "hsl(var(--muted-foreground))" }} />
             <Input
               placeholder="Search channels..."
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              className="w-full h-10 pl-10 pr-4 rounded-xl text-sm focus-visible:ring-primary"
-              style={{ background: 'hsl(var(--card))', borderColor: 'hsl(var(--border) / 0.5)' }}
-              autoFocus
+              className="bg-card border-border/50 text-lg rounded-xl focus-visible:ring-primary shadow-sm"
+              style={{ width: "100%", height: 56, paddingLeft: 48 }}
             />
           </div>
         )}
-      </div>
 
-      {/* ── Main Channel Grid ── */}
-      <div className="flex-1 flex flex-col min-w-0 mt-4 md:mt-0">
-
-        {/* Desktop search bar */}
-        <div className="hidden md:block mb-6 relative">
-          <Search className="absolute left-4 top-1/2 -translate-y-1/2 w-5 h-5 text-muted-foreground" />
-          <Input 
-            placeholder="Search channels..." 
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            className="w-full h-14 pl-12 bg-card border-border/50 text-lg rounded-xl focus-visible:ring-primary shadow-sm"
-          />
-        </div>
-
-        {/* Active filters badge row (mobile only) */}
-        {showFavoritesOnly && (
-          <div className="md:hidden flex items-center gap-2 mb-3">
+        {/* Favorites badge */}
+        {isMobile && showFavoritesOnly && (
+          <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 12 }}>
             <span className="text-xs text-muted-foreground">Showing:</span>
             <span className="inline-flex items-center gap-1 text-xs bg-primary/10 text-primary border border-primary/20 rounded-full px-2.5 py-1 font-medium">
-              <Heart className="w-3 h-3 fill-current" /> Favorites
+              <Heart style={{ width: 12, height: 12, fill: "currentColor" }} /> Favorites
             </span>
           </div>
         )}
 
-        <div className="flex-1 overflow-y-auto pr-0 md:pr-4 md:-mr-4">
+        <div style={{ flex: 1, overflowY: "auto" }}>
           {isLoading ? (
-            <div className="grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4" style={{ display: 'grid', gap: '16px' }}>
-              {[...Array(12)].map((_, i) => (
-                <div key={i} className="h-24 rounded-xl bg-card border border-border/50 animate-pulse p-4 flex items-center gap-4">
-                  <div className="w-16 h-16 bg-secondary rounded-lg shrink-0" />
-                  <div className="space-y-2 flex-1">
-                    <div className="h-4 bg-secondary rounded w-3/4" />
-                    <div className="h-3 bg-secondary rounded w-1/2" />
+            <div style={skeletonStyle}>
+              {[...Array(isMobile && mobileView === "grid" ? 12 : 8)].map((_, i) =>
+                isMobile && mobileView === "grid" ? (
+                  <div key={i} style={{ ...mobileColStyle, borderRadius: 12, overflow: "hidden", background: "hsl(var(--card))", border: "1px solid hsl(var(--border) / 0.5)", animation: "pulse 2s infinite" }}>
+                    <div style={{ paddingBottom: "100%", position: "relative", background: "hsl(var(--secondary))" }} />
+                    <div style={{ padding: "6px 6px", borderTop: "1px solid hsl(var(--border) / 0.3)" }}>
+                      <div style={{ height: 10, background: "hsl(var(--secondary))", borderRadius: 4, width: "75%", margin: "0 auto" }} />
+                    </div>
                   </div>
-                </div>
-              ))}
+                ) : (
+                  <div key={i} style={{ height: 96, borderRadius: 12, background: "hsl(var(--card))", border: "1px solid hsl(var(--border) / 0.5)", padding: 16, display: "flex", alignItems: "center", gap: 16, animation: "pulse 2s infinite" }}>
+                    <div style={{ width: 64, height: 64, background: "hsl(var(--secondary))", borderRadius: 8, flexShrink: 0 }} />
+                    <div style={{ flex: 1, display: "flex", flexDirection: "column", gap: 8 }}>
+                      <div style={{ height: 16, background: "hsl(var(--secondary))", borderRadius: 4, width: "75%" }} />
+                      <div style={{ height: 12, background: "hsl(var(--secondary))", borderRadius: 4, width: "50%" }} />
+                    </div>
+                  </div>
+                )
+              )}
             </div>
           ) : !displayedChannels.length ? (
-            <div className="flex flex-col items-center justify-center h-[50vh] text-center">
+            <div style={{ display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", height: "50vh", textAlign: "center" }}>
               {showFavoritesOnly ? (
                 <>
-                  <Heart className="w-16 h-16 text-muted-foreground/30 mb-4" />
-                  <h3 className="text-2xl font-bold text-foreground mb-2">No favorites yet</h3>
+                  <Heart style={{ width: 64, height: 64, color: "hsl(var(--muted-foreground) / 0.3)", marginBottom: 16 }} />
+                  <h3 className="text-2xl font-bold mb-2">No favorites yet</h3>
                   <p className="text-muted-foreground">Tap the heart on any channel to add it here.</p>
                 </>
               ) : (
                 <>
-                  <Tv className="w-16 h-16 text-muted-foreground/30 mb-4" />
-                  <h3 className="text-2xl font-bold text-foreground mb-2">No channels found</h3>
+                  <Tv style={{ width: 64, height: 64, color: "hsl(var(--muted-foreground) / 0.3)", marginBottom: 16 }} />
+                  <h3 className="text-2xl font-bold mb-2">No channels found</h3>
                   <p className="text-muted-foreground">Try adjusting your search or category filter.</p>
                 </>
               )}
             </div>
           ) : (
-            <div className="grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4" style={{ display: 'grid', gap: '16px', paddingBottom: '32px' }}>
-              {displayedChannels.map(channel => (
-                <Link key={channel.id} href={`/player?url=${encodeURIComponent(channel.streamUrl)}&title=${encodeURIComponent(channel.name)}&type=channel`}>
-                  <div className="group relative bg-card border border-border/50 hover:border-primary/50 hover:bg-secondary/30 rounded-xl p-4 transition-all duration-300 cursor-pointer flex items-center gap-4">
-                    <div className="w-16 h-16 rounded-lg bg-background flex items-center justify-center shrink-0 overflow-hidden relative">
-                      {channel.logoUrl ? (
-                        <img src={channel.logoUrl} alt={channel.name} className="w-full h-full object-contain p-2" loading="lazy" />
-                      ) : (
-                        <Tv className="w-6 h-6 text-muted-foreground/50" />
-                      )}
-                      <div className="absolute inset-0 bg-black/60 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center">
-                        <Play className="w-6 h-6 text-white fill-current ml-1" />
+            <div style={gridStyle}>
+              {displayedChannels.map(channel => {
+                const href = `/player?url=${encodeURIComponent(channel.streamUrl)}&title=${encodeURIComponent(channel.name)}&type=channel`;
+
+                // ── Mobile grid card (compact 3-col) ──
+                if (isMobile && mobileView === "grid") {
+                  return (
+                    <Link key={channel.id} href={href} style={{ ...mobileColStyle, display: "block", textDecoration: "none" }}>
+                      <div
+                        style={{
+                          position: "relative",
+                          background: "hsl(var(--card))",
+                          border: "1px solid hsl(var(--border) / 0.5)",
+                          borderRadius: 12,
+                          overflow: "hidden",
+                          cursor: "pointer",
+                          width: "100%",
+                        }}
+                      >
+                        {/* Logo square — padding-bottom trick for reliable 1:1 ratio */}
+                        <div style={{ position: "relative", width: "100%", paddingBottom: "100%", background: "hsl(var(--background) / 0.6)", overflow: "hidden" }}>
+                          <div style={{ position: "absolute", inset: 0, display: "flex", alignItems: "center", justifyContent: "center", padding: 8 }}>
+                            {channel.logoUrl ? (
+                              <img
+                                src={channel.logoUrl}
+                                alt={channel.name}
+                                style={{ maxWidth: "100%", maxHeight: "100%", objectFit: "contain" }}
+                                loading="lazy"
+                              />
+                            ) : (
+                              <Tv style={{ width: 28, height: 28, color: "hsl(var(--muted-foreground) / 0.4)" }} />
+                            )}
+                          </div>
+                          {/* Favorite dot */}
+                          {channel.isFavorite && (
+                            <div style={{ position: "absolute", top: 4, right: 4, width: 16, height: 16, borderRadius: "50%", background: "hsl(var(--primary))", display: "flex", alignItems: "center", justifyContent: "center", boxShadow: "0 0 6px rgba(225,29,72,0.6)", zIndex: 1 }}>
+                              <Heart style={{ width: 10, height: 10, color: "white", fill: "currentColor" }} />
+                            </div>
+                          )}
+                        </div>
+                        {/* Channel name */}
+                        <div style={{ padding: "4px 6px 5px", borderTop: "1px solid hsl(var(--border) / 0.3)" }}>
+                          <p style={{ fontSize: 10, fontWeight: 500, color: "hsl(var(--foreground))", overflow: "hidden", whiteSpace: "nowrap", textOverflow: "ellipsis", textAlign: "center", lineHeight: 1.3 }}>
+                            {channel.name}
+                          </p>
+                        </div>
                       </div>
+                    </Link>
+                  );
+                }
+
+                // ── Mobile list card + Desktop card ──
+                return (
+                  <Link key={channel.id} href={href}>
+                    <div className="group relative bg-card border border-border/50 hover:border-primary/50 hover:bg-secondary/30 rounded-xl p-4 transition-all duration-300 cursor-pointer flex items-center gap-4">
+                      <div className="w-16 h-16 rounded-lg bg-background flex items-center justify-center shrink-0 overflow-hidden relative">
+                        {channel.logoUrl ? (
+                          <img src={channel.logoUrl} alt={channel.name} className="w-full h-full object-contain p-2" loading="lazy" />
+                        ) : (
+                          <Tv className="w-6 h-6 text-muted-foreground/50" />
+                        )}
+                        <div className="absolute inset-0 bg-black/60 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center">
+                          <Play className="w-6 h-6 text-white fill-current ml-1" />
+                        </div>
+                      </div>
+                      <div className="flex-1 min-w-0">
+                        <h4 className="font-semibold text-foreground group-hover:text-primary transition-colors truncate pr-8">{channel.name}</h4>
+                        {channel.groupTitle && <p className="text-xs text-muted-foreground truncate">{channel.groupTitle}</p>}
+                      </div>
+                      <button
+                        onClick={(e) => toggleFavorite(e, channel)}
+                        className={`absolute top-4 right-4 p-2 rounded-full transition-all duration-300 ${
+                          channel.isFavorite
+                            ? "opacity-100 text-primary hover:bg-primary/10"
+                            : "opacity-0 group-hover:opacity-100 text-muted-foreground hover:bg-secondary hover:text-white"
+                        }`}
+                      >
+                        <Heart className={`w-4 h-4 ${channel.isFavorite ? "fill-current drop-shadow-[0_0_8px_rgba(225,29,72,0.8)]" : ""}`} />
+                      </button>
                     </div>
-                    <div className="flex-1 min-w-0">
-                      <h4 className="font-semibold text-foreground group-hover:text-primary transition-colors truncate pr-8">{channel.name}</h4>
-                      {channel.groupTitle && <p className="text-xs text-muted-foreground truncate">{channel.groupTitle}</p>}
-                    </div>
-                    
-                    <button 
-                      onClick={(e) => toggleFavorite(e, channel)}
-                      className={`absolute top-4 right-4 p-2 rounded-full transition-all duration-300 ${
-                        channel.isFavorite 
-                          ? 'opacity-100 text-primary hover:bg-primary/10' 
-                          : 'opacity-0 group-hover:opacity-100 text-muted-foreground hover:bg-secondary hover:text-white'
-                      }`}
-                    >
-                      <Heart className={`w-4 h-4 ${channel.isFavorite ? 'fill-current drop-shadow-[0_0_8px_rgba(225,29,72,0.8)]' : ''}`} />
-                    </button>
-                  </div>
-                </Link>
-              ))}
+                  </Link>
+                );
+              })}
             </div>
           )}
         </div>

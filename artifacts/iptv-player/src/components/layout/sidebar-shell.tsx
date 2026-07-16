@@ -90,10 +90,10 @@ export function SidebarShell({ children }: SidebarShellProps) {
       </aside>
 
       {/* ── Main content ────────────────────────────────────────────────── */}
-      <main className="flex-1 md:ml-64 min-h-screen relative" style={{ overflowX: 'clip' }}>
+      <main className="flex-1 md:ml-64 min-h-screen relative overflow-x-hidden">
         <div className="absolute inset-0 bg-gradient-to-br from-primary/5 via-background to-background pointer-events-none -z-10" />
         {/* pt-[72px] offsets mobile top bar; pb-24 reserves space for bottom nav */}
-        <div className="p-4 pt-[72px] md:pt-8 md:p-8 pb-24 md:pb-8 max-w-7xl mx-auto">
+        <div className="p-4 pt-[72px] md:pt-8 md:p-8 pb-24 md:pb-8 max-w-7xl mx-auto w-full">
           {children}
         </div>
       </main>
