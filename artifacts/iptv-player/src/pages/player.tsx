@@ -73,7 +73,8 @@ export default function PlayerPage() {
     if (!playlist) return;
     const key = type === "channel" ? "channelPlaylist" : "vodPlaylist";
     sessionStorage.setItem(key, JSON.stringify({ items: playlist.items, currentIndex: newIndex }));
-    navigate(`/player?url=${encodeURIComponent(item.streamUrl)}&title=${encodeURIComponent(item.name)}&type=${item.type}&from=${fromPage}`);
+    // use outer `type` so channels stay "channel", movies stay "movie" etc.
+    navigate(`/player?url=${encodeURIComponent(item.streamUrl)}&title=${encodeURIComponent(item.name)}&type=${type}&from=${fromPage}`);
   }, [playlist, type, fromPage, navigate]);
 
   // ── Player state ──────────────────────────────────────────────────────────

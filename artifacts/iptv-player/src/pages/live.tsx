@@ -95,6 +95,7 @@ export default function LivePage() {
       name: ch.name,
       streamUrl: ch.streamUrl,
       logoUrl: ch.logoUrl ?? null,
+      type: "channel",
     }));
     const idx = playlist.findIndex(ch => ch.id === channelId);
     sessionStorage.setItem("channelPlaylist", JSON.stringify({ channels: playlist, currentIndex: idx }));
