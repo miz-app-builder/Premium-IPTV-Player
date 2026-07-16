@@ -41,84 +41,91 @@ export default function SettingsPage() {
   }
 
   return (
-    <div className="max-w-3xl space-y-8 animate-in fade-in duration-500 pb-12">
+    <div className="max-w-3xl space-y-6 animate-in fade-in duration-500 pb-12">
       <div>
-        <h1 className="text-3xl font-bold tracking-tight">Settings</h1>
-        <p className="text-muted-foreground mt-1">Manage your app preferences and playback experience.</p>
+        <h1 className="text-2xl font-bold tracking-tight md:text-3xl">Settings</h1>
+        <p className="text-muted-foreground mt-1 text-sm">Manage your app preferences and playback experience.</p>
       </div>
 
+      {/* Appearance */}
       <div className="bg-card border border-border/50 rounded-2xl overflow-hidden shadow-sm">
-        <div className="p-6 border-b border-border/50 flex items-center gap-3 bg-secondary/20">
-          <Monitor className="w-5 h-5 text-primary" />
-          <h2 className="text-lg font-bold">Appearance</h2>
+        <div className="px-4 py-4 md:px-6 border-b border-border/50 flex items-center gap-3 bg-secondary/20">
+          <Monitor className="w-5 h-5 text-primary shrink-0" />
+          <h2 className="text-base font-bold md:text-lg">Appearance</h2>
         </div>
-        <div className="p-6 space-y-6">
-          <div className="flex items-center justify-between">
+        <div className="px-4 py-4 md:px-6 md:py-6 space-y-4">
+          {/* Theme — stacks on mobile */}
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <div className="space-y-0.5">
-              <Label className="text-base font-semibold">Theme</Label>
-              <p className="text-sm text-muted-foreground">Select your preferred color interface.</p>
+              <Label className="text-sm font-semibold md:text-base">Theme</Label>
+              <p className="text-xs text-muted-foreground md:text-sm">Select your preferred color interface.</p>
             </div>
-            <Select 
-              value={settings?.theme || "dark"} 
+            <Select
+              value={settings?.theme || "dark"}
               onValueChange={(val: any) => handleUpdate({ theme: val })}
             >
-              <SelectTrigger className="w-[180px] bg-secondary/50">
+              <SelectTrigger className="w-full sm:w-[180px] bg-secondary/50">
                 <SelectValue placeholder="Select theme" />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="dark"><div className="flex items-center gap-2"><Moon className="w-4 h-4"/> Dark (Recommended)</div></SelectItem>
-                <SelectItem value="light"><div className="flex items-center gap-2"><Sun className="w-4 h-4"/> Light</div></SelectItem>
-                <SelectItem value="system"><div className="flex items-center gap-2"><Monitor className="w-4 h-4"/> System</div></SelectItem>
+                <SelectItem value="dark"><div className="flex items-center gap-2"><Moon className="w-4 h-4" /> Dark (Recommended)</div></SelectItem>
+                <SelectItem value="light"><div className="flex items-center gap-2"><Sun className="w-4 h-4" /> Light</div></SelectItem>
+                <SelectItem value="system"><div className="flex items-center gap-2"><Monitor className="w-4 h-4" /> System</div></SelectItem>
               </SelectContent>
             </Select>
           </div>
         </div>
       </div>
 
+      {/* Playback */}
       <div className="bg-card border border-border/50 rounded-2xl overflow-hidden shadow-sm">
-        <div className="p-6 border-b border-border/50 flex items-center gap-3 bg-secondary/20">
-          <PlayCircle className="w-5 h-5 text-purple-500" />
-          <h2 className="text-lg font-bold">Playback</h2>
+        <div className="px-4 py-4 md:px-6 border-b border-border/50 flex items-center gap-3 bg-secondary/20">
+          <PlayCircle className="w-5 h-5 text-purple-500 shrink-0" />
+          <h2 className="text-base font-bold md:text-lg">Playback</h2>
         </div>
-        <div className="p-6 space-y-6">
-          <div className="flex items-center justify-between">
-            <div className="space-y-0.5">
-              <Label className="text-base font-semibold">Auto-play Next Episode</Label>
-              <p className="text-sm text-muted-foreground">Automatically start the next episode of a series.</p>
+        <div className="px-4 py-4 md:px-6 md:py-6 space-y-4">
+
+          {/* Auto-play — switch stays inline */}
+          <div className="flex items-center justify-between gap-4">
+            <div className="space-y-0.5 flex-1 min-w-0">
+              <Label className="text-sm font-semibold md:text-base">Auto-play Next Episode</Label>
+              <p className="text-xs text-muted-foreground md:text-sm">Automatically start the next episode of a series.</p>
             </div>
-            <Switch 
+            <Switch
               checked={settings?.autoPlay ?? true}
               onCheckedChange={(checked) => handleUpdate({ autoPlay: checked })}
-              className="data-[state=checked]:bg-primary"
+              className="data-[state=checked]:bg-primary shrink-0"
             />
           </div>
-          
+
           <Separator className="bg-border/50" />
-          
-          <div className="flex items-center justify-between">
-            <div className="space-y-0.5">
-              <Label className="text-base font-semibold">Hardware Acceleration</Label>
-              <p className="text-sm text-muted-foreground">Use GPU for smoother video decoding (requires restart).</p>
+
+          {/* Hardware Acceleration — switch stays inline */}
+          <div className="flex items-center justify-between gap-4">
+            <div className="space-y-0.5 flex-1 min-w-0">
+              <Label className="text-sm font-semibold md:text-base">Hardware Acceleration</Label>
+              <p className="text-xs text-muted-foreground md:text-sm">Use GPU for smoother video decoding (requires restart).</p>
             </div>
-            <Switch 
+            <Switch
               checked={settings?.hardwareAcceleration ?? true}
               onCheckedChange={(checked) => handleUpdate({ hardwareAcceleration: checked })}
-              className="data-[state=checked]:bg-primary"
+              className="data-[state=checked]:bg-primary shrink-0"
             />
           </div>
 
           <Separator className="bg-border/50" />
 
-          <div className="flex items-center justify-between">
+          {/* Default Quality — stacks on mobile */}
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <div className="space-y-0.5">
-              <Label className="text-base font-semibold">Default Quality</Label>
-              <p className="text-sm text-muted-foreground">Preferred resolution for VOD content.</p>
+              <Label className="text-sm font-semibold md:text-base">Default Quality</Label>
+              <p className="text-xs text-muted-foreground md:text-sm">Preferred resolution for VOD content.</p>
             </div>
-            <Select 
-              value={settings?.defaultQuality || "auto"} 
+            <Select
+              value={settings?.defaultQuality || "auto"}
               onValueChange={(val: any) => handleUpdate({ defaultQuality: val })}
             >
-              <SelectTrigger className="w-[180px] bg-secondary/50">
+              <SelectTrigger className="w-full sm:w-[180px] bg-secondary/50">
                 <SelectValue placeholder="Select quality" />
               </SelectTrigger>
               <SelectContent>
@@ -132,22 +139,24 @@ export default function SettingsPage() {
         </div>
       </div>
 
+      {/* Advanced */}
       <div className="bg-card border border-border/50 rounded-2xl overflow-hidden shadow-sm">
-        <div className="p-6 border-b border-border/50 flex items-center gap-3 bg-secondary/20">
-          <Settings2 className="w-5 h-5 text-amber-500" />
-          <h2 className="text-lg font-bold">Advanced</h2>
+        <div className="px-4 py-4 md:px-6 border-b border-border/50 flex items-center gap-3 bg-secondary/20">
+          <Settings2 className="w-5 h-5 text-amber-500 shrink-0" />
+          <h2 className="text-base font-bold md:text-lg">Advanced</h2>
         </div>
-        <div className="p-6 space-y-6">
-          <div className="flex items-center justify-between">
+        <div className="px-4 py-4 md:px-6 md:py-6 space-y-4">
+          {/* Buffer Size — stacks on mobile */}
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <div className="space-y-0.5">
-              <Label className="text-base font-semibold">Streaming Buffer Size</Label>
-              <p className="text-sm text-muted-foreground">Larger buffers prevent stuttering but delay startup.</p>
+              <Label className="text-sm font-semibold md:text-base">Streaming Buffer Size</Label>
+              <p className="text-xs text-muted-foreground md:text-sm">Larger buffers prevent stuttering but delay startup.</p>
             </div>
-            <Select 
-              value={settings?.bufferSize || "medium"} 
+            <Select
+              value={settings?.bufferSize || "medium"}
               onValueChange={(val: any) => handleUpdate({ bufferSize: val })}
             >
-              <SelectTrigger className="w-[180px] bg-secondary/50">
+              <SelectTrigger className="w-full sm:w-[180px] bg-secondary/50">
                 <SelectValue placeholder="Select buffer size" />
               </SelectTrigger>
               <SelectContent>
@@ -159,16 +168,15 @@ export default function SettingsPage() {
           </div>
         </div>
       </div>
-      
-      <div className="flex justify-end pt-4">
-        <Button variant="outline" className="text-muted-foreground" onClick={() => {
-          // Reset to defaults
+
+      <div className="flex justify-end pt-2">
+        <Button variant="outline" className="w-full sm:w-auto text-muted-foreground" onClick={() => {
           handleUpdate({
             theme: 'dark',
             autoPlay: true,
             hardwareAcceleration: true,
             defaultQuality: 'auto',
-            bufferSize: 'medium'
+            bufferSize: 'medium',
           });
         }}>
           Reset to Defaults
