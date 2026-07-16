@@ -1,5 +1,6 @@
 import { useGetSettings, useUpdateSettings, getGetSettingsQueryKey } from "@workspace/api-client-react";
 import { useQueryClient } from "@tanstack/react-query";
+import { useTheme } from "next-themes";
 import { Monitor, Moon, Sun, PlayCircle, HardDrive, Languages, Subtitles, Settings2 } from "lucide-react";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
@@ -13,8 +14,13 @@ export default function SettingsPage() {
   const updateSettingsMutation = useUpdateSettings();
   const queryClient = useQueryClient();
   const { toast } = useToast();
+  const { setTheme } = useTheme();
 
   const handleUpdate = (updates: any) => {
+    // Apply theme immediately if it's being changed
+    if (updates.theme) {
+      setTheme(updates.theme);
+    }
     updateSettingsMutation.mutate(
       { data: updates },
       {

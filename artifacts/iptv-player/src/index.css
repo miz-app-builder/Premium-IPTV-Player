@@ -141,7 +141,7 @@
 }
 
 .dark {
-  /* Same as root because we are dark-first, but we keep it here for standard theming plugins */
+  /* Same as root because we are dark-first */
   --background: 240 15% 4%;
   --foreground: 0 0% 95%;
   --border: 240 10% 12%;
@@ -170,6 +170,44 @@
   --destructive: 0 84% 60%;
   --destructive-foreground: 0 0% 98%;
   --input: 240 10% 16%;
+  --ring: 340 82% 52%;
+}
+
+.light {
+  --button-outline: rgba(0, 0, 0, 0.08);
+  --badge-outline: rgba(0, 0, 0, 0.05);
+  --opaque-button-border-intensity: -9;
+  --elevate-1: rgba(0, 0, 0, 0.03);
+  --elevate-2: rgba(0, 0, 0, 0.06);
+
+  --background: 0 0% 97%;
+  --foreground: 240 15% 10%;
+  --border: 240 8% 88%;
+  --card: 0 0% 100%;
+  --card-foreground: 240 15% 10%;
+  --card-border: 240 8% 90%;
+  --sidebar: 0 0% 98%;
+  --sidebar-foreground: 240 15% 15%;
+  --sidebar-border: 240 8% 88%;
+  --sidebar-primary: 340 82% 52%;
+  --sidebar-primary-foreground: 0 0% 100%;
+  --sidebar-accent: 240 8% 93%;
+  --sidebar-accent-foreground: 240 15% 10%;
+  --sidebar-ring: 340 82% 52%;
+  --popover: 0 0% 100%;
+  --popover-foreground: 240 15% 10%;
+  --popover-border: 240 8% 88%;
+  --primary: 340 82% 52%;
+  --primary-foreground: 0 0% 100%;
+  --secondary: 240 8% 93%;
+  --secondary-foreground: 240 15% 15%;
+  --muted: 240 8% 92%;
+  --muted-foreground: 240 5% 45%;
+  --accent: 240 8% 90%;
+  --accent-foreground: 240 15% 10%;
+  --destructive: 0 84% 60%;
+  --destructive-foreground: 0 0% 98%;
+  --input: 240 8% 88%;
   --ring: 340 82% 52%;
 }
 
