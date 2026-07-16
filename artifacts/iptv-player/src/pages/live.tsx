@@ -7,6 +7,7 @@ import {
   useRemoveFavorite,
   getListChannelsQueryKey
 } from "@workspace/api-client-react";
+import { useLockGate } from "@/hooks/use-lock-gate";
 import { useQueryClient } from "@tanstack/react-query";
 import { Search, Tv, Heart, Play, ChevronDown, X, LayoutGrid, List } from "lucide-react";
 import { Input } from "@/components/ui/input";
@@ -20,6 +21,7 @@ export default function LivePage() {
   const [showFavoritesOnly, setShowFavoritesOnly] = useState(false);
   const [mobileSearchOpen, setMobileSearchOpen] = useState(false);
   const [mobileView, setMobileView] = useState<"grid" | "list">("grid");
+  const { checkLock, LockDialog } = useLockGate();
 
   // JS-based breakpoint — reliable unlike Tailwind v4 md: classes
   const [isMobile, setIsMobile] = useState(() => window.innerWidth < 768);
@@ -90,18 +92,24 @@ export default function LivePage() {
 
   // Save channel playlist to sessionStorage then navigate to player
   const openChannel = useCallback((channelId: number) => {
-    const playlist = displayedChannels.map(ch => ({
-      id: ch.id,
-      name: ch.name,
-      streamUrl: ch.streamUrl,
-      logoUrl: ch.logoUrl ?? null,
-      type: "channel",
-    }));
-    const idx = playlist.findIndex(ch => ch.id === channelId);
-    sessionStorage.setItem("channelPlaylist", JSON.stringify({ channels: playlist, currentIndex: idx }));
-    const ch = playlist[idx];
-    navigate(`/player?url=${encodeURIComponent(ch.streamUrl)}&title=${encodeURIComponent(ch.name)}&type=channel&id=${ch.id}`);
-  }, [displayedChannels, navigate]);
+    const source = displayedChannels.find(c => c.id === channelId);
+    if (!source) return;
+
+    const doPlay = () => {
+      const playlist = displayedChannels.map(ch => ({
+        id: ch.id,
+        name: ch.name,
+        streamUrl: ch.streamUrl,
+        logoUrl: ch.logoUrl ?? null,
+        type: "channel",
+      }));
+      const idx = playlist.findIndex(ch => ch.id === channelId);
+      sessionStorage.setItem("channelPlaylist", JSON.stringify({ channels: playlist, currentIndex: idx }));
+      navigate(`/player?url=${encodeURIComponent(source.streamUrl)}&title=${encodeURIComponent(source.name)}&type=channel&id=${source.id}`);
+    };
+
+    checkLock((source as any).accountId, doPlay);
+  }, [displayedChannels, navigate, checkLock]);
 
   // ── Inline style helpers (Tailwind v4 CSS not generated for dynamic classes) ──
   const iconBtnStyle = (active: boolean): React.CSSProperties => ({
