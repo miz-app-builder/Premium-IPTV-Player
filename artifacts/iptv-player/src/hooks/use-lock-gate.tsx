@@ -11,23 +11,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 
-// ─── sessionStorage helpers ───────────────────────────────────────────────────
-const SESSION_KEY = "unlockedAccountIds";
-
-function getUnlocked(): Set<number> {
-  try {
-    const raw = sessionStorage.getItem(SESSION_KEY);
-    return new Set(raw ? (JSON.parse(raw) as number[]) : []);
-  } catch {
-    return new Set();
-  }
-}
-
-function markUnlocked(id: number) {
-  const s = getUnlocked();
-  s.add(id);
-  sessionStorage.setItem(SESSION_KEY, JSON.stringify([...s]));
-}
+// No unlock state is persisted — every play action requires PIN for locked playlists.
 
 // ─── Hook ─────────────────────────────────────────────────────────────────────
 /**
@@ -42,8 +26,7 @@ function markUnlocked(id: number) {
  *   checkLock(accountId, () => navigate("/player?..."));
  *
  * If the account is not locked, `onUnlocked` fires immediately.
- * If the account is locked but was already unlocked this session, fires immediately.
- * Otherwise shows a PIN dialog; on success marks the account unlocked for the session.
+ * If the account is locked, PIN is required EVERY time — no unlock state is cached.
  */
 export function useLockGate() {
   // Fetch ALL accounts including hidden ones so that hidden+locked playlists
@@ -83,7 +66,7 @@ export function useLockGate() {
   ) => {
     if (!accountId) { onUnlocked(); return; }
     const isLocked = lockMap.get(accountId) ?? false;
-    if (!isLocked || getUnlocked().has(accountId)) {
+    if (!isLocked) {
       onUnlocked();
       return;
     }
@@ -108,7 +91,6 @@ export function useLockGate() {
             });
             return;
           }
-          markUnlocked(pending.accountId);
           const cb = pending.onUnlocked;
           setPending(null);
           setPin("");
