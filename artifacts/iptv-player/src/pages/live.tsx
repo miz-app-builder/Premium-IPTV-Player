@@ -346,12 +346,44 @@ export default function LivePage() {
                               <Tv style={{ width: 28, height: 28, color: "hsl(var(--muted-foreground) / 0.4)" }} />
                             )}
                           </div>
-                          {/* Favorite dot */}
-                          {channel.isFavorite && (
-                            <div style={{ position: "absolute", top: 4, right: 4, width: 16, height: 16, borderRadius: "50%", background: "hsl(var(--primary))", display: "flex", alignItems: "center", justifyContent: "center", boxShadow: "0 0 6px rgba(225,29,72,0.6)", zIndex: 1 }}>
-                              <Heart style={{ width: 10, height: 10, color: "white", fill: "currentColor" }} />
-                            </div>
-                          )}
+                          {/* Favorite toggle button */}
+                          <button
+                            onClick={(e) => toggleFavorite(e, channel)}
+                            style={{
+                              position: "absolute",
+                              top: 4,
+                              right: 4,
+                              width: 22,
+                              height: 22,
+                              borderRadius: "50%",
+                              background: channel.isFavorite
+                                ? "hsl(var(--primary))"
+                                : "hsl(var(--background) / 0.75)",
+                              border: channel.isFavorite
+                                ? "none"
+                                : "1px solid hsl(var(--border) / 0.6)",
+                              display: "flex",
+                              alignItems: "center",
+                              justifyContent: "center",
+                              boxShadow: channel.isFavorite
+                                ? "0 0 6px rgba(225,29,72,0.6)"
+                                : "none",
+                              cursor: "pointer",
+                              zIndex: 2,
+                              padding: 0,
+                              backdropFilter: "blur(4px)",
+                            }}
+                            title={channel.isFavorite ? "Remove from favorites" : "Add to favorites"}
+                          >
+                            <Heart
+                              style={{
+                                width: 11,
+                                height: 11,
+                                color: channel.isFavorite ? "white" : "hsl(var(--muted-foreground))",
+                                fill: channel.isFavorite ? "currentColor" : "none",
+                              }}
+                            />
+                          </button>
                         </div>
                         {/* Channel name */}
                         <div style={{ padding: "4px 6px 5px", borderTop: "1px solid hsl(var(--border) / 0.3)" }}>
