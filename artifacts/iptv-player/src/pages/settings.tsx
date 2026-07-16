@@ -42,7 +42,7 @@ export default function SettingsPage() {
 
   return (
     <div className="max-w-3xl space-y-6 animate-in fade-in duration-500 pb-12">
-      <div>
+      <div className="hidden md:block">
         <h1 className="text-2xl font-bold tracking-tight md:text-3xl">Settings</h1>
         <p className="text-muted-foreground mt-1 text-sm">Manage your app preferences and playback experience.</p>
       </div>
