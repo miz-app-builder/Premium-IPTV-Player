@@ -87,7 +87,7 @@ export default function Home() {
           </div>
           <div className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-6">
             {dashboard.recentMovies.map(movie => (
-              <Link key={movie.id} href={`/player?url=${encodeURIComponent(movie.streamUrl)}&title=${encodeURIComponent(movie.name)}&type=movie`}>
+              <Link key={movie.id} href={`/player?url=${encodeURIComponent(movie.streamUrl)}&title=${encodeURIComponent(movie.name)}&type=movie&from=/`}>
                 <div className="group cursor-pointer">
                   <div className="relative aspect-[2/3] rounded-xl overflow-hidden mb-3 bg-secondary">
                     {movie.posterUrl ? (

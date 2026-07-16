@@ -593,7 +593,7 @@ function SeriesDetailSheet({ id, open, onOpenChange, onToggleFavorite }: any) {
                       episodes.map(episode => (
                         <Link
                           key={episode.id}
-                          href={`/player?url=${encodeURIComponent(episode.streamUrl)}&title=${encodeURIComponent(`${series.name} - ${episode.name || `Episode ${episode.episodeNum}`}`)}&type=episode`}
+                          href={`/player?url=${encodeURIComponent(episode.streamUrl)}&title=${encodeURIComponent(`${series.name} - ${episode.name || `Episode ${episode.episodeNum}`}`)}&type=episode&from=/series`}
                         >
                           <div className="group flex items-center gap-4 p-4 rounded-xl bg-card border border-border/30 hover:border-primary/50 hover:bg-secondary/30 transition-all cursor-pointer">
                             <div className="w-12 h-12 rounded-lg bg-secondary/80 flex flex-col items-center justify-center shrink-0 group-hover:bg-primary/20 transition-colors">

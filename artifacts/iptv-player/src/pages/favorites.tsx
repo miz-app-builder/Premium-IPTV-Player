@@ -37,7 +37,7 @@ export default function FavoritesPage() {
       return `/player?url=${encodeURIComponent(fav.channel.streamUrl)}&title=${encodeURIComponent(fav.channel.name)}&type=channel`;
     }
     if (fav.itemType === 'movie' && fav.movie) {
-      return `/player?url=${encodeURIComponent(fav.movie.streamUrl)}&title=${encodeURIComponent(fav.movie.name)}&type=movie`;
+      return `/player?url=${encodeURIComponent(fav.movie.streamUrl)}&title=${encodeURIComponent(fav.movie.name)}&type=movie&from=/favorites`;
     }
     return '/series'; // Series opens the sheet, simplistic routing for now
   };

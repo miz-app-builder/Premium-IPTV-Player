@@ -44,6 +44,7 @@ export default function PlayerPage() {
   const type = (searchParams.get("type") as any) || "movie";
   const itemIdStr = searchParams.get("id");
   const itemId = itemIdStr ? parseInt(itemIdStr) : null;
+  const fromPage = searchParams.get("from") || (type === "channel" ? "/live" : "/");
 
   const { skipSeconds } = useSkipDuration();
 
@@ -479,7 +480,7 @@ export default function PlayerPage() {
         {/* ── Header ── */}
         <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
           <button
-            onClick={() => navigate(type === "channel" ? "/live" : "/")}
+            onClick={() => navigate(fromPage)}
             style={ctrlBtn()}
             title="Back"
           >
