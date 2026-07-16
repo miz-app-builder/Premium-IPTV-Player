@@ -1,13 +1,14 @@
 import { useGetSettings, useUpdateSettings, getGetSettingsQueryKey } from "@workspace/api-client-react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useTheme } from "next-themes";
-import { Monitor, Moon, Sun, PlayCircle, HardDrive, Languages, Subtitles, Settings2 } from "lucide-react";
+import { Monitor, Moon, Sun, PlayCircle, HardDrive, Languages, Subtitles, Settings2, SkipForward } from "lucide-react";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Separator } from "@/components/ui/separator";
 import { useToast } from "@/hooks/use-toast";
 import { Button } from "@/components/ui/button";
+import { useSkipDuration, SKIP_OPTIONS } from "@/hooks/use-skip-duration";
 
 export default function SettingsPage() {
   const { data: settings, isLoading } = useGetSettings();
@@ -15,6 +16,7 @@ export default function SettingsPage() {
   const queryClient = useQueryClient();
   const { toast } = useToast();
   const { setTheme } = useTheme();
+  const { skipSeconds, updateSkipSeconds } = useSkipDuration();
 
   const handleUpdate = (updates: any) => {
     // Apply theme immediately if it's being changed
@@ -117,6 +119,45 @@ export default function SettingsPage() {
               onCheckedChange={(checked) => handleUpdate({ hardwareAcceleration: checked })}
               className="data-[state=checked]:bg-primary shrink-0"
             />
+          </div>
+
+          <Separator className="bg-border/50" />
+
+          {/* Skip Duration */}
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <div className="space-y-0.5">
+              <Label className="text-sm font-semibold md:text-base flex items-center gap-2">
+                <SkipForward className="w-4 h-4 text-primary" /> Skip Duration
+              </Label>
+              <p className="text-xs text-muted-foreground md:text-sm">
+                How many seconds to skip on double-tap or swipe in the player.
+              </p>
+            </div>
+            <div className="flex gap-2 flex-wrap sm:flex-nowrap">
+              {SKIP_OPTIONS.map(sec => (
+                <button
+                  key={sec}
+                  onClick={() => updateSkipSeconds(sec)}
+                  style={{
+                    padding: "6px 14px",
+                    borderRadius: 999,
+                    fontSize: 13,
+                    fontWeight: 600,
+                    cursor: "pointer",
+                    border: skipSeconds === sec
+                      ? "1px solid hsl(var(--primary))"
+                      : "1px solid hsl(var(--border))",
+                    background: skipSeconds === sec
+                      ? "hsl(var(--primary))"
+                      : "hsl(var(--secondary) / 0.5)",
+                    color: skipSeconds === sec ? "white" : "hsl(var(--foreground))",
+                    transition: "all 0.15s",
+                  }}
+                >
+                  {sec}s
+                </button>
+              ))}
+            </div>
           </div>
 
           <Separator className="bg-border/50" />
