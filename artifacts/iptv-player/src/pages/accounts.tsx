@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { 
   useListAccounts, 
@@ -10,6 +10,7 @@ import {
 } from "@workspace/api-client-react";
 import { Plus, ListVideo, Server, HardDrive, RefreshCw, Trash2, Link as LinkIcon, Lock, User, MoreVertical } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { useMobileHeaderAction } from "@/components/layout/mobile-header-action";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -24,6 +25,20 @@ export default function AccountsPage() {
   const { data: accounts, isLoading } = useListAccounts();
   const [isAddOpen, setIsAddOpen] = useState(false);
   const [deleteId, setDeleteId] = useState<number | null>(null);
+  const { setAction, clearAction } = useMobileHeaderAction();
+
+  useEffect(() => {
+    setAction(
+      <button
+        onClick={() => setIsAddOpen(true)}
+        className="w-8 h-8 rounded-full bg-primary flex items-center justify-center shadow-[0_0_12px_rgba(225,29,72,0.4)] active:scale-95 transition-transform"
+        aria-label="Add Playlist"
+      >
+        <Plus className="w-4 h-4 text-primary-foreground" />
+      </button>
+    );
+    return () => clearAction();
+  }, [setAction, clearAction]);
 
   const queryClient = useQueryClient();
   const { toast } = useToast();
@@ -59,7 +74,7 @@ export default function AccountsPage() {
           <h1 className="text-2xl md:text-3xl font-bold tracking-tight">My Playlists</h1>
           <p className="text-muted-foreground mt-1 text-sm md:text-base">Manage your M3U and Xtream Codes accounts.</p>
         </div>
-        <Button onClick={() => setIsAddOpen(true)} className="shrink-0 shadow-[0_0_15px_rgba(225,29,72,0.3)] hover:shadow-[0_0_25px_rgba(225,29,72,0.5)] transition-all">
+        <Button onClick={() => setIsAddOpen(true)} className="hidden md:inline-flex shrink-0 shadow-[0_0_15px_rgba(225,29,72,0.3)] hover:shadow-[0_0_25px_rgba(225,29,72,0.5)] transition-all">
           <Plus className="w-4 h-4 mr-2" /> Add Playlist
         </Button>
       </div>

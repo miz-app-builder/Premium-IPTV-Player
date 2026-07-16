@@ -10,6 +10,7 @@ import {
   ListVideo 
 } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { MobileHeaderActionProvider, useMobileHeaderAction } from "./mobile-header-action";
 
 interface SidebarShellProps {
   children: React.ReactNode;
@@ -48,7 +49,16 @@ const mobilePageInfo: Record<string, { title: string; subtitle: string }> = {
 };
 
 export function SidebarShell({ children }: SidebarShellProps) {
+  return (
+    <MobileHeaderActionProvider>
+      <SidebarShellInner>{children}</SidebarShellInner>
+    </MobileHeaderActionProvider>
+  );
+}
+
+function SidebarShellInner({ children }: SidebarShellProps) {
   const [location] = useLocation();
+  const { action } = useMobileHeaderAction();
 
   // Full-screen on player page — no chrome at all
   if (location.startsWith('/player')) {
@@ -109,7 +119,6 @@ export function SidebarShell({ children }: SidebarShellProps) {
       {/* ── Main content ────────────────────────────────────────────────── */}
       <main className="flex-1 md:ml-64 min-h-screen relative overflow-x-hidden">
         <div className="absolute inset-0 bg-gradient-to-br from-primary/5 via-background to-background pointer-events-none -z-10" />
-        {/* pt-[72px] offsets mobile top bar; pb-24 reserves space for bottom nav */}
         <div className="p-4 pt-[80px] md:pt-8 md:p-8 pb-24 md:pb-8 max-w-7xl mx-auto w-full">
           {children}
         </div>
@@ -121,13 +130,15 @@ export function SidebarShell({ children }: SidebarShellProps) {
           V
         </div>
         {currentPage ? (
-          <div className="flex flex-col justify-center min-w-0">
+          <div className="flex flex-col justify-center min-w-0 flex-1">
             <span className="font-bold text-base tracking-tight leading-tight truncate">{currentPage.title}</span>
             <span className="text-[11px] text-muted-foreground leading-tight truncate">{currentPage.subtitle}</span>
           </div>
         ) : (
-          <span className="font-bold text-lg tracking-tight">Vision</span>
+          <span className="font-bold text-lg tracking-tight flex-1">Vision</span>
         )}
+        {/* Right-corner action slot — pages inject content here */}
+        {action && <div className="shrink-0">{action}</div>}
       </header>
 
       {/* ── Mobile bottom navigation ─────────────────────────────────────── */}
@@ -141,9 +152,7 @@ export function SidebarShell({ children }: SidebarShellProps) {
               <div
                 className={cn(
                   "flex flex-col items-center gap-0.5 px-3 py-1.5 rounded-lg transition-all duration-200 min-w-[56px]",
-                  isActive
-                    ? "text-primary"
-                    : "text-muted-foreground"
+                  isActive ? "text-primary" : "text-muted-foreground"
                 )}
               >
                 <item.icon
