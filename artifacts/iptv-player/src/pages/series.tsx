@@ -82,7 +82,7 @@ export default function SeriesPage() {
     <div className="space-y-4 md:space-y-6 animate-in fade-in duration-500">
       {/* Header & Filter */}
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-8">
-        <div>
+        <div className="hidden md:block">
           <h1 className="text-3xl font-bold tracking-tight">TV Series</h1>
           <p className="text-muted-foreground mt-1">Binge your favorite shows</p>
         </div>
