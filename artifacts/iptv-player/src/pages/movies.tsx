@@ -91,8 +91,8 @@ export default function MoviesPage() {
         </div>
       </div>
 
-      {/* Category pills */}
-      <div className="flex gap-2 overflow-x-auto pb-2 scrollbar-none border-b border-border/50 mb-4 md:mb-6">
+      {/* Category pills — sticky on mobile so filter is always visible while scrolling */}
+      <div className="sticky top-14 z-40 bg-background/95 backdrop-blur-sm -mx-4 px-4 pt-2 md:static md:bg-transparent md:mx-0 md:px-0 md:pt-0 flex gap-2 overflow-x-auto pb-2 scrollbar-none border-b border-border/50 mb-4 md:mb-6">
         <button
           onClick={() => setSelectedCategory(undefined)}
           className={`shrink-0 px-4 py-2 rounded-full text-sm font-medium transition-all whitespace-nowrap ${

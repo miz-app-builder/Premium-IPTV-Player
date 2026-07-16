@@ -100,36 +100,50 @@ export default function LivePage() {
         </ScrollArea>
       </div>
 
-      {/* ── Mobile: horizontal scroll category pills ── */}
-      <div className="md:hidden flex gap-2 overflow-x-auto pb-1 -mx-4 px-4 scrollbar-none">
-        <button
-          onClick={() => setSelectedCategory(undefined)}
-          className={`shrink-0 px-4 py-2 rounded-full text-sm font-medium transition-all ${
-            !selectedCategory
-              ? "bg-primary text-primary-foreground shadow-[0_0_12px_rgba(225,29,72,0.4)]"
-              : "bg-secondary/60 text-muted-foreground"
-          }`}
-        >
-          All
-        </button>
-        {categoriesData?.map(cat => (
+      {/* ── Mobile: sticky bar — pills + search always visible ── */}
+      <div className="md:hidden sticky top-14 z-40 bg-background/95 backdrop-blur-sm -mx-4 px-4 border-b border-border/30 pb-3">
+        {/* Category pills */}
+        <div className="flex gap-2 overflow-x-auto scrollbar-none pt-3 pb-2">
           <button
-            key={cat.name}
-            onClick={() => setSelectedCategory(cat.name)}
+            onClick={() => setSelectedCategory(undefined)}
             className={`shrink-0 px-4 py-2 rounded-full text-sm font-medium transition-all ${
-              selectedCategory === cat.name
+              !selectedCategory
                 ? "bg-primary text-primary-foreground shadow-[0_0_12px_rgba(225,29,72,0.4)]"
                 : "bg-secondary/60 text-muted-foreground"
             }`}
           >
-            {cat.name || 'Other'}
+            All
           </button>
-        ))}
+          {categoriesData?.map(cat => (
+            <button
+              key={cat.name}
+              onClick={() => setSelectedCategory(cat.name)}
+              className={`shrink-0 px-4 py-2 rounded-full text-sm font-medium transition-all ${
+                selectedCategory === cat.name
+                  ? "bg-primary text-primary-foreground shadow-[0_0_12px_rgba(225,29,72,0.4)]"
+                  : "bg-secondary/60 text-muted-foreground"
+              }`}
+            >
+              {cat.name || 'Other'}
+            </button>
+          ))}
+        </div>
+        {/* Search */}
+        <div className="relative mt-2">
+          <Search className="absolute left-4 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
+          <Input
+            placeholder="Search channels..."
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            className="w-full h-11 pl-11 bg-card border-border/50 rounded-xl focus-visible:ring-primary shadow-sm text-sm"
+          />
+        </div>
       </div>
 
       {/* Main Channel Grid */}
-      <div className="flex-1 flex flex-col min-w-0">
-        <div className="mb-6 relative">
+      <div className="flex-1 flex flex-col min-w-0 mt-4 md:mt-0">
+        {/* Desktop-only search bar */}
+        <div className="hidden md:block mb-6 relative">
           <Search className="absolute left-4 top-1/2 -translate-y-1/2 w-5 h-5 text-muted-foreground" />
           <Input 
             placeholder="Search channels..." 
@@ -139,7 +153,7 @@ export default function LivePage() {
           />
         </div>
 
-        <ScrollArea className="flex-1 pr-4 -mr-4">
+        <div className="flex-1 overflow-y-auto pr-0 md:pr-4 md:-mr-4">
           {isLoading ? (
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
               {[...Array(16)].map((_, i) => (
@@ -193,7 +207,7 @@ export default function LivePage() {
               ))}
             </div>
           )}
-        </ScrollArea>
+        </div>
       </div>
     </div>
   );
