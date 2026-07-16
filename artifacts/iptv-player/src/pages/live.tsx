@@ -1,27 +1,30 @@
-import { useState, useMemo, useEffect, useCallback } from "react";
-import { Link, useLocation } from "wouter";
+import { useState, useMemo, useEffect, useCallback, useRef } from "react";
+import { useLocation } from "wouter";
+import { useInfiniteQuery, useQueryClient } from "@tanstack/react-query";
 import {
-  useListChannels,
+  listChannels,
   useListChannelCategories,
   useAddFavorite,
   useRemoveFavorite,
-  getListChannelsQueryKey
 } from "@workspace/api-client-react";
 import { useLockGate } from "@/hooks/use-lock-gate";
-import { useQueryClient } from "@tanstack/react-query";
-import { Search, Tv, Heart, Play, ChevronDown, X, LayoutGrid, List } from "lucide-react";
+import { Search, Tv, Heart, Play, ChevronDown, X, LayoutGrid, List, Loader2 } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { useToast } from "@/hooks/use-toast";
 
+const PAGE_SIZE = 200;
+
 export default function LivePage() {
   const [, navigate] = useLocation();
   const [search, setSearch] = useState("");
+  const [debouncedSearch, setDebouncedSearch] = useState("");
   const [selectedCategory, setSelectedCategory] = useState<string | undefined>(undefined);
   const [showFavoritesOnly, setShowFavoritesOnly] = useState(false);
   const [mobileSearchOpen, setMobileSearchOpen] = useState(false);
   const [mobileView, setMobileView] = useState<"grid" | "list">("grid");
   const { checkLock, LockDialog } = useLockGate();
+  const sentinelRef = useRef<HTMLDivElement>(null);
 
   // JS-based breakpoint — reliable unlike Tailwind v4 md: classes
   const [isMobile, setIsMobile] = useState(() => window.innerWidth < 768);
@@ -31,29 +34,63 @@ export default function LivePage() {
     return () => window.removeEventListener("resize", handler);
   }, []);
 
+  // Debounce search → server query fires 400ms after user stops typing
+  useEffect(() => {
+    const t = setTimeout(() => setDebouncedSearch(search), 400);
+    return () => clearTimeout(t);
+  }, [search]);
+
   const { data: categoriesData } = useListChannelCategories();
 
-  const queryParams = useMemo(() => ({
-    category: selectedCategory,
-    limit: 200,
-  }), [selectedCategory]);
+  // ── Infinite query — each page is 200 channels ──────────────────────────────
+  const {
+    data: channelsInfinite,
+    isLoading,
+    isFetchingNextPage,
+    hasNextPage,
+    fetchNextPage,
+    refetch,
+  } = useInfiniteQuery({
+    queryKey: ["channels-infinite", selectedCategory, debouncedSearch, showFavoritesOnly],
+    queryFn: ({ pageParam }) =>
+      listChannels({
+        category: selectedCategory,
+        search: debouncedSearch || undefined,
+        favoritesOnly: showFavoritesOnly || undefined,
+        limit: PAGE_SIZE,
+        offset: pageParam as number,
+      }),
+    getNextPageParam: (lastPage, allPages) => {
+      const loaded = allPages.reduce((sum, p) => sum + p.items.length, 0);
+      const total = (lastPage as any).total ?? 0;
+      return loaded < total ? loaded : undefined;
+    },
+    initialPageParam: 0,
+  });
 
-  const { data: channelsData, isLoading } = useListChannels(queryParams);
+  // Flat list of all loaded channels across pages
+  const displayedChannels = useMemo(
+    () => channelsInfinite?.pages.flatMap(p => p.items) ?? [],
+    [channelsInfinite],
+  );
 
-  // Client-side filtering: favorites + instant search
-  const displayedChannels = useMemo(() => {
-    if (!channelsData?.items) return [];
-    let items = channelsData.items;
-    if (showFavoritesOnly) items = items.filter(ch => ch.isFavorite);
-    if (search.trim()) {
-      const q = search.toLowerCase();
-      items = items.filter(ch =>
-        ch.name.toLowerCase().includes(q) ||
-        (ch.groupTitle?.toLowerCase().includes(q))
-      );
-    }
-    return items;
-  }, [channelsData?.items, showFavoritesOnly, search]);
+  const totalCount: number = (channelsInfinite?.pages[0] as any)?.total ?? 0;
+
+  // ── Intersection Observer — trigger next page load ───────────────────────────
+  useEffect(() => {
+    const sentinel = sentinelRef.current;
+    if (!sentinel) return;
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries[0].isIntersecting && hasNextPage && !isFetchingNextPage) {
+          fetchNextPage();
+        }
+      },
+      { rootMargin: "200px" },
+    );
+    observer.observe(sentinel);
+    return () => observer.disconnect();
+  }, [hasNextPage, isFetchingNextPage, fetchNextPage]);
 
   const queryClient = useQueryClient();
   const { toast } = useToast();
@@ -61,7 +98,7 @@ export default function LivePage() {
   const addFavorite = useAddFavorite({
     mutation: {
       onSuccess: () => {
-        queryClient.invalidateQueries({ queryKey: getListChannelsQueryKey() });
+        refetch();
         toast({ title: "Added to favorites" });
       }
     }
@@ -70,7 +107,7 @@ export default function LivePage() {
   const removeFavorite = useRemoveFavorite({
     mutation: {
       onSuccess: () => {
-        queryClient.invalidateQueries({ queryKey: getListChannelsQueryKey() });
+        refetch();
         toast({ title: "Removed from favorites" });
       }
     }
@@ -78,6 +115,7 @@ export default function LivePage() {
 
   const toggleFavorite = (e: React.MouseEvent, channel: any) => {
     e.preventDefault();
+    e.stopPropagation();
     if (channel.isFavorite) {
       removeFavorite.mutate({ id: channel.favoriteId! } as any);
     } else {
@@ -86,7 +124,7 @@ export default function LivePage() {
   };
 
   const toggleMobileSearch = () => {
-    if (mobileSearchOpen) setSearch("");
+    if (mobileSearchOpen) { setSearch(""); setDebouncedSearch(""); }
     setMobileSearchOpen(prev => !prev);
   };
 
@@ -112,7 +150,7 @@ export default function LivePage() {
     checkLock((source as any).accountId, doPlay);
   }, [displayedChannels, navigate, checkLock]);
 
-  // ── Inline style helpers (Tailwind v4 CSS not generated for dynamic classes) ──
+  // ── Inline style helpers ─────────────────────────────────────────────────────
   const iconBtnStyle = (active: boolean): React.CSSProperties => ({
     flexShrink: 0,
     width: 40,
@@ -141,7 +179,6 @@ export default function LivePage() {
       : { display: "flex", flexDirection: "column", gap: 10 }
     : { display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(260px, 1fr))", gap: 16 };
 
-  // calc col width as percentage for flex-wrap 3-col grid
   const mobileColStyle: React.CSSProperties = {
     width: "calc(33.333% - 6px)",
     flexShrink: 0,
@@ -193,10 +230,7 @@ export default function LivePage() {
         <div
           style={{ position: "sticky", top: 64, zIndex: 40, background: "hsl(var(--background) / 0.95)", backdropFilter: "blur(8px)", borderBottom: "1px solid hsl(var(--border) / 0.3)", paddingTop: 12, paddingBottom: 12 }}
         >
-          {/* Row: [Dropdown] [♥] [🔍] [⊞/≡] */}
           <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-
-            {/* Category dropdown */}
             <div style={{ position: "relative", flex: 1, minWidth: 0 }}>
               <select
                 value={selectedCategory ?? ""}
@@ -205,18 +239,11 @@ export default function LivePage() {
                   setShowFavoritesOnly(false);
                 }}
                 style={{
-                  width: "100%",
-                  height: 40,
-                  borderRadius: 12,
+                  width: "100%", height: 40, borderRadius: 12,
                   border: "1px solid hsl(var(--border) / 0.5)",
-                  background: "hsl(var(--card))",
-                  color: "hsl(var(--foreground))",
-                  fontSize: 14,
-                  paddingLeft: 12,
-                  paddingRight: 32,
-                  appearance: "none",
-                  cursor: "pointer",
-                  outline: "none",
+                  background: "hsl(var(--card))", color: "hsl(var(--foreground))",
+                  fontSize: 14, paddingLeft: 12, paddingRight: 32,
+                  appearance: "none", cursor: "pointer", outline: "none",
                 }}
               >
                 <option value="">All Channels</option>
@@ -224,38 +251,21 @@ export default function LivePage() {
                   <option key={cat.name} value={cat.name}>{cat.name || "Other"}</option>
                 ))}
               </select>
-              <ChevronDown
-                style={{ position: "absolute", right: 10, top: "50%", transform: "translateY(-50%)", width: 16, height: 16, pointerEvents: "none", color: "hsl(var(--muted-foreground))" }}
-              />
+              <ChevronDown style={{ position: "absolute", right: 10, top: "50%", transform: "translateY(-50%)", width: 16, height: 16, pointerEvents: "none", color: "hsl(var(--muted-foreground))" }} />
             </div>
-
-            {/* Favorites toggle */}
             <button onClick={() => { setShowFavoritesOnly(prev => !prev); setSelectedCategory(undefined); }} style={iconBtnStyle(showFavoritesOnly)} title="Favorites">
               <Heart style={{ width: 16, height: 16, fill: showFavoritesOnly ? "currentColor" : "none" }} />
             </button>
-
-            {/* Search toggle */}
             <button onClick={toggleMobileSearch} style={iconBtnStyle(mobileSearchOpen)} title="Search">
-              {mobileSearchOpen
-                ? <X style={{ width: 16, height: 16 }} />
-                : <Search style={{ width: 16, height: 16 }} />
-              }
+              {mobileSearchOpen ? <X style={{ width: 16, height: 16 }} /> : <Search style={{ width: 16, height: 16 }} />}
             </button>
-
-            {/* Grid / List toggle */}
-            <button
-              onClick={() => setMobileView(v => v === "grid" ? "list" : "grid")}
-              style={iconBtnStyle(false)}
-              title={mobileView === "grid" ? "Switch to list" : "Switch to grid"}
-            >
+            <button onClick={() => setMobileView(v => v === "grid" ? "list" : "grid")} style={iconBtnStyle(false)} title={mobileView === "grid" ? "Switch to list" : "Switch to grid"}>
               {mobileView === "grid"
                 ? <List style={{ width: 16, height: 16, color: "hsl(var(--foreground))" }} />
                 : <LayoutGrid style={{ width: 16, height: 16, color: "hsl(var(--foreground))" }} />
               }
             </button>
           </div>
-
-          {/* Search input */}
           {mobileSearchOpen && (
             <div style={{ position: "relative", marginTop: 8 }}>
               <Search style={{ position: "absolute", left: 12, top: "50%", transform: "translateY(-50%)", width: 16, height: 16, color: "hsl(var(--muted-foreground))", pointerEvents: "none" }} />
@@ -272,7 +282,7 @@ export default function LivePage() {
         </div>
       )}
 
-      {/* Lock dialog — MUST be rendered for PIN prompt to appear */}
+      {/* Lock dialog */}
       {LockDialog}
 
       {/* ── Main Channel Grid ── */}
@@ -280,7 +290,7 @@ export default function LivePage() {
 
         {/* Desktop search */}
         {!isMobile && (
-          <div style={{ position: "relative", marginBottom: 24 }}>
+          <div style={{ position: "relative", marginBottom: 16 }}>
             <Search style={{ position: "absolute", left: 16, top: "50%", transform: "translateY(-50%)", width: 20, height: 20, color: "hsl(var(--muted-foreground))" }} />
             <Input
               placeholder="Search channels..."
@@ -292,7 +302,24 @@ export default function LivePage() {
           </div>
         )}
 
-        {/* Favorites badge */}
+        {/* Count bar */}
+        {!isLoading && totalCount > 0 && (
+          <div style={{ marginBottom: 12, fontSize: 13, color: "hsl(var(--muted-foreground))", display: "flex", alignItems: "center", gap: 6 }}>
+            <span>
+              Showing <strong style={{ color: "hsl(var(--foreground))" }}>{displayedChannels.length.toLocaleString()}</strong>
+              {" "}of{" "}
+              <strong style={{ color: "hsl(var(--foreground))" }}>{totalCount.toLocaleString()}</strong>
+              {" "}channels
+            </span>
+            {hasNextPage && (
+              <span style={{ fontSize: 11, background: "hsl(var(--primary) / 0.15)", color: "hsl(var(--primary))", borderRadius: 999, padding: "2px 8px", fontWeight: 500 }}>
+                scroll for more
+              </span>
+            )}
+          </div>
+        )}
+
+        {/* Favorites badge (mobile) */}
         {isMobile && showFavoritesOnly && (
           <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 12 }}>
             <span className="text-xs text-muted-foreground">Showing:</span>
@@ -341,120 +368,99 @@ export default function LivePage() {
               )}
             </div>
           ) : (
-            <div style={gridStyle}>
-              {displayedChannels.map(channel => {
-                // ── Mobile grid card (compact 3-col) ──
-                if (isMobile && mobileView === "grid") {
-                  return (
-                    <div key={channel.id} onClick={() => openChannel(channel.id)} style={{ ...mobileColStyle, display: "block", textDecoration: "none", cursor: "pointer" }}>
-                      <div
-                        style={{
-                          position: "relative",
-                          background: "hsl(var(--card))",
-                          border: "1px solid hsl(var(--border) / 0.5)",
-                          borderRadius: 12,
-                          overflow: "hidden",
-                          cursor: "pointer",
-                          width: "100%",
-                        }}
-                      >
-                        {/* Logo square — padding-bottom trick for reliable 1:1 ratio */}
-                        <div style={{ position: "relative", width: "100%", paddingBottom: "100%", background: "hsl(var(--background) / 0.6)", overflow: "hidden" }}>
-                          <div style={{ position: "absolute", inset: 0, display: "flex", alignItems: "center", justifyContent: "center", padding: 8 }}>
-                            {channel.logoUrl ? (
-                              <img
-                                src={channel.logoUrl}
-                                alt={channel.name}
-                                style={{ maxWidth: "100%", maxHeight: "100%", objectFit: "contain" }}
-                                loading="lazy"
-                              />
-                            ) : (
-                              <Tv style={{ width: 28, height: 28, color: "hsl(var(--muted-foreground) / 0.4)" }} />
-                            )}
-                          </div>
-                          {/* Favorite toggle button */}
-                          <button
-                            onClick={(e) => toggleFavorite(e, channel)}
-                            style={{
-                              position: "absolute",
-                              top: 4,
-                              right: 4,
-                              width: 22,
-                              height: 22,
-                              borderRadius: "50%",
-                              background: channel.isFavorite
-                                ? "hsl(var(--primary))"
-                                : "hsl(var(--background) / 0.75)",
-                              border: channel.isFavorite
-                                ? "none"
-                                : "1px solid hsl(var(--border) / 0.6)",
-                              display: "flex",
-                              alignItems: "center",
-                              justifyContent: "center",
-                              boxShadow: channel.isFavorite
-                                ? "0 0 6px rgba(225,29,72,0.6)"
-                                : "none",
-                              cursor: "pointer",
-                              zIndex: 2,
-                              padding: 0,
-                              backdropFilter: "blur(4px)",
-                            }}
-                            title={channel.isFavorite ? "Remove from favorites" : "Add to favorites"}
-                          >
-                            <Heart
+            <>
+              <div style={gridStyle}>
+                {displayedChannels.map(channel => {
+                  // ── Mobile grid card (compact 3-col) ──
+                  if (isMobile && mobileView === "grid") {
+                    return (
+                      <div key={channel.id} onClick={() => openChannel(channel.id)} style={{ ...mobileColStyle, display: "block", textDecoration: "none", cursor: "pointer" }}>
+                        <div style={{ position: "relative", background: "hsl(var(--card))", border: "1px solid hsl(var(--border) / 0.5)", borderRadius: 12, overflow: "hidden", cursor: "pointer", width: "100%" }}>
+                          <div style={{ position: "relative", width: "100%", paddingBottom: "100%", background: "hsl(var(--background) / 0.6)", overflow: "hidden" }}>
+                            <div style={{ position: "absolute", inset: 0, display: "flex", alignItems: "center", justifyContent: "center", padding: 8 }}>
+                              {channel.logoUrl ? (
+                                <img src={channel.logoUrl} alt={channel.name} style={{ maxWidth: "100%", maxHeight: "100%", objectFit: "contain" }} loading="lazy" />
+                              ) : (
+                                <Tv style={{ width: 28, height: 28, color: "hsl(var(--muted-foreground) / 0.4)" }} />
+                              )}
+                            </div>
+                            <button
+                              onClick={(e) => toggleFavorite(e, channel)}
                               style={{
-                                width: 11,
-                                height: 11,
-                                color: channel.isFavorite ? "white" : "hsl(var(--muted-foreground))",
-                                fill: channel.isFavorite ? "currentColor" : "none",
+                                position: "absolute", top: 4, right: 4, width: 22, height: 22, borderRadius: "50%",
+                                background: channel.isFavorite ? "hsl(var(--primary))" : "hsl(var(--background) / 0.75)",
+                                border: channel.isFavorite ? "none" : "1px solid hsl(var(--border) / 0.6)",
+                                display: "flex", alignItems: "center", justifyContent: "center",
+                                boxShadow: channel.isFavorite ? "0 0 6px rgba(225,29,72,0.6)" : "none",
+                                cursor: "pointer", zIndex: 2, padding: 0, backdropFilter: "blur(4px)",
                               }}
-                            />
-                          </button>
+                              title={channel.isFavorite ? "Remove from favorites" : "Add to favorites"}
+                            >
+                              <Heart style={{ width: 11, height: 11, color: channel.isFavorite ? "white" : "hsl(var(--muted-foreground))", fill: channel.isFavorite ? "currentColor" : "none" }} />
+                            </button>
+                          </div>
+                          <div style={{ padding: "4px 6px 5px", borderTop: "1px solid hsl(var(--border) / 0.3)" }}>
+                            <p style={{ fontSize: 10, fontWeight: 500, color: "hsl(var(--foreground))", overflow: "hidden", whiteSpace: "nowrap", textOverflow: "ellipsis", textAlign: "center", lineHeight: 1.3 }}>
+                              {channel.name}
+                            </p>
+                          </div>
                         </div>
-                        {/* Channel name */}
-                        <div style={{ padding: "4px 6px 5px", borderTop: "1px solid hsl(var(--border) / 0.3)" }}>
-                          <p style={{ fontSize: 10, fontWeight: 500, color: "hsl(var(--foreground))", overflow: "hidden", whiteSpace: "nowrap", textOverflow: "ellipsis", textAlign: "center", lineHeight: 1.3 }}>
-                            {channel.name}
-                          </p>
+                      </div>
+                    );
+                  }
+
+                  // ── Mobile list card + Desktop card ──
+                  return (
+                    <div key={channel.id} onClick={() => openChannel(channel.id)} style={{ cursor: "pointer" }}>
+                      <div className="group relative bg-card border border-border/50 hover:border-primary/50 hover:bg-secondary/30 rounded-xl p-4 transition-all duration-300 cursor-pointer flex items-center gap-4">
+                        <div className="w-16 h-16 rounded-lg bg-background flex items-center justify-center shrink-0 overflow-hidden relative">
+                          {channel.logoUrl ? (
+                            <img src={channel.logoUrl} alt={channel.name} className="w-full h-full object-contain p-2" loading="lazy" />
+                          ) : (
+                            <Tv className="w-6 h-6 text-muted-foreground/50" />
+                          )}
+                          <div className="absolute inset-0 bg-black/60 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center">
+                            <Play className="w-6 h-6 text-white fill-current ml-1" />
+                          </div>
                         </div>
+                        <div className="flex-1 min-w-0">
+                          <h4 className="font-semibold text-foreground group-hover:text-primary transition-colors truncate pr-8">{channel.name}</h4>
+                          {channel.groupTitle && <p className="text-xs text-muted-foreground truncate">{channel.groupTitle}</p>}
+                        </div>
+                        <button
+                          onClick={(e) => { e.stopPropagation(); toggleFavorite(e, channel); }}
+                          className={`absolute top-4 right-4 p-2 rounded-full transition-all duration-300 ${
+                            channel.isFavorite
+                              ? "opacity-100 text-primary hover:bg-primary/10"
+                              : "opacity-0 group-hover:opacity-100 text-muted-foreground hover:bg-secondary hover:text-white"
+                          }`}
+                        >
+                          <Heart className={`w-4 h-4 ${channel.isFavorite ? "fill-current drop-shadow-[0_0_8px_rgba(225,29,72,0.8)]" : ""}`} />
+                        </button>
                       </div>
                     </div>
                   );
-                }
+                })}
+              </div>
 
-                // ── Mobile list card + Desktop card ──
-                return (
-                  <div key={channel.id} onClick={() => openChannel(channel.id)} style={{ cursor: "pointer" }}>
-                    <div className="group relative bg-card border border-border/50 hover:border-primary/50 hover:bg-secondary/30 rounded-xl p-4 transition-all duration-300 cursor-pointer flex items-center gap-4">
-                      <div className="w-16 h-16 rounded-lg bg-background flex items-center justify-center shrink-0 overflow-hidden relative">
-                        {channel.logoUrl ? (
-                          <img src={channel.logoUrl} alt={channel.name} className="w-full h-full object-contain p-2" loading="lazy" />
-                        ) : (
-                          <Tv className="w-6 h-6 text-muted-foreground/50" />
-                        )}
-                        <div className="absolute inset-0 bg-black/60 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center">
-                          <Play className="w-6 h-6 text-white fill-current ml-1" />
-                        </div>
-                      </div>
-                      <div className="flex-1 min-w-0">
-                        <h4 className="font-semibold text-foreground group-hover:text-primary transition-colors truncate pr-8">{channel.name}</h4>
-                        {channel.groupTitle && <p className="text-xs text-muted-foreground truncate">{channel.groupTitle}</p>}
-                      </div>
-                      <button
-                        onClick={(e) => { e.stopPropagation(); toggleFavorite(e, channel); }}
-                        className={`absolute top-4 right-4 p-2 rounded-full transition-all duration-300 ${
-                          channel.isFavorite
-                            ? "opacity-100 text-primary hover:bg-primary/10"
-                            : "opacity-0 group-hover:opacity-100 text-muted-foreground hover:bg-secondary hover:text-white"
-                        }`}
-                      >
-                        <Heart className={`w-4 h-4 ${channel.isFavorite ? "fill-current drop-shadow-[0_0_8px_rgba(225,29,72,0.8)]" : ""}`} />
-                      </button>
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
+              {/* Sentinel element — Intersection Observer watches this */}
+              <div ref={sentinelRef} style={{ height: 1 }} />
+
+              {/* Loading more indicator */}
+              {isFetchingNextPage && (
+                <div style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 10, padding: "24px 0", color: "hsl(var(--muted-foreground))" }}>
+                  <Loader2 style={{ width: 20, height: 20, animation: "spin 1s linear infinite" }} />
+                  <span style={{ fontSize: 14 }}>Loading more channels…</span>
+                </div>
+              )}
+
+              {/* End of list */}
+              {!hasNextPage && displayedChannels.length > 0 && totalCount > PAGE_SIZE && (
+                <div style={{ textAlign: "center", padding: "20px 0 32px", fontSize: 13, color: "hsl(var(--muted-foreground) / 0.6)" }}>
+                  All {totalCount.toLocaleString()} channels loaded
+                </div>
+              )}
+            </>
           )}
         </div>
       </div>
