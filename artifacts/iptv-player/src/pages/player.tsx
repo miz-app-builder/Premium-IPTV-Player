@@ -44,13 +44,15 @@ export default function PlayerPage() {
   const itemId = itemIdStr ? parseInt(itemIdStr) : null;
 
   // ── Channel playlist (live TV only) ──────────────────────────────────────
+  // Re-read from sessionStorage every time the URL changes so prev/next
+  // keeps working after the first navigation.
   const [playlist, setPlaylist] = useState<ChannelPlaylist | null>(null);
 
   useEffect(() => {
     if (type === "channel") {
       setPlaylist(readPlaylist());
     }
-  }, [type]);
+  }, [type, url]); // url changes on every channel navigation → re-reads updated index
 
   const prevChannel = playlist && playlist.currentIndex > 0
     ? playlist.channels[playlist.currentIndex - 1]
