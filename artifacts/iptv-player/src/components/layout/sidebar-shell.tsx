@@ -36,6 +36,17 @@ const bottomNavItems = [
   { href: "/settings", label: "Settings", icon: Settings },
 ];
 
+// Page title + subtitle shown in the mobile header (home excluded → shows "Vision")
+const mobilePageInfo: Record<string, { title: string; subtitle: string }> = {
+  "/live":      { title: "Live TV",      subtitle: "Watch channels in real-time" },
+  "/movies":    { title: "Movies",       subtitle: "Explore your VOD library" },
+  "/series":    { title: "TV Series",    subtitle: "Binge your favorite shows" },
+  "/favorites": { title: "My Favorites", subtitle: "Your hand-picked collection." },
+  "/search":    { title: "Search",       subtitle: "What do you want to watch?" },
+  "/accounts":  { title: "My Playlists", subtitle: "Manage your playlists" },
+  "/settings":  { title: "Settings",     subtitle: "Manage your preferences" },
+};
+
 export function SidebarShell({ children }: SidebarShellProps) {
   const [location] = useLocation();
 
@@ -43,6 +54,11 @@ export function SidebarShell({ children }: SidebarShellProps) {
   if (location.startsWith('/player')) {
     return <>{children}</>;
   }
+
+  // Find current page info for mobile header (undefined on home "/")
+  const currentPage = Object.entries(mobilePageInfo).find(
+    ([href]) => location === href || location.startsWith(href + "/")
+  )?.[1];
 
   return (
     <div className="flex min-h-screen bg-background text-foreground">
@@ -94,17 +110,24 @@ export function SidebarShell({ children }: SidebarShellProps) {
       <main className="flex-1 md:ml-64 min-h-screen relative overflow-x-hidden">
         <div className="absolute inset-0 bg-gradient-to-br from-primary/5 via-background to-background pointer-events-none -z-10" />
         {/* pt-[72px] offsets mobile top bar; pb-24 reserves space for bottom nav */}
-        <div className="p-4 pt-[72px] md:pt-8 md:p-8 pb-24 md:pb-8 max-w-7xl mx-auto w-full">
+        <div className="p-4 pt-[80px] md:pt-8 md:p-8 pb-24 md:pb-8 max-w-7xl mx-auto w-full">
           {children}
         </div>
       </main>
 
       {/* ── Mobile top bar ──────────────────────────────────────────────── */}
-      <header className="md:hidden fixed top-0 left-0 right-0 z-50 flex items-center gap-3 px-4 h-14 bg-card/80 backdrop-blur-xl border-b border-border/50">
-        <div className="w-7 h-7 rounded bg-primary flex items-center justify-center text-primary-foreground font-bold text-base">
+      <header className="md:hidden fixed top-0 left-0 right-0 z-50 flex items-center gap-3 px-4 h-16 bg-card/80 backdrop-blur-xl border-b border-border/50">
+        <div className="w-7 h-7 rounded bg-primary flex items-center justify-center text-primary-foreground font-bold text-base shrink-0">
           V
         </div>
-        <span className="font-bold text-lg tracking-tight">Vision</span>
+        {currentPage ? (
+          <div className="flex flex-col justify-center min-w-0">
+            <span className="font-bold text-base tracking-tight leading-tight truncate">{currentPage.title}</span>
+            <span className="text-[11px] text-muted-foreground leading-tight truncate">{currentPage.subtitle}</span>
+          </div>
+        ) : (
+          <span className="font-bold text-lg tracking-tight">Vision</span>
+        )}
       </header>
 
       {/* ── Mobile bottom navigation ─────────────────────────────────────── */}
