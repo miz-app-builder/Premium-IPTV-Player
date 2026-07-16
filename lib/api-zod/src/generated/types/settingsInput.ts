@@ -17,4 +17,14 @@ export interface SettingsInput {
   defaultQuality?: SettingsInputDefaultQuality;
   subtitleLanguage?: string;
   bufferSize?: SettingsInputBufferSize;
+  /**
+     * Set or clear the lock PIN (null to remove)
+     * @nullable
+     */
+  lockPin?: string | null;
+  /**
+     * Set or clear the hide PIN (null to remove)
+     * @nullable
+     */
+  hidePin?: string | null;
 }

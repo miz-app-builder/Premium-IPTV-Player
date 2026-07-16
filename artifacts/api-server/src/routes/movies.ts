@@ -4,6 +4,7 @@ import {
   moviesTable,
   favoritesTable,
   watchProgressTable,
+  accountsTable,
 } from "@workspace/db";
 import { eq, and, ilike, sql, desc, inArray } from "drizzle-orm";
 import {
@@ -15,17 +16,15 @@ import {
 
 const router = Router();
 
-async function enrichMovies(rows: typeof moviesTable.$inferSelect[]) {
-  const favorites = await db
-    .select()
-    .from(favoritesTable)
-    .where(eq(favoritesTable.itemType, "movie"));
-  const favSet = new Set(favorites.map((f) => f.itemId));
+async function getHiddenAccountIds(): Promise<number[]> {
+  const rows = await db.select({ id: accountsTable.id }).from(accountsTable).where(eq(accountsTable.isHidden, true));
+  return rows.map((r) => r.id);
+}
 
-  const progress = await db
-    .select()
-    .from(watchProgressTable)
-    .where(eq(watchProgressTable.itemType, "movie"));
+async function enrichMovies(rows: typeof moviesTable.$inferSelect[]) {
+  const favorites = await db.select().from(favoritesTable).where(eq(favoritesTable.itemType, "movie"));
+  const favSet = new Set(favorites.map((f) => f.itemId));
+  const progress = await db.select().from(watchProgressTable).where(eq(watchProgressTable.itemType, "movie"));
   const progressMap = new Map(progress.map((p) => [p.itemId, p]));
 
   return rows.map((m) => ({
@@ -54,28 +53,21 @@ router.get("/movies", async (req, res) => {
     limit: req.query.limit ? Number(req.query.limit) : 50,
     offset: req.query.offset ? Number(req.query.offset) : 0,
   });
-  if (!parsed.success) {
-    res.status(400).json({ error: "Invalid params" });
-    return;
-  }
+  if (!parsed.success) { res.status(400).json({ error: "Invalid params" }); return; }
   const { accountId, category, search, favoritesOnly, limit, offset } = parsed.data;
 
-  const favorites = await db
-    .select()
-    .from(favoritesTable)
-    .where(eq(favoritesTable.itemType, "movie"));
+  const hiddenIds = await getHiddenAccountIds();
+  const favorites = await db.select().from(favoritesTable).where(eq(favoritesTable.itemType, "movie"));
   const favSet = new Set(favorites.map((f) => f.itemId));
 
-  const conditions = [];
+  const conditions: any[] = [];
+  if (hiddenIds.length > 0) conditions.push(sql`${moviesTable.accountId} NOT IN (${sql.join(hiddenIds.map(id => sql`${id}`), sql`, `)})`);
   if (accountId) conditions.push(eq(moviesTable.accountId, accountId));
   if (category) conditions.push(eq(moviesTable.category, category));
   if (search) conditions.push(ilike(moviesTable.name, `%${search}%`));
   if (favoritesOnly) {
     const ids = Array.from(favSet);
-    if (ids.length === 0) {
-      res.json({ items: [], total: 0 });
-      return;
-    }
+    if (ids.length === 0) { res.json({ items: [], total: 0 }); return; }
     conditions.push(inArray(moviesTable.id, ids));
   }
 
@@ -85,57 +77,39 @@ router.get("/movies", async (req, res) => {
     db.select({ count: sql<number>`count(*)` }).from(moviesTable).where(where),
   ]);
 
-  res.json({
-    items: await enrichMovies(rows),
-    total: Number(countResult[0]?.count ?? 0),
-  });
+  res.json({ items: await enrichMovies(rows), total: Number(countResult[0]?.count ?? 0) });
 });
 
 // GET /movies/categories
 router.get("/movies/categories", async (req, res) => {
-  const parsed = ListMovieCategoriesQueryParams.safeParse({
-    accountId: req.query.accountId ? Number(req.query.accountId) : undefined,
-  });
-  const conditions = [];
-  if (parsed.success && parsed.data.accountId) {
-    conditions.push(eq(moviesTable.accountId, parsed.data.accountId));
-  }
+  const parsed = ListMovieCategoriesQueryParams.safeParse({ accountId: req.query.accountId ? Number(req.query.accountId) : undefined });
+  const hiddenIds = await getHiddenAccountIds();
+  const conditions: any[] = [];
+  if (hiddenIds.length > 0) conditions.push(sql`${moviesTable.accountId} NOT IN (${sql.join(hiddenIds.map(id => sql`${id}`), sql`, `)})`);
+  if (parsed.success && parsed.data.accountId) conditions.push(eq(moviesTable.accountId, parsed.data.accountId));
   const where = conditions.length > 0 ? and(...conditions) : undefined;
 
   const rows = await db
     .select({ name: moviesTable.category, count: sql<number>`count(*)` })
-    .from(moviesTable)
-    .where(where)
-    .groupBy(moviesTable.category)
-    .orderBy(desc(sql`count(*)`));
+    .from(moviesTable).where(where).groupBy(moviesTable.category).orderBy(desc(sql`count(*)`));
 
-  res.json(
-    rows.filter((r) => r.name).map((r) => ({ name: r.name!, count: Number(r.count) }))
-  );
+  res.json(rows.filter((r) => r.name).map((r) => ({ name: r.name!, count: Number(r.count) })));
 });
 
 // GET /movies/recent
 router.get("/movies/recent", async (req, res) => {
-  const parsed = ListRecentMoviesQueryParams.safeParse({
-    limit: req.query.limit ? Number(req.query.limit) : 10,
-  });
+  const parsed = ListRecentMoviesQueryParams.safeParse({ limit: req.query.limit ? Number(req.query.limit) : 10 });
   const limit = parsed.success ? (parsed.data.limit ?? 10) : 10;
+  const hiddenIds = await getHiddenAccountIds();
+  const hiddenSet = new Set(hiddenIds);
 
-  const recent = await db
-    .select()
-    .from(watchProgressTable)
-    .where(eq(watchProgressTable.itemType, "movie"))
-    .orderBy(desc(watchProgressTable.updatedAt))
-    .limit(limit);
-
-  if (recent.length === 0) {
-    res.json([]);
-    return;
-  }
+  const recent = await db.select().from(watchProgressTable).where(eq(watchProgressTable.itemType, "movie")).orderBy(desc(watchProgressTable.updatedAt)).limit(limit);
+  if (recent.length === 0) { res.json([]); return; }
 
   const ids = recent.map((r) => r.itemId);
   const movies = await db.select().from(moviesTable).where(inArray(moviesTable.id, ids));
-  const enriched = await enrichMovies(movies);
+  const filtered = movies.filter((m) => !hiddenSet.has(m.accountId));
+  const enriched = await enrichMovies(filtered);
   const movieMap = new Map(enriched.map((m) => [m.id, m]));
 
   res.json(recent.map((r) => movieMap.get(r.itemId)).filter(Boolean));
@@ -144,18 +118,9 @@ router.get("/movies/recent", async (req, res) => {
 // GET /movies/:id
 router.get("/movies/:id", async (req, res) => {
   const parsed = GetMovieParams.safeParse({ id: Number(req.params.id) });
-  if (!parsed.success) {
-    res.status(400).json({ error: "Invalid id" });
-    return;
-  }
-  const [m] = await db
-    .select()
-    .from(moviesTable)
-    .where(eq(moviesTable.id, parsed.data.id));
-  if (!m) {
-    res.status(404).json({ error: "Movie not found" });
-    return;
-  }
+  if (!parsed.success) { res.status(400).json({ error: "Invalid id" }); return; }
+  const [m] = await db.select().from(moviesTable).where(eq(moviesTable.id, parsed.data.id));
+  if (!m) { res.status(404).json({ error: "Movie not found" }); return; }
   const [enriched] = await enrichMovies([m]);
   res.json(enriched);
 });

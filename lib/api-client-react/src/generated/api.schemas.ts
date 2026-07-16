@@ -37,6 +37,8 @@ export interface Account {
   channelCount?: number;
   movieCount?: number;
   seriesCount?: number;
+  isLocked: boolean;
+  isHidden: boolean;
   createdAt: string;
 }
 
@@ -58,6 +60,29 @@ export interface AccountInput {
   serverUrl?: string;
   username?: string;
   password?: string;
+}
+
+export interface AccountUpdateInput {
+  name?: string;
+  isLocked?: boolean;
+  isHidden?: boolean;
+}
+
+export type VerifyPinInputType = typeof VerifyPinInputType[keyof typeof VerifyPinInputType];
+
+
+export const VerifyPinInputType = {
+  lock: 'lock',
+  hide: 'hide',
+} as const;
+
+export interface VerifyPinInput {
+  type: VerifyPinInputType;
+  pin: string;
+}
+
+export interface VerifyPinResult {
+  valid: boolean;
 }
 
 export interface SyncResult {
@@ -300,6 +325,8 @@ export interface Settings {
   defaultQuality?: SettingsDefaultQuality;
   subtitleLanguage?: string;
   bufferSize?: SettingsBufferSize;
+  hasLockPin?: boolean;
+  hasHidePin?: boolean;
 }
 
 export type SettingsInputTheme = typeof SettingsInputTheme[keyof typeof SettingsInputTheme];
@@ -339,6 +366,16 @@ export interface SettingsInput {
   defaultQuality?: SettingsInputDefaultQuality;
   subtitleLanguage?: string;
   bufferSize?: SettingsInputBufferSize;
+  /**
+     * Set or clear the lock PIN (null to remove)
+     * @nullable
+     */
+  lockPin?: string | null;
+  /**
+     * Set or clear the hide PIN (null to remove)
+     * @nullable
+     */
+  hidePin?: string | null;
 }
 
 export interface Dashboard {

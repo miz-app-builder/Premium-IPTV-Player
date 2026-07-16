@@ -27,9 +27,9 @@ export default function FavoritesPage() {
     }
   });
 
-  const handleRemove = (e: React.MouseEvent, type: any, id: number) => {
+  const handleRemove = (e: React.MouseEvent, favoriteId: number) => {
     e.preventDefault();
-    removeFavorite.mutate({ data: { itemType: type, itemId: id } });
+    removeFavorite.mutate({ id: favoriteId });
   };
 
   const getHref = (fav: any) => {
@@ -88,8 +88,8 @@ export default function FavoritesPage() {
                     <Link key={fav.id} href={getHref(fav)}>
                       <div className="group relative bg-card border border-border/50 hover:border-primary/50 hover:bg-secondary/30 rounded-xl p-4 transition-all duration-300 cursor-pointer flex items-center gap-4 hover:shadow-[0_4px_20px_rgba(0,0,0,0.4)]">
                         <div className="w-16 h-20 rounded-lg bg-secondary flex items-center justify-center shrink-0 overflow-hidden relative shadow-inner">
-                          {item.posterUrl || item.logoUrl ? (
-                            <img src={item.posterUrl || item.logoUrl} alt={item.name} className="w-full h-full object-cover group-hover:scale-110 transition-transform" />
+                          {(fav.channel?.logoUrl || fav.movie?.posterUrl || fav.series?.posterUrl) ? (
+                            <img src={(fav.channel?.logoUrl || fav.movie?.posterUrl || fav.series?.posterUrl)!} alt={item.name} className="w-full h-full object-cover group-hover:scale-110 transition-transform" />
                           ) : (
                             activeTab === 'channel' ? <Tv className="w-6 h-6 text-muted-foreground" /> :
                             activeTab === 'movie' ? <Film className="w-6 h-6 text-muted-foreground" /> :
@@ -103,12 +103,12 @@ export default function FavoritesPage() {
                         <div className="flex-1 min-w-0">
                           <h4 className="font-semibold text-foreground group-hover:text-primary transition-colors line-clamp-2 pr-8">{item.name}</h4>
                           <div className="text-xs text-muted-foreground mt-1 truncate">
-                            {item.category || item.groupTitle || 'Uncategorized'}
+                            {fav.channel?.groupTitle || fav.movie?.category || fav.series?.category || 'Uncategorized'}
                           </div>
                         </div>
 
                         <button 
-                          onClick={(e) => handleRemove(e, fav.itemType, fav.itemId)}
+                          onClick={(e) => handleRemove(e, fav.id)}
                           className="absolute top-4 right-4 p-2 rounded-full opacity-0 group-hover:opacity-100 bg-secondary/80 text-muted-foreground hover:bg-destructive hover:text-white transition-all duration-300"
                           title="Remove from favorites"
                         >

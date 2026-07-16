@@ -105,6 +105,35 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
+    patch:
+      operationId: updateAccount
+      tags: [accounts]
+      summary: Update account name, lock, or hide status
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AccountUpdateInput"
+      responses:
+        "200":
+          description: Updated account
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Account"
+        "404":
+          description: Not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
     delete:
       operationId: deleteAccount
       tags: [accounts]
@@ -688,6 +717,25 @@ paths:
               schema:
                 $ref: "#/components/schemas/Settings"
 
+  /settings/verify-pin:
+    post:
+      operationId: verifyPin
+      tags: [settings]
+      summary: Verify lock or hide PIN
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/VerifyPinInput"
+      responses:
+        "200":
+          description: Verification result
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/VerifyPinResult"
+
   # ── Dashboard ──────────────────────────────────────────────────────────────
   /dashboard:
     get:
@@ -723,7 +771,7 @@ components:
     # ── Account ──────────────────────────────────────────────────────────────
     Account:
       type: object
-      required: [id, name, type, createdAt]
+      required: [id, name, type, createdAt, isLocked, isHidden]
       properties:
         id:
           type: integer
@@ -746,6 +794,10 @@ components:
           type: integer
         seriesCount:
           type: integer
+        isLocked:
+          type: boolean
+        isHidden:
+          type: boolean
         createdAt:
           type: string
 
@@ -768,6 +820,33 @@ components:
           type: string
         password:
           type: string
+
+    AccountUpdateInput:
+      type: object
+      properties:
+        name:
+          type: string
+        isLocked:
+          type: boolean
+        isHidden:
+          type: boolean
+
+    VerifyPinInput:
+      type: object
+      required: [type, pin]
+      properties:
+        type:
+          type: string
+          enum: [lock, hide]
+        pin:
+          type: string
+
+    VerifyPinResult:
+      type: object
+      required: [valid]
+      properties:
+        valid:
+          type: boolean
 
     SyncResult:
       type: object
@@ -1083,6 +1162,12 @@ components:
           type: string
           enum: [small, medium, large]
           default: medium
+        hasLockPin:
+          type: boolean
+          default: false
+        hasHidePin:
+          type: boolean
+          default: false
 
     SettingsInput:
       type: object
@@ -1104,6 +1189,12 @@ components:
         bufferSize:
           type: string
           enum: [small, medium, large]
+        lockPin:
+          type: ["string", "null"]
+          description: Set or clear the lock PIN (null to remove)
+        hidePin:
+          type: ["string", "null"]
+          description: Set or clear the hide PIN (null to remove)
 
     # ── Dashboard ────────────────────────────────────────────────────────────
     Dashboard:

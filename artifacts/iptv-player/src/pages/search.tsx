@@ -1,6 +1,6 @@
 import { useState, useMemo, useEffect } from "react";
 import { Link } from "wouter";
-import { useGlobalSearch } from "@workspace/api-client-react";
+import { useGlobalSearch, getGlobalSearchQueryKey } from "@workspace/api-client-react";
 import { Search as SearchIcon, Tv, Film, Clapperboard, Play } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { ScrollArea } from "@/components/ui/scroll-area";
@@ -23,7 +23,7 @@ export default function SearchPage() {
   }), [debouncedQuery, activeTab]);
 
   const { data, isLoading } = useGlobalSearch(searchParams, {
-    query: { enabled: debouncedQuery.length >= 2 }
+    query: { enabled: debouncedQuery.length >= 2, queryKey: getGlobalSearchQueryKey(searchParams) }
   });
 
   const getIcon = (type: string) => {

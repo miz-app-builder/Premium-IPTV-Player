@@ -17,4 +17,6 @@ export interface Settings {
   defaultQuality?: SettingsDefaultQuality;
   subtitleLanguage?: string;
   bufferSize?: SettingsBufferSize;
+  hasLockPin?: boolean;
+  hasHidePin?: boolean;
 }

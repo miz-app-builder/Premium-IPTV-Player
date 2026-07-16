@@ -49,7 +49,7 @@ export default function PlayerPage() {
   const searchParams = new URLSearchParams(window.location.search);
   const initUrl   = searchParams.get("url") || "";
   const initTitle = searchParams.get("title") || "Unknown Content";
-  const type      = (searchParams.get("type") as string) || "movie";
+  const type      = (searchParams.get("type") as "channel" | "movie" | "episode") || "movie";
   const itemIdStr = searchParams.get("id");
   const itemId    = itemIdStr ? parseInt(itemIdStr) : null;
   const fromPage  = searchParams.get("from") || (type === "channel" ? "/live" : "/");
@@ -104,9 +104,9 @@ export default function PlayerPage() {
   const [skipFlash, setSkipFlash]     = useState<SkipFlash>(null);
   const [seekHint, setSeekHint]       = useState<SeekHint>(null);
 
-  const controlsTimeoutRef  = useRef<NodeJS.Timeout>();
-  const skipFlashTimerRef   = useRef<NodeJS.Timeout>();
-  const seekHintTimerRef    = useRef<NodeJS.Timeout>();
+  const controlsTimeoutRef  = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const skipFlashTimerRef   = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const seekHintTimerRef    = useRef<ReturnType<typeof setTimeout> | null>(null);
   const lastSavedProgressRef = useRef(0);
   const lastTapRef = useRef<{ time: number; side: "left" | "right" } | null>(null);
   const touchStartRef = useRef<{ x: number; y: number } | null>(null);

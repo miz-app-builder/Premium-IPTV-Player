@@ -30,6 +30,8 @@ export const ListAccountsResponseItem = zod.object({
   "channelCount": zod.number().optional(),
   "movieCount": zod.number().optional(),
   "seriesCount": zod.number().optional(),
+  "isLocked": zod.boolean(),
+  "isHidden": zod.boolean(),
   "createdAt": zod.string()
 })
 export const ListAccountsResponse = zod.array(ListAccountsResponseItem)
@@ -58,6 +60,8 @@ export const CreateAccountResponse = zod.object({
   "channelCount": zod.number().optional(),
   "movieCount": zod.number().optional(),
   "seriesCount": zod.number().optional(),
+  "isLocked": zod.boolean(),
+  "isHidden": zod.boolean(),
   "createdAt": zod.string()
 })
 
@@ -80,6 +84,38 @@ export const GetAccountResponse = zod.object({
   "channelCount": zod.number().optional(),
   "movieCount": zod.number().optional(),
   "seriesCount": zod.number().optional(),
+  "isLocked": zod.boolean(),
+  "isHidden": zod.boolean(),
+  "createdAt": zod.string()
+})
+
+
+/**
+ * @summary Update account name, lock, or hide status
+ */
+export const UpdateAccountParams = zod.object({
+  "id": zod.coerce.number()
+})
+
+export const UpdateAccountBody = zod.object({
+  "name": zod.string().optional(),
+  "isLocked": zod.boolean().optional(),
+  "isHidden": zod.boolean().optional()
+})
+
+export const UpdateAccountResponse = zod.object({
+  "id": zod.number(),
+  "name": zod.string(),
+  "type": zod.enum(['m3u_url', 'xtream', 'local']),
+  "url": zod.string().nullish(),
+  "serverUrl": zod.string().nullish(),
+  "username": zod.string().nullish(),
+  "lastSyncedAt": zod.string().nullish(),
+  "channelCount": zod.number().optional(),
+  "movieCount": zod.number().optional(),
+  "seriesCount": zod.number().optional(),
+  "isLocked": zod.boolean(),
+  "isHidden": zod.boolean(),
   "createdAt": zod.string()
 })
 
@@ -670,6 +706,8 @@ export const getSettingsResponseHardwareAccelerationDefault = true;
 export const getSettingsResponseDefaultQualityDefault = `auto`;
 export const getSettingsResponseSubtitleLanguageDefault = `en`;
 export const getSettingsResponseBufferSizeDefault = `medium`;
+export const getSettingsResponseHasLockPinDefault = false;
+export const getSettingsResponseHasHidePinDefault = false;
 
 export const GetSettingsResponse = zod.object({
   "theme": zod.enum(['dark', 'light', 'system']).default(getSettingsResponseThemeDefault),
@@ -678,7 +716,9 @@ export const GetSettingsResponse = zod.object({
   "hardwareAcceleration": zod.boolean().default(getSettingsResponseHardwareAccelerationDefault),
   "defaultQuality": zod.enum(['auto', '1080p', '720p', '480p', '360p']).default(getSettingsResponseDefaultQualityDefault),
   "subtitleLanguage": zod.string().default(getSettingsResponseSubtitleLanguageDefault),
-  "bufferSize": zod.enum(['small', 'medium', 'large']).default(getSettingsResponseBufferSizeDefault)
+  "bufferSize": zod.enum(['small', 'medium', 'large']).default(getSettingsResponseBufferSizeDefault),
+  "hasLockPin": zod.boolean().default(getSettingsResponseHasLockPinDefault),
+  "hasHidePin": zod.boolean().default(getSettingsResponseHasHidePinDefault)
 })
 
 
@@ -692,7 +732,9 @@ export const UpdateSettingsBody = zod.object({
   "hardwareAcceleration": zod.boolean().optional(),
   "defaultQuality": zod.enum(['auto', '1080p', '720p', '480p', '360p']).optional(),
   "subtitleLanguage": zod.string().optional(),
-  "bufferSize": zod.enum(['small', 'medium', 'large']).optional()
+  "bufferSize": zod.enum(['small', 'medium', 'large']).optional(),
+  "lockPin": zod.string().nullish().describe('Set or clear the lock PIN (null to remove)'),
+  "hidePin": zod.string().nullish().describe('Set or clear the hide PIN (null to remove)')
 })
 
 export const updateSettingsResponseThemeDefault = `dark`;
@@ -702,6 +744,8 @@ export const updateSettingsResponseHardwareAccelerationDefault = true;
 export const updateSettingsResponseDefaultQualityDefault = `auto`;
 export const updateSettingsResponseSubtitleLanguageDefault = `en`;
 export const updateSettingsResponseBufferSizeDefault = `medium`;
+export const updateSettingsResponseHasLockPinDefault = false;
+export const updateSettingsResponseHasHidePinDefault = false;
 
 export const UpdateSettingsResponse = zod.object({
   "theme": zod.enum(['dark', 'light', 'system']).default(updateSettingsResponseThemeDefault),
@@ -710,7 +754,22 @@ export const UpdateSettingsResponse = zod.object({
   "hardwareAcceleration": zod.boolean().default(updateSettingsResponseHardwareAccelerationDefault),
   "defaultQuality": zod.enum(['auto', '1080p', '720p', '480p', '360p']).default(updateSettingsResponseDefaultQualityDefault),
   "subtitleLanguage": zod.string().default(updateSettingsResponseSubtitleLanguageDefault),
-  "bufferSize": zod.enum(['small', 'medium', 'large']).default(updateSettingsResponseBufferSizeDefault)
+  "bufferSize": zod.enum(['small', 'medium', 'large']).default(updateSettingsResponseBufferSizeDefault),
+  "hasLockPin": zod.boolean().default(updateSettingsResponseHasLockPinDefault),
+  "hasHidePin": zod.boolean().default(updateSettingsResponseHasHidePinDefault)
+})
+
+
+/**
+ * @summary Verify lock or hide PIN
+ */
+export const VerifyPinBody = zod.object({
+  "type": zod.enum(['lock', 'hide']),
+  "pin": zod.string()
+})
+
+export const VerifyPinResponse = zod.object({
+  "valid": zod.boolean()
 })
 
 

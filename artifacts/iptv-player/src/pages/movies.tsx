@@ -78,7 +78,7 @@ export default function MoviesPage() {
   const toggleFavorite = (e: React.MouseEvent, movie: any) => {
     e.stopPropagation();
     if (movie.isFavorite) {
-      removeFavorite.mutate({ data: { itemType: "movie", itemId: movie.id } });
+      removeFavorite.mutate({ id: movie.favoriteId! } as any);
     } else {
       addFavorite.mutate({ data: { itemType: "movie", itemId: movie.id } });
     }

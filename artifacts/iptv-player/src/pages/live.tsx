@@ -77,7 +77,7 @@ export default function LivePage() {
   const toggleFavorite = (e: React.MouseEvent, channel: any) => {
     e.preventDefault();
     if (channel.isFavorite) {
-      removeFavorite.mutate({ data: { itemType: "channel", itemId: channel.id } });
+      removeFavorite.mutate({ id: channel.favoriteId! } as any);
     } else {
       addFavorite.mutate({ data: { itemType: "channel", itemId: channel.id } });
     }

@@ -22,5 +22,7 @@ export interface Account {
   channelCount?: number;
   movieCount?: number;
   seriesCount?: number;
+  isLocked: boolean;
+  isHidden: boolean;
   createdAt: string;
 }

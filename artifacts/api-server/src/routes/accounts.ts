@@ -8,22 +8,35 @@ import {
   seasonsTable,
   episodesTable,
 } from "@workspace/db";
-import { eq, sql } from "drizzle-orm";
+import { eq, sql, ne } from "drizzle-orm";
 import { CreateAccountBody, SyncAccountParams, GetAccountParams, DeleteAccountParams } from "@workspace/api-zod";
-
 const router = Router();
 
-// GET /accounts
+function formatAccount(a: typeof accountsTable.$inferSelect) {
+  return {
+    id: a.id,
+    name: a.name,
+    type: a.type,
+    url: a.url ?? null,
+    serverUrl: a.serverUrl ?? null,
+    username: a.username ?? null,
+    lastSyncedAt: a.lastSyncedAt?.toISOString() ?? null,
+    channelCount: a.channelCount,
+    movieCount: a.movieCount,
+    seriesCount: a.seriesCount,
+    isLocked: a.isLocked,
+    isHidden: a.isHidden,
+    createdAt: a.createdAt.toISOString(),
+  };
+}
+
+// GET /accounts  — hidden accounts excluded unless ?includeHidden=true
 router.get("/accounts", async (req, res) => {
-  const accounts = await db.select().from(accountsTable).orderBy(accountsTable.createdAt);
-  res.json(
-    accounts.map((a) => ({
-      ...a,
-      createdAt: a.createdAt.toISOString(),
-      lastSyncedAt: a.lastSyncedAt?.toISOString() ?? null,
-      password: undefined,
-    }))
-  );
+  const includeHidden = req.query.includeHidden === "true";
+  const accounts = includeHidden
+    ? await db.select().from(accountsTable).orderBy(accountsTable.createdAt)
+    : await db.select().from(accountsTable).where(eq(accountsTable.isHidden, false)).orderBy(accountsTable.createdAt);
+  res.json(accounts.map(formatAccount));
 });
 
 // POST /accounts
@@ -45,12 +58,7 @@ router.post("/accounts", async (req, res) => {
       password: data.password ?? null,
     })
     .returning();
-  res.status(201).json({
-    ...account,
-    createdAt: account.createdAt.toISOString(),
-    lastSyncedAt: null,
-    password: undefined,
-  });
+  res.status(201).json(formatAccount(account));
 });
 
 // GET /accounts/:id
@@ -68,12 +76,42 @@ router.get("/accounts/:id", async (req, res) => {
     res.status(404).json({ error: "Account not found" });
     return;
   }
-  res.json({
-    ...account,
-    createdAt: account.createdAt.toISOString(),
-    lastSyncedAt: account.lastSyncedAt?.toISOString() ?? null,
-    password: undefined,
-  });
+  res.json(formatAccount(account));
+});
+
+// PATCH /accounts/:id — update name / isLocked / isHidden
+router.patch("/accounts/:id", async (req, res) => {
+  const id = Number(req.params.id);
+  if (isNaN(id)) { res.status(400).json({ error: "Invalid id" }); return; }
+
+  const body = req.body as Record<string, unknown>;
+  if (
+    (body.name !== undefined && (typeof body.name !== "string" || body.name.length < 1)) ||
+    (body.isLocked !== undefined && typeof body.isLocked !== "boolean") ||
+    (body.isHidden !== undefined && typeof body.isHidden !== "boolean")
+  ) {
+    res.status(400).json({ error: "Invalid input" });
+    return;
+  }
+
+  const updates: Partial<typeof accountsTable.$inferInsert> = {};
+  if (body.name !== undefined) updates.name = body.name as string;
+  if (body.isLocked !== undefined) updates.isLocked = body.isLocked as boolean;
+  if (body.isHidden !== undefined) updates.isHidden = body.isHidden as boolean;
+
+  if (Object.keys(updates).length === 0) {
+    res.status(400).json({ error: "No fields to update" });
+    return;
+  }
+
+  const [account] = await db
+    .update(accountsTable)
+    .set(updates)
+    .where(eq(accountsTable.id, id))
+    .returning();
+
+  if (!account) { res.status(404).json({ error: "Account not found" }); return; }
+  res.json(formatAccount(account));
 });
 
 // DELETE /accounts/:id
@@ -114,14 +152,13 @@ router.post("/accounts/:id/sync", async (req, res) => {
       const text = await response.text();
       const entries = parseM3U(text);
 
-      // Remove old content for this account
+      // Remove old content for this account only
       await db.delete(channelsTable).where(eq(channelsTable.accountId, account.id));
       await db.delete(moviesTable).where(eq(moviesTable.accountId, account.id));
       await db.delete(seriesTable).where(eq(seriesTable.accountId, account.id));
 
       for (const entry of entries) {
         if (!entry.streamUrl) continue;
-        // Basic heuristic: VOD streams often contain /movie/ or /series/
         if (entry.streamUrl.includes("/movie/") || entry.group?.toLowerCase().includes("movie") || entry.group?.toLowerCase().includes("vod")) {
           await db.insert(moviesTable).values({
             accountId: account.id,
@@ -132,7 +169,6 @@ router.post("/accounts/:id/sync", async (req, res) => {
           });
           movieCount++;
         } else if (entry.streamUrl.includes("/series/") || entry.group?.toLowerCase().includes("series")) {
-          // Insert as series; skip seasons/episodes for M3U
           const existingSeries = await db
             .select()
             .from(seriesTable)
@@ -168,12 +204,11 @@ router.post("/accounts/:id/sync", async (req, res) => {
     } else if (account.type === "xtream" && account.serverUrl && account.username && account.password) {
       const base = `${account.serverUrl}/player_api.php?username=${encodeURIComponent(account.username)}&password=${encodeURIComponent(account.password)}`;
 
-      // Remove old content
+      // Remove old content for this account only
       await db.delete(channelsTable).where(eq(channelsTable.accountId, account.id));
       await db.delete(moviesTable).where(eq(moviesTable.accountId, account.id));
       await db.delete(seriesTable).where(eq(seriesTable.accountId, account.id));
 
-      // Live streams
       const [liveCats, liveStreams, vodStreams, seriesStreams] = await Promise.allSettled([
         fetch(`${base}&action=get_live_categories`, { signal: AbortSignal.timeout(15000) }).then((r) => r.json()),
         fetch(`${base}&action=get_live_streams`, { signal: AbortSignal.timeout(20000) }).then((r) => r.json()),
@@ -228,7 +263,6 @@ router.post("/accounts/:id/sync", async (req, res) => {
             description: s.plot ? String(s.plot) : null,
             releaseDate: s.releaseDate ? String(s.releaseDate) : null,
           }).returning();
-          // Fetch episodes
           try {
             const infoResp = await fetch(`${base}&action=get_series_info&series_id=${s.series_id}`, { signal: AbortSignal.timeout(10000) });
             const info = await infoResp.json() as Record<string, unknown>;
@@ -266,7 +300,6 @@ router.post("/accounts/:id/sync", async (req, res) => {
     return;
   }
 
-  // Update counts and lastSyncedAt
   await db
     .update(accountsTable)
     .set({ channelCount, movieCount, seriesCount, lastSyncedAt: new Date() })

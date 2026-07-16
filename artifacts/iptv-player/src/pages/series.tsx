@@ -9,7 +9,9 @@ import {
   useAddFavorite, 
   useRemoveFavorite,
   getListSeriesQueryKey,
-  getGetSeriesByIdQueryKey
+  getGetSeriesByIdQueryKey,
+  getListSeasonsQueryKey,
+  getListEpisodesQueryKey
 } from "@workspace/api-client-react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Search, Clapperboard, Heart, Play, ChevronDown, X, LayoutGrid, List, Layers, Clock, CheckCircle2 } from "lucide-react";
@@ -88,7 +90,7 @@ export default function SeriesPage() {
   const toggleFavorite = (e: React.MouseEvent, series: any) => {
     e.stopPropagation();
     if (series.isFavorite) {
-      removeFavorite.mutate({ data: { itemType: "series", itemId: series.id } });
+      removeFavorite.mutate({ id: series.favoriteId! } as any);
     } else {
       addFavorite.mutate({ data: { itemType: "series", itemId: series.id } });
     }
@@ -480,7 +482,7 @@ function SeriesDetailSheet({ id, open, onOpenChange, onToggleFavorite }: any) {
   });
 
   const { data: seasons } = useListSeasons(id as number, {
-    query: { enabled: id !== null }
+    query: { enabled: id !== null, queryKey: getListSeasonsQueryKey(id as number) }
   });
 
   const [selectedSeasonNum, setSelectedSeasonNum] = useState<number | undefined>(undefined);
@@ -500,7 +502,7 @@ function SeriesDetailSheet({ id, open, onOpenChange, onToggleFavorite }: any) {
   const { data: episodes, isLoading: isLoadingEpisodes } = useListEpisodes(
     id as number,
     selectedSeasonNum as number,
-    { query: { enabled: id !== null && selectedSeasonNum !== undefined } }
+    { query: { enabled: id !== null && selectedSeasonNum !== undefined, queryKey: getListEpisodesQueryKey(id as number, selectedSeasonNum as number) } }
   );
 
   return (

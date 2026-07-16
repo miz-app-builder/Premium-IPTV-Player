@@ -1,7 +1,11 @@
-import { useGetSettings, useUpdateSettings, getGetSettingsQueryKey } from "@workspace/api-client-react";
+import { useState, useRef } from "react";
+import { useGetSettings, useUpdateSettings, useVerifyPin, getGetSettingsQueryKey } from "@workspace/api-client-react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useTheme } from "next-themes";
-import { Monitor, Moon, Sun, PlayCircle, HardDrive, Languages, Subtitles, Settings2, SkipForward } from "lucide-react";
+import {
+  Monitor, Moon, Sun, PlayCircle, HardDrive, Settings2, SkipForward,
+  Shield, Lock, EyeOff, KeyRound, CheckCircle2, Trash2, Eye, EyeClosed,
+} from "lucide-react";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -9,26 +13,269 @@ import { Separator } from "@/components/ui/separator";
 import { useToast } from "@/hooks/use-toast";
 import { Button } from "@/components/ui/button";
 import { useSkipDuration, SKIP_OPTIONS } from "@/hooks/use-skip-duration";
+import { Input } from "@/components/ui/input";
+import {
+  Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter,
+} from "@/components/ui/dialog";
 
+// ─── Set / Change PIN dialog ──────────────────────────────────────────────────
+function SetPinDialog({
+  open, onOpenChange, pinType, hasPin, onSet, onRemove, isLoading,
+}: {
+  open: boolean;
+  onOpenChange: (o: boolean) => void;
+  pinType: "lock" | "hide";
+  hasPin: boolean;
+  onSet: (currentPin: string | null, newPin: string) => void;
+  onRemove: (currentPin: string) => void;
+  isLoading: boolean;
+}) {
+  const [step, setStep] = useState<"menu" | "set" | "remove">("menu");
+  const [currentPin, setCurrentPin] = useState("");
+  const [newPin, setNewPin] = useState("");
+  const [confirmPin, setConfirmPin] = useState("");
+  const [showNew, setShowNew] = useState(false);
+
+  const label = pinType === "lock" ? "Lock PIN" : "Hide PIN";
+
+  function reset() {
+    setStep("menu"); setCurrentPin(""); setNewPin(""); setConfirmPin("");
+  }
+
+  function handleClose(o: boolean) {
+    if (!o) reset();
+    onOpenChange(o);
+  }
+
+  function handleSet(e: React.FormEvent) {
+    e.preventDefault();
+    if (newPin.length < 4) return;
+    if (newPin !== confirmPin) return;
+    onSet(hasPin ? currentPin : null, newPin);
+  }
+
+  function handleRemove(e: React.FormEvent) {
+    e.preventDefault();
+    onRemove(currentPin);
+  }
+
+  return (
+    <Dialog open={open} onOpenChange={handleClose}>
+      <DialogContent className="sm:max-w-[400px]">
+        <DialogHeader>
+          <DialogTitle className="flex items-center gap-2">
+            <KeyRound className="w-5 h-5 text-primary" />
+            {label} Settings
+          </DialogTitle>
+          <DialogDescription>
+            {hasPin ? `Change or remove your ${label}.` : `Set up a ${label} to protect playlists.`}
+          </DialogDescription>
+        </DialogHeader>
+
+        {step === "menu" && (
+          <div className="space-y-3 mt-2">
+            <Button
+              className="w-full justify-start gap-3 h-12"
+              variant="outline"
+              onClick={() => setStep("set")}
+            >
+              <KeyRound className="w-4 h-4 text-primary" />
+              {hasPin ? "Change PIN" : "Set PIN"}
+            </Button>
+            {hasPin && (
+              <Button
+                className="w-full justify-start gap-3 h-12 text-destructive border-destructive/30 hover:bg-destructive/10"
+                variant="outline"
+                onClick={() => setStep("remove")}
+              >
+                <Trash2 className="w-4 h-4" /> Remove PIN
+              </Button>
+            )}
+          </div>
+        )}
+
+        {step === "set" && (
+          <form onSubmit={handleSet} className="space-y-4 mt-2">
+            {hasPin && (
+              <div className="space-y-1.5">
+                <Label>Current PIN</Label>
+                <Input
+                  type="password"
+                  placeholder="Enter current PIN"
+                  className="h-11 bg-secondary/50"
+                  value={currentPin}
+                  onChange={e => setCurrentPin(e.target.value)}
+                />
+              </div>
+            )}
+            <div className="space-y-1.5">
+              <Label>New PIN (min 4 digits)</Label>
+              <div className="relative">
+                <Input
+                  type={showNew ? "text" : "password"}
+                  placeholder="Enter new PIN"
+                  className="h-11 bg-secondary/50 pr-10"
+                  value={newPin}
+                  onChange={e => setNewPin(e.target.value)}
+                  minLength={4}
+                />
+                <button
+                  type="button"
+                  className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+                  onClick={() => setShowNew(v => !v)}
+                >
+                  {showNew ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                </button>
+              </div>
+            </div>
+            <div className="space-y-1.5">
+              <Label>Confirm New PIN</Label>
+              <Input
+                type="password"
+                placeholder="Repeat new PIN"
+                className={`h-11 bg-secondary/50 ${confirmPin && confirmPin !== newPin ? "border-destructive" : ""}`}
+                value={confirmPin}
+                onChange={e => setConfirmPin(e.target.value)}
+              />
+              {confirmPin && confirmPin !== newPin && (
+                <p className="text-xs text-destructive">PINs do not match</p>
+              )}
+            </div>
+            <DialogFooter>
+              <Button type="button" variant="ghost" onClick={() => setStep("menu")}>Back</Button>
+              <Button
+                type="submit"
+                disabled={isLoading || newPin.length < 4 || newPin !== confirmPin || (hasPin && !currentPin)}
+              >
+                {isLoading ? "Saving..." : "Save PIN"}
+              </Button>
+            </DialogFooter>
+          </form>
+        )}
+
+        {step === "remove" && (
+          <form onSubmit={handleRemove} className="space-y-4 mt-2">
+            <div className="space-y-1.5">
+              <Label>Current PIN</Label>
+              <Input
+                type="password"
+                placeholder="Enter current PIN to confirm removal"
+                className="h-11 bg-secondary/50"
+                value={currentPin}
+                onChange={e => setCurrentPin(e.target.value)}
+              />
+            </div>
+            <DialogFooter>
+              <Button type="button" variant="ghost" onClick={() => setStep("menu")}>Back</Button>
+              <Button
+                type="submit"
+                variant="destructive"
+                disabled={isLoading || !currentPin}
+              >
+                {isLoading ? "Removing..." : "Remove PIN"}
+              </Button>
+            </DialogFooter>
+          </form>
+        )}
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+// ─── Main Settings Page ───────────────────────────────────────────────────────
 export default function SettingsPage() {
   const { data: settings, isLoading } = useGetSettings();
   const updateSettingsMutation = useUpdateSettings();
+  const verifyPin = useVerifyPin();
   const queryClient = useQueryClient();
   const { toast } = useToast();
   const { setTheme } = useTheme();
   const { skipSeconds, updateSkipSeconds } = useSkipDuration();
 
+  const [lockPinOpen, setLockPinOpen] = useState(false);
+  const [hidePinOpen, setHidePinOpen] = useState(false);
+  const [pinActionPending, setPinActionPending] = useState<null | { type: "lock" | "hide"; action: "set" | "remove"; newPin?: string }>(null);
+
   const handleUpdate = (updates: any) => {
-    // Apply theme immediately if it's being changed
-    if (updates.theme) {
-      setTheme(updates.theme);
-    }
+    if (updates.theme) setTheme(updates.theme);
     updateSettingsMutation.mutate(
       { data: updates },
       {
         onSuccess: () => {
           queryClient.invalidateQueries({ queryKey: getGetSettingsQueryKey() });
           toast({ title: "Settings updated", description: "Your preferences have been saved." });
+        }
+      }
+    );
+  };
+
+  const handleSetPin = (pinType: "lock" | "hide") => (currentPin: string | null, newPin: string) => {
+    if (currentPin !== null) {
+      // Need to verify current pin first
+      setPinActionPending({ type: pinType, action: "set", newPin });
+      verifyPin.mutate(
+        { data: { type: pinType, pin: currentPin } },
+        {
+          onSuccess: (data) => {
+            if (!data.valid) {
+              setPinActionPending(null);
+              toast({ title: "Wrong PIN", description: "Current PIN is incorrect.", variant: "destructive" });
+              return;
+            }
+            updateSettingsMutation.mutate(
+              { data: { [pinType === "lock" ? "lockPin" : "hidePin"]: newPin } },
+              {
+                onSuccess: () => {
+                  setPinActionPending(null);
+                  queryClient.invalidateQueries({ queryKey: getGetSettingsQueryKey() });
+                  toast({ title: `${pinType === "lock" ? "Lock" : "Hide"} PIN updated` });
+                  if (pinType === "lock") setLockPinOpen(false);
+                  else setHidePinOpen(false);
+                }
+              }
+            );
+          }
+        }
+      );
+    } else {
+      // No current pin, just set directly
+      updateSettingsMutation.mutate(
+        { data: { [pinType === "lock" ? "lockPin" : "hidePin"]: newPin } },
+        {
+          onSuccess: () => {
+            queryClient.invalidateQueries({ queryKey: getGetSettingsQueryKey() });
+            toast({ title: `${pinType === "lock" ? "Lock" : "Hide"} PIN set successfully` });
+            if (pinType === "lock") setLockPinOpen(false);
+            else setHidePinOpen(false);
+          }
+        }
+      );
+    }
+  };
+
+  const handleRemovePin = (pinType: "lock" | "hide") => (currentPin: string) => {
+    setPinActionPending({ type: pinType, action: "remove" });
+    verifyPin.mutate(
+      { data: { type: pinType, pin: currentPin } },
+      {
+        onSuccess: (data) => {
+          if (!data.valid) {
+            setPinActionPending(null);
+            toast({ title: "Wrong PIN", description: "Current PIN is incorrect.", variant: "destructive" });
+            return;
+          }
+          updateSettingsMutation.mutate(
+            { data: { [pinType === "lock" ? "lockPin" : "hidePin"]: null } },
+            {
+              onSuccess: () => {
+                setPinActionPending(null);
+                queryClient.invalidateQueries({ queryKey: getGetSettingsQueryKey() });
+                toast({ title: `${pinType === "lock" ? "Lock" : "Hide"} PIN removed` });
+                if (pinType === "lock") setLockPinOpen(false);
+                else setHidePinOpen(false);
+              }
+            }
+          );
         }
       }
     );
@@ -41,12 +288,14 @@ export default function SettingsPage() {
           <div className="h-10 w-48 bg-secondary/50 rounded-lg animate-pulse mb-2" />
           <div className="h-5 w-64 bg-secondary/50 rounded animate-pulse" />
         </div>
-        {[1,2,3].map(i => (
+        {[1, 2, 3, 4].map(i => (
           <div key={i} className="h-32 bg-secondary/20 rounded-xl border border-border/50 animate-pulse" />
         ))}
       </div>
     );
   }
+
+  const isPinLoading = verifyPin.isPending || updateSettingsMutation.isPending;
 
   return (
     <div className="max-w-3xl space-y-6 animate-in fade-in duration-500 pb-12">
@@ -62,16 +311,12 @@ export default function SettingsPage() {
           <h2 className="text-base font-bold md:text-lg">Appearance</h2>
         </div>
         <div className="px-4 py-4 md:px-6 md:py-6 space-y-4">
-          {/* Theme — stacks on mobile */}
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <div className="space-y-0.5">
               <Label className="text-sm font-semibold md:text-base">Theme</Label>
               <p className="text-xs text-muted-foreground md:text-sm">Select your preferred color interface.</p>
             </div>
-            <Select
-              value={settings?.theme || "dark"}
-              onValueChange={(val: any) => handleUpdate({ theme: val })}
-            >
+            <Select value={settings?.theme || "dark"} onValueChange={(val: any) => handleUpdate({ theme: val })}>
               <SelectTrigger className="w-full sm:w-[180px] bg-secondary/50">
                 <SelectValue placeholder="Select theme" />
               </SelectTrigger>
@@ -92,8 +337,6 @@ export default function SettingsPage() {
           <h2 className="text-base font-bold md:text-lg">Playback</h2>
         </div>
         <div className="px-4 py-4 md:px-6 md:py-6 space-y-4">
-
-          {/* Auto-play — switch stays inline */}
           <div className="flex items-center justify-between gap-4">
             <div className="space-y-0.5 flex-1 min-w-0">
               <Label className="text-sm font-semibold md:text-base">Auto-play Next Episode</Label>
@@ -105,10 +348,7 @@ export default function SettingsPage() {
               className="data-[state=checked]:bg-primary shrink-0"
             />
           </div>
-
           <Separator className="bg-border/50" />
-
-          {/* Hardware Acceleration — switch stays inline */}
           <div className="flex items-center justify-between gap-4">
             <div className="space-y-0.5 flex-1 min-w-0">
               <Label className="text-sm font-semibold md:text-base">Hardware Acceleration</Label>
@@ -120,18 +360,13 @@ export default function SettingsPage() {
               className="data-[state=checked]:bg-primary shrink-0"
             />
           </div>
-
           <Separator className="bg-border/50" />
-
-          {/* Skip Duration */}
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <div className="space-y-0.5">
               <Label className="text-sm font-semibold md:text-base flex items-center gap-2">
                 <SkipForward className="w-4 h-4 text-primary" /> Skip Duration
               </Label>
-              <p className="text-xs text-muted-foreground md:text-sm">
-                How many seconds to skip on double-tap or swipe in the player.
-              </p>
+              <p className="text-xs text-muted-foreground md:text-sm">How many seconds to skip on double-tap or swipe in the player.</p>
             </div>
             <div className="flex gap-2 flex-wrap sm:flex-nowrap">
               {SKIP_OPTIONS.map(sec => (
@@ -144,12 +379,8 @@ export default function SettingsPage() {
                     fontSize: 13,
                     fontWeight: 600,
                     cursor: "pointer",
-                    border: skipSeconds === sec
-                      ? "1px solid hsl(var(--primary))"
-                      : "1px solid hsl(var(--border))",
-                    background: skipSeconds === sec
-                      ? "hsl(var(--primary))"
-                      : "hsl(var(--secondary) / 0.5)",
+                    border: skipSeconds === sec ? "1px solid hsl(var(--primary))" : "1px solid hsl(var(--border))",
+                    background: skipSeconds === sec ? "hsl(var(--primary))" : "hsl(var(--secondary) / 0.5)",
                     color: skipSeconds === sec ? "white" : "hsl(var(--foreground))",
                     transition: "all 0.15s",
                   }}
@@ -159,19 +390,13 @@ export default function SettingsPage() {
               ))}
             </div>
           </div>
-
           <Separator className="bg-border/50" />
-
-          {/* Default Quality — stacks on mobile */}
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <div className="space-y-0.5">
               <Label className="text-sm font-semibold md:text-base">Default Quality</Label>
               <p className="text-xs text-muted-foreground md:text-sm">Preferred resolution for VOD content.</p>
             </div>
-            <Select
-              value={settings?.defaultQuality || "auto"}
-              onValueChange={(val: any) => handleUpdate({ defaultQuality: val })}
-            >
+            <Select value={settings?.defaultQuality || "auto"} onValueChange={(val: any) => handleUpdate({ defaultQuality: val })}>
               <SelectTrigger className="w-full sm:w-[180px] bg-secondary/50">
                 <SelectValue placeholder="Select quality" />
               </SelectTrigger>
@@ -186,6 +411,80 @@ export default function SettingsPage() {
         </div>
       </div>
 
+      {/* Security */}
+      <div className="bg-card border border-border/50 rounded-2xl overflow-hidden shadow-sm">
+        <div className="px-4 py-4 md:px-6 border-b border-border/50 flex items-center gap-3 bg-secondary/20">
+          <Shield className="w-5 h-5 text-green-500 shrink-0" />
+          <h2 className="text-base font-bold md:text-lg">Security</h2>
+        </div>
+        <div className="px-4 py-4 md:px-6 md:py-6 space-y-5">
+
+          {/* Lock PIN */}
+          <div className="flex items-start justify-between gap-4">
+            <div className="space-y-1 flex-1 min-w-0">
+              <div className="flex items-center gap-2">
+                <Lock className="w-4 h-4 text-amber-500 shrink-0" />
+                <Label className="text-sm font-semibold md:text-base">Lock PIN</Label>
+                {settings?.hasLockPin && (
+                  <span className="flex items-center gap-1 px-1.5 py-0.5 rounded-full bg-green-500/15 text-green-500 text-[10px] font-bold border border-green-500/30">
+                    <CheckCircle2 className="w-2.5 h-2.5" /> Set
+                  </span>
+                )}
+              </div>
+              <p className="text-xs text-muted-foreground md:text-sm">
+                Protect playlists with a PIN. Locked playlists require the PIN before playing any content.
+              </p>
+            </div>
+            <Button
+              variant="outline"
+              size="sm"
+              className="shrink-0 h-9"
+              onClick={() => setLockPinOpen(true)}
+            >
+              <KeyRound className="w-3.5 h-3.5 mr-1.5" />
+              {settings?.hasLockPin ? "Manage" : "Set PIN"}
+            </Button>
+          </div>
+
+          <Separator className="bg-border/50" />
+
+          {/* Hide PIN */}
+          <div className="flex items-start justify-between gap-4">
+            <div className="space-y-1 flex-1 min-w-0">
+              <div className="flex items-center gap-2">
+                <EyeOff className="w-4 h-4 text-purple-400 shrink-0" />
+                <Label className="text-sm font-semibold md:text-base">Hide PIN</Label>
+                {settings?.hasHidePin && (
+                  <span className="flex items-center gap-1 px-1.5 py-0.5 rounded-full bg-green-500/15 text-green-500 text-[10px] font-bold border border-green-500/30">
+                    <CheckCircle2 className="w-2.5 h-2.5" /> Set
+                  </span>
+                )}
+              </div>
+              <p className="text-xs text-muted-foreground md:text-sm">
+                Required to hide or unhide playlists. Hidden playlists disappear completely from all pages, search, and favorites.
+              </p>
+            </div>
+            <Button
+              variant="outline"
+              size="sm"
+              className="shrink-0 h-9"
+              onClick={() => setHidePinOpen(true)}
+            >
+              <KeyRound className="w-3.5 h-3.5 mr-1.5" />
+              {settings?.hasHidePin ? "Manage" : "Set PIN"}
+            </Button>
+          </div>
+
+          {/* Info box */}
+          {(!settings?.hasLockPin || !settings?.hasHidePin) && (
+            <div className="mt-2 p-3 rounded-xl bg-secondary/40 border border-border/50 text-xs text-muted-foreground">
+              <span className="font-semibold text-foreground">Tip:</span> Set both PINs to unlock Lock and Hide features on the Playlists page.
+              Use a PIN you can remember — there is no recovery option.
+            </div>
+          )}
+        </div>
+      </div>
+
       {/* Advanced */}
       <div className="bg-card border border-border/50 rounded-2xl overflow-hidden shadow-sm">
         <div className="px-4 py-4 md:px-6 border-b border-border/50 flex items-center gap-3 bg-secondary/20">
@@ -193,16 +492,12 @@ export default function SettingsPage() {
           <h2 className="text-base font-bold md:text-lg">Advanced</h2>
         </div>
         <div className="px-4 py-4 md:px-6 md:py-6 space-y-4">
-          {/* Buffer Size — stacks on mobile */}
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <div className="space-y-0.5">
               <Label className="text-sm font-semibold md:text-base">Streaming Buffer Size</Label>
               <p className="text-xs text-muted-foreground md:text-sm">Larger buffers prevent stuttering but delay startup.</p>
             </div>
-            <Select
-              value={settings?.bufferSize || "medium"}
-              onValueChange={(val: any) => handleUpdate({ bufferSize: val })}
-            >
+            <Select value={settings?.bufferSize || "medium"} onValueChange={(val: any) => handleUpdate({ bufferSize: val })}>
               <SelectTrigger className="w-full sm:w-[180px] bg-secondary/50">
                 <SelectValue placeholder="Select buffer size" />
               </SelectTrigger>
@@ -218,17 +513,33 @@ export default function SettingsPage() {
 
       <div className="flex justify-end pt-2">
         <Button variant="outline" className="w-full sm:w-auto text-muted-foreground" onClick={() => {
-          handleUpdate({
-            theme: 'dark',
-            autoPlay: true,
-            hardwareAcceleration: true,
-            defaultQuality: 'auto',
-            bufferSize: 'medium',
-          });
+          handleUpdate({ theme: 'dark', autoPlay: true, hardwareAcceleration: true, defaultQuality: 'auto', bufferSize: 'medium' });
         }}>
           Reset to Defaults
         </Button>
       </div>
+
+      {/* Lock PIN Dialog */}
+      <SetPinDialog
+        open={lockPinOpen}
+        onOpenChange={setLockPinOpen}
+        pinType="lock"
+        hasPin={!!settings?.hasLockPin}
+        onSet={handleSetPin("lock")}
+        onRemove={handleRemovePin("lock")}
+        isLoading={isPinLoading}
+      />
+
+      {/* Hide PIN Dialog */}
+      <SetPinDialog
+        open={hidePinOpen}
+        onOpenChange={setHidePinOpen}
+        pinType="hide"
+        hasPin={!!settings?.hasHidePin}
+        onSet={handleSetPin("hide")}
+        onRemove={handleRemovePin("hide")}
+        isLoading={isPinLoading}
+      />
     </div>
   );
 }
