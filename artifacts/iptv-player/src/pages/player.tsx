@@ -11,27 +11,29 @@ import { useUpdateProgress } from "@workspace/api-client-react";
 import { useSkipDuration } from "@/hooks/use-skip-duration";
 
 // ── Types ─────────────────────────────────────────────────────────────────────
-interface PlaylistChannel {
+interface PlaylistItem {
   id: number;
   name: string;
   streamUrl: string;
-  logoUrl: string | null;
+  type: string;
 }
-interface ChannelPlaylist {
-  channels: PlaylistChannel[];
+interface Playlist {
+  items: PlaylistItem[];
   currentIndex: number;
 }
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
-function readPlaylist(): ChannelPlaylist | null {
+function readPlaylist(key: string): Playlist | null {
   try {
-    const raw = sessionStorage.getItem("channelPlaylist");
+    const raw = sessionStorage.getItem(key);
     return raw ? JSON.parse(raw) : null;
   } catch { return null; }
 }
 
-// ── Skip flash state ──────────────────────────────────────────────────────────
 type SkipFlash = { side: "left" | "right"; count: number } | null;
+
+// ── Seek-drag flash ───────────────────────────────────────────────────────────
+type SeekHint = { delta: number } | null;
 
 export default function PlayerPage() {
   const [, navigate] = useLocation();
@@ -39,68 +41,66 @@ export default function PlayerPage() {
   const containerRef = useRef<HTMLDivElement>(null);
 
   const searchParams = new URLSearchParams(window.location.search);
-  const url = searchParams.get("url");
-  const title = searchParams.get("title") || "Unknown Content";
-  const type = (searchParams.get("type") as any) || "movie";
+  const url      = searchParams.get("url");
+  const title    = searchParams.get("title") || "Unknown Content";
+  const type     = (searchParams.get("type") as string) || "movie";
   const itemIdStr = searchParams.get("id");
-  const itemId = itemIdStr ? parseInt(itemIdStr) : null;
+  const itemId   = itemIdStr ? parseInt(itemIdStr) : null;
   const fromPage = searchParams.get("from") || (type === "channel" ? "/live" : "/");
 
   const { skipSeconds } = useSkipDuration();
 
-  // ── Channel playlist ──────────────────────────────────────────────────────
-  const [playlist, setPlaylist] = useState<ChannelPlaylist | null>(null);
+  // ── Playlist ──────────────────────────────────────────────────────────────
+  const [playlist, setPlaylist] = useState<Playlist | null>(null);
+
   useEffect(() => {
-    if (type === "channel") setPlaylist(readPlaylist());
+    const key = type === "channel" ? "channelPlaylist" : "vodPlaylist";
+    const pl = readPlaylist(key);
+    setPlaylist(pl);
   }, [type, url]);
 
-  const prevChannel = playlist && playlist.currentIndex > 0
-    ? playlist.channels[playlist.currentIndex - 1] : null;
-  const nextChannel = playlist && playlist.currentIndex < playlist.channels.length - 1
-    ? playlist.channels[playlist.currentIndex + 1] : null;
+  const prevItem = playlist && playlist.currentIndex > 0
+    ? playlist.items[playlist.currentIndex - 1] : null;
+  const nextItem = playlist && playlist.currentIndex < playlist.items.length - 1
+    ? playlist.items[playlist.currentIndex + 1] : null;
 
-  const goToChannel = useCallback((ch: PlaylistChannel, newIndex: number) => {
+  const goToItem = useCallback((item: PlaylistItem, newIndex: number) => {
     if (!playlist) return;
-    const updated: ChannelPlaylist = { channels: playlist.channels, currentIndex: newIndex };
-    sessionStorage.setItem("channelPlaylist", JSON.stringify(updated));
-    navigate(`/player?url=${encodeURIComponent(ch.streamUrl)}&title=${encodeURIComponent(ch.name)}&type=channel&id=${ch.id}`);
-  }, [playlist, navigate]);
+    const key = type === "channel" ? "channelPlaylist" : "vodPlaylist";
+    sessionStorage.setItem(key, JSON.stringify({ items: playlist.items, currentIndex: newIndex }));
+    navigate(`/player?url=${encodeURIComponent(item.streamUrl)}&title=${encodeURIComponent(item.name)}&type=${item.type}&from=${fromPage}`);
+  }, [playlist, type, fromPage, navigate]);
 
   // ── Player state ──────────────────────────────────────────────────────────
-  const [isPlaying, setIsPlaying] = useState(true);
-  const [volume, setVolume] = useState(1);
-  const [isMuted, setIsMuted] = useState(false);
-  const [progress, setProgress] = useState(0);
-  const [duration, setDuration] = useState(0);
+  const [isPlaying, setIsPlaying]     = useState(true);
+  const [volume, setVolume]           = useState(1);
+  const [isMuted, setIsMuted]         = useState(false);
+  const [progress, setProgress]       = useState(0);
+  const [duration, setDuration]       = useState(0);
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [showControls, setShowControls] = useState(true);
   const [isBuffering, setIsBuffering] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-  const [isPiP, setIsPiP] = useState(false);
-  const [isLocked, setIsLocked] = useState(false);
-  const [skipFlash, setSkipFlash] = useState<SkipFlash>(null);
+  const [error, setError]             = useState<string | null>(null);
+  const [isPiP, setIsPiP]             = useState(false);
+  const [isLocked, setIsLocked]       = useState(false);
+  const [skipFlash, setSkipFlash]     = useState<SkipFlash>(null);
+  const [seekHint, setSeekHint]       = useState<SeekHint>(null);
 
-  const controlsTimeoutRef = useRef<NodeJS.Timeout>();
-  const skipFlashTimerRef = useRef<NodeJS.Timeout>();
-  const updateProgressMutation = useUpdateProgress();
+  const controlsTimeoutRef  = useRef<NodeJS.Timeout>();
+  const skipFlashTimerRef   = useRef<NodeJS.Timeout>();
+  const seekHintTimerRef    = useRef<NodeJS.Timeout>();
   const lastSavedProgressRef = useRef(0);
-
-  // ── Double-tap detection ─────────────────────────────────────────────────
   const lastTapRef = useRef<{ time: number; side: "left" | "right" } | null>(null);
-
-  // ── Swipe detection ──────────────────────────────────────────────────────
   const touchStartRef = useRef<{ x: number; y: number } | null>(null);
 
-  // ── HLS / native init ─────────────────────────────────────────────────────
+  const updateProgressMutation = useUpdateProgress();
+
+  // ── HLS / native ─────────────────────────────────────────────────────────
   useEffect(() => {
     if (!url || !videoRef.current) return;
     const video = videoRef.current;
     let hls: Hls | null = null;
-
-    setIsBuffering(true);
-    setError(null);
-    setProgress(0);
-    setDuration(0);
+    setIsBuffering(true); setError(null); setProgress(0); setDuration(0);
 
     if (Hls.isSupported() && (url.includes(".m3u8") || url.includes("/hls/"))) {
       hls = new Hls({ enableWorker: true, lowLatencyMode: true, backBufferLength: 90 });
@@ -111,19 +111,15 @@ export default function PlayerPage() {
         if (data.fatal) {
           if (data.type === Hls.ErrorTypes.NETWORK_ERROR) hls?.startLoad();
           else if (data.type === Hls.ErrorTypes.MEDIA_ERROR) hls?.recoverMediaError();
-          else { hls?.destroy(); setError("Fatal playback error occurred."); }
+          else { hls?.destroy(); setError("Fatal playback error."); }
         }
       });
-    } else if (
-      video.canPlayType("application/vnd.apple.mpegurl") ||
-      url.includes(".mp4") || url.includes(".mkv")
-    ) {
+    } else if (video.canPlayType("application/vnd.apple.mpegurl") || url.includes(".mp4") || url.includes(".mkv")) {
       video.src = url;
       video.addEventListener("loadedmetadata", () => video.play().catch(() => {}));
     } else {
       setError("Video format not supported in this browser.");
     }
-
     return () => { hls?.destroy(); video.removeAttribute("src"); video.load(); };
   }, [url]);
 
@@ -131,106 +127,79 @@ export default function PlayerPage() {
   useEffect(() => {
     const video = videoRef.current;
     if (!video) return;
-    const onPlay = () => setIsPlaying(true);
-    const onPause = () => setIsPlaying(false);
+    const onPlay      = () => setIsPlaying(true);
+    const onPause     = () => setIsPlaying(false);
     const onTimeUpdate = () => {
       setProgress(video.currentTime);
       if (itemId && type !== "channel" && video.currentTime - lastSavedProgressRef.current > 10) {
         lastSavedProgressRef.current = video.currentTime;
-        updateProgressMutation.mutate({
-          itemType: type, itemId,
-          data: { positionSeconds: Math.floor(video.currentTime), durationSeconds: Math.floor(video.duration || 0) }
-        });
+        updateProgressMutation.mutate({ itemType: type, itemId, data: { positionSeconds: Math.floor(video.currentTime), durationSeconds: Math.floor(video.duration || 0) } });
       }
     };
-    const onDuration = () => setDuration(video.duration);
-    const onWaiting = () => setIsBuffering(true);
-    const onPlaying = () => setIsBuffering(false);
-    const onError = () => setError("Failed to load media stream.");
-    const onEnterPiP = () => setIsPiP(true);
-    const onLeavePiP = () => setIsPiP(false);
+    const onDuration  = () => setDuration(video.duration);
+    const onWaiting   = () => setIsBuffering(true);
+    const onPlaying   = () => setIsBuffering(false);
+    const onError     = () => setError("Failed to load media stream.");
+    const onEnterPiP  = () => setIsPiP(true);
+    const onLeavePiP  = () => setIsPiP(false);
 
-    video.addEventListener("play", onPlay);
-    video.addEventListener("pause", onPause);
-    video.addEventListener("timeupdate", onTimeUpdate);
-    video.addEventListener("durationchange", onDuration);
-    video.addEventListener("waiting", onWaiting);
-    video.addEventListener("playing", onPlaying);
+    video.addEventListener("play", onPlay); video.addEventListener("pause", onPause);
+    video.addEventListener("timeupdate", onTimeUpdate); video.addEventListener("durationchange", onDuration);
+    video.addEventListener("waiting", onWaiting); video.addEventListener("playing", onPlaying);
     video.addEventListener("error", onError);
-    video.addEventListener("enterpictureinpicture", onEnterPiP);
-    video.addEventListener("leavepictureinpicture", onLeavePiP);
+    video.addEventListener("enterpictureinpicture", onEnterPiP); video.addEventListener("leavepictureinpicture", onLeavePiP);
     return () => {
-      video.removeEventListener("play", onPlay);
-      video.removeEventListener("pause", onPause);
-      video.removeEventListener("timeupdate", onTimeUpdate);
-      video.removeEventListener("durationchange", onDuration);
-      video.removeEventListener("waiting", onWaiting);
-      video.removeEventListener("playing", onPlaying);
+      video.removeEventListener("play", onPlay); video.removeEventListener("pause", onPause);
+      video.removeEventListener("timeupdate", onTimeUpdate); video.removeEventListener("durationchange", onDuration);
+      video.removeEventListener("waiting", onWaiting); video.removeEventListener("playing", onPlaying);
       video.removeEventListener("error", onError);
-      video.removeEventListener("enterpictureinpicture", onEnterPiP);
-      video.removeEventListener("leavepictureinpicture", onLeavePiP);
+      video.removeEventListener("enterpictureinpicture", onEnterPiP); video.removeEventListener("leavepictureinpicture", onLeavePiP);
     };
   }, [itemId, type]);
 
-  // ── Save progress on unmount ──────────────────────────────────────────────
-  useEffect(() => {
-    return () => {
-      const video = videoRef.current;
-      if (itemId && type !== "channel" && video && video.currentTime > 0) {
-        updateProgressMutation.mutate({
-          itemType: type, itemId,
-          data: { positionSeconds: Math.floor(video.currentTime), durationSeconds: Math.floor(video.duration || 0) }
-        });
-      }
-    };
+  // ── Save on unmount ───────────────────────────────────────────────────────
+  useEffect(() => () => {
+    const video = videoRef.current;
+    if (itemId && type !== "channel" && video && video.currentTime > 0)
+      updateProgressMutation.mutate({ itemType: type, itemId, data: { positionSeconds: Math.floor(video.currentTime), durationSeconds: Math.floor(video.duration || 0) } });
   }, [itemId, type]);
 
-  // ── Fullscreen listener ───────────────────────────────────────────────────
+  // ── Fullscreen ────────────────────────────────────────────────────────────
   useEffect(() => {
     const onChange = () => setIsFullscreen(!!document.fullscreenElement);
     document.addEventListener("fullscreenchange", onChange);
     return () => document.removeEventListener("fullscreenchange", onChange);
   }, []);
 
+  const isLive = type === "channel" || duration === Infinity || isNaN(duration) || duration === 0;
+
   // ── Controls auto-hide ────────────────────────────────────────────────────
   const resetControlsTimer = useCallback(() => {
     if (isLocked) return;
     setShowControls(true);
     if (controlsTimeoutRef.current) clearTimeout(controlsTimeoutRef.current);
-    controlsTimeoutRef.current = setTimeout(() => {
-      if (isPlaying) setShowControls(false);
-    }, 3000);
+    controlsTimeoutRef.current = setTimeout(() => { if (isPlaying) setShowControls(false); }, 3000);
   }, [isPlaying, isLocked]);
 
-  // ── Skip action ───────────────────────────────────────────────────────────
+  // ── Skip (double-tap) ─────────────────────────────────────────────────────
   const doSkip = useCallback((side: "left" | "right") => {
     const video = videoRef.current;
     if (!video || isLive) return;
-    const delta = side === "right" ? skipSeconds : -skipSeconds;
-    video.currentTime = Math.max(0, Math.min(video.currentTime + delta, video.duration || 0));
-
-    // Show flash
+    video.currentTime = Math.max(0, Math.min(video.currentTime + (side === "right" ? skipSeconds : -skipSeconds), video.duration || 0));
     if (skipFlashTimerRef.current) clearTimeout(skipFlashTimerRef.current);
-    setSkipFlash(prev => ({
-      side,
-      count: prev?.side === side ? (prev.count + 1) : 1,
-    }));
+    setSkipFlash(prev => ({ side, count: prev?.side === side ? (prev.count + 1) : 1 }));
     skipFlashTimerRef.current = setTimeout(() => setSkipFlash(null), 700);
-  }, [skipSeconds]);
+  }, [skipSeconds, isLive]);
 
   // ── Keyboard ─────────────────────────────────────────────────────────────
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (isLocked) return;
-      const video = videoRef.current;
-      if (!video) return;
       switch (e.code) {
         case "Space": e.preventDefault(); togglePlay(); break;
         case "ArrowRight": doSkip("right"); break;
         case "ArrowLeft":  doSkip("left");  break;
-        case "Escape":
-          if (document.fullscreenElement) document.exitFullscreen();
-          break;
+        case "Escape": if (document.fullscreenElement) document.exitFullscreen(); break;
       }
     };
     window.addEventListener("keydown", onKey);
@@ -239,63 +208,38 @@ export default function PlayerPage() {
 
   // ── Actions ───────────────────────────────────────────────────────────────
   const togglePlay = () => {
-    const video = videoRef.current;
-    if (!video) return;
-    if (isPlaying) video.pause(); else video.play();
+    const v = videoRef.current;
+    if (v) { if (isPlaying) v.pause(); else v.play(); }
   };
-
   const handleSeek = (value: number[]) => {
     if (videoRef.current) { videoRef.current.currentTime = value[0]; setProgress(value[0]); }
   };
-
   const handleVolume = (value: number[]) => {
-    const v = value[0];
-    setVolume(v); setIsMuted(v === 0);
+    const v = value[0]; setVolume(v); setIsMuted(v === 0);
     if (videoRef.current) videoRef.current.volume = v;
   };
-
   const toggleMute = () => {
-    if (videoRef.current) {
-      const newMuted = !isMuted;
-      setIsMuted(newMuted);
-      videoRef.current.volume = newMuted ? 0 : volume;
-    }
+    if (videoRef.current) { const m = !isMuted; setIsMuted(m); videoRef.current.volume = m ? 0 : volume; }
   };
-
   const toggleFullscreen = async () => {
-    if (!document.fullscreenElement) {
-      await (containerRef.current || document.documentElement).requestFullscreen();
-    } else {
-      await document.exitFullscreen();
-    }
+    if (!document.fullscreenElement) await (containerRef.current || document.documentElement).requestFullscreen();
+    else await document.exitFullscreen();
   };
-
   const togglePiP = async () => {
-    const video = videoRef.current;
-    if (!video) return;
-    try {
-      if (document.pictureInPictureElement) await document.exitPictureInPicture();
-      else await video.requestPictureInPicture();
-    } catch {}
+    const v = videoRef.current; if (!v) return;
+    try { if (document.pictureInPictureElement) await document.exitPictureInPicture(); else await v.requestPictureInPicture(); } catch {}
   };
-
   const toggleLock = () => {
     setIsLocked(prev => {
-      if (!prev) {
-        setShowControls(false);
-      } else {
-        setShowControls(true);
-        if (controlsTimeoutRef.current) clearTimeout(controlsTimeoutRef.current);
-        controlsTimeoutRef.current = setTimeout(() => setShowControls(false), 3000);
-      }
+      if (!prev) { setShowControls(false); }
+      else { setShowControls(true); controlsTimeoutRef.current = setTimeout(() => setShowControls(false), 3000); }
       return !prev;
     });
   };
 
-  // ── Tap handler (single vs double) ────────────────────────────────────────
+  // ── Tap handler (single vs double-tap) ───────────────────────────────────
   const handleScreenTap = useCallback((e: React.MouseEvent | React.TouchEvent) => {
     if (isLocked) return;
-
     const container = containerRef.current;
     if (!container) return;
     const rect = container.getBoundingClientRect();
@@ -307,24 +251,23 @@ export default function PlayerPage() {
     const last = lastTapRef.current;
 
     if (last && now - last.time < 300 && last.side === side) {
-      // Double-tap
+      // Double-tap → skip
       lastTapRef.current = null;
       doSkip(side);
     } else {
-      // Single tap — save and wait to see if double-tap follows
       lastTapRef.current = { time: now, side };
       setTimeout(() => {
         if (lastTapRef.current && lastTapRef.current.time === now) {
           lastTapRef.current = null;
-          // Single tap toggles play for VOD, shows controls for live
-          if (!isLive) togglePlay();
+          // Single-tap → toggle controls / play
+          if (showControls) setShowControls(false);
           else resetControlsTimer();
         }
       }, 300);
     }
-  }, [isLocked, doSkip, resetControlsTimer]);
+  }, [isLocked, doSkip, showControls, resetControlsTimer]);
 
-  // ── Swipe handler ─────────────────────────────────────────────────────────
+  // ── Swipe-to-seek (VOD only) ──────────────────────────────────────────────
   const handleTouchStart = useCallback((e: React.TouchEvent) => {
     if (isLocked) return;
     const t = e.touches[0];
@@ -332,52 +275,61 @@ export default function PlayerPage() {
   }, [isLocked]);
 
   const handleTouchEnd = useCallback((e: React.TouchEvent) => {
-    if (isLocked || !touchStartRef.current) return;
+    if (isLocked || !touchStartRef.current || isLive) return;
     const t = e.changedTouches[0];
     const dx = t.clientX - touchStartRef.current.x;
     const dy = t.clientY - touchStartRef.current.y;
     touchStartRef.current = null;
 
-    // Only count as swipe if horizontal > 50px AND horizontal > vertical
+    // Must be horizontal swipe (>50px and more horizontal than vertical)
     if (Math.abs(dx) < 50 || Math.abs(dx) <= Math.abs(dy)) return;
-    // Swipe right → skip back, swipe left → skip forward
-    doSkip(dx > 0 ? "left" : "right");
-  }, [isLocked, doSkip]);
 
-  const formatTime = (seconds: number) => {
-    if (!seconds || isNaN(seconds) || !isFinite(seconds)) return "00:00";
-    const h = Math.floor(seconds / 3600);
-    const m = Math.floor((seconds % 3600) / 60);
-    const s = Math.floor(seconds % 60);
-    if (h > 0) return `${h}:${m.toString().padStart(2, "0")}:${s.toString().padStart(2, "0")}`;
-    return `${m.toString().padStart(2, "0")}:${s.toString().padStart(2, "0")}`;
+    const video = videoRef.current;
+    if (!video || !duration || !isFinite(duration)) return;
+
+    // Map swipe distance to seek: full screen width = full video duration / 4
+    const containerW = containerRef.current?.offsetWidth || 400;
+    const seekDelta = (dx / containerW) * (duration / 4);
+    const newTime = Math.max(0, Math.min(video.currentTime + seekDelta, duration));
+    video.currentTime = newTime;
+    setProgress(newTime);
+
+    // Show hint
+    if (seekHintTimerRef.current) clearTimeout(seekHintTimerRef.current);
+    setSeekHint({ delta: seekDelta });
+    seekHintTimerRef.current = setTimeout(() => setSeekHint(null), 700);
+  }, [isLocked, isLive, duration]);
+
+  const formatTime = (s: number) => {
+    if (!s || isNaN(s) || !isFinite(s)) return "00:00";
+    const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), sec = Math.floor(s % 60);
+    if (h > 0) return `${h}:${m.toString().padStart(2,"0")}:${sec.toString().padStart(2,"0")}`;
+    return `${m.toString().padStart(2,"0")}:${sec.toString().padStart(2,"0")}`;
   };
 
-  const isLive = type === "channel" || duration === Infinity || isNaN(duration) || duration === 0;
-  const pipSupported =
-    typeof document !== "undefined" &&
-    "pictureInPictureEnabled" in document &&
-    (document as any).pictureInPictureEnabled;
+  const pipSupported = typeof document !== "undefined" && "pictureInPictureEnabled" in document && (document as any).pictureInPictureEnabled;
 
   // ── Style helpers ─────────────────────────────────────────────────────────
   const ctrlBtn = (active = false): React.CSSProperties => ({
-    width: 44, height: 44, borderRadius: "50%",
-    display: "flex", alignItems: "center", justifyContent: "center",
-    background: active ? "hsl(var(--primary))" : "rgba(0,0,0,0.45)",
-    backdropFilter: "blur(8px)",
+    width: 44, height: 44, borderRadius: "50%", display: "flex", alignItems: "center", justifyContent: "center",
+    background: active ? "hsl(var(--primary))" : "rgba(0,0,0,0.45)", backdropFilter: "blur(8px)",
     border: `1px solid ${active ? "hsl(var(--primary))" : "rgba(255,255,255,0.15)"}`,
     color: "white", cursor: "pointer", transition: "all 0.2s", flexShrink: 0,
   });
 
-  const channelNavBtn = (disabled: boolean): React.CSSProperties => ({
-    display: "flex", alignItems: "center", gap: 8,
-    padding: "6px 14px 6px 8px", borderRadius: 999,
+  const navBtn = (disabled: boolean, showName = false, name = ""): React.CSSProperties => ({
+    display: "flex", alignItems: "center", gap: showName ? 8 : 0,
+    padding: showName ? "6px 14px 6px 8px" : "0",
+    borderRadius: showName ? 999 : "50%",
+    width: showName ? "auto" : 44, height: showName ? "auto" : 44,
+    minHeight: 44,
     background: disabled ? "rgba(0,0,0,0.25)" : "rgba(0,0,0,0.55)",
     backdropFilter: "blur(10px)",
     border: "1px solid rgba(255,255,255,0.15)",
     color: disabled ? "rgba(255,255,255,0.3)" : "white",
     cursor: disabled ? "not-allowed" : "pointer",
     transition: "all 0.2s", flexShrink: 0, maxWidth: 180,
+    justifyContent: "center",
   });
 
   return (
@@ -388,14 +340,9 @@ export default function PlayerPage() {
       onMouseLeave={() => isPlaying && !isLocked && setShowControls(false)}
     >
       {/* Video */}
-      <video
-        ref={videoRef}
-        style={{ width: "100%", height: "100%", objectFit: "contain" }}
-        autoPlay
-        playsInline
-      />
+      <video ref={videoRef} style={{ width: "100%", height: "100%", objectFit: "contain" }} autoPlay playsInline />
 
-      {/* Gesture overlay — sits above video, below controls UI */}
+      {/* Gesture overlay */}
       <div
         style={{ position: "absolute", inset: 0, zIndex: 10 }}
         onClick={handleScreenTap}
@@ -403,28 +350,38 @@ export default function PlayerPage() {
         onTouchEnd={handleTouchEnd}
       />
 
-      {/* ── Skip flash ── */}
+      {/* Skip flash */}
       {skipFlash && (
-        <div
-          style={{
-            position: "absolute",
-            top: 0, bottom: 0,
-            [skipFlash.side === "left" ? "left" : "right"]: 0,
-            width: "40%",
-            display: "flex", flexDirection: "column",
-            alignItems: "center", justifyContent: "center", gap: 8,
-            background: "rgba(255,255,255,0.08)",
-            borderRadius: skipFlash.side === "left" ? "0 999px 999px 0" : "999px 0 0 999px",
-            zIndex: 15,
-            pointerEvents: "none",
-            animation: "skipFlashIn 0.15s ease",
-          }}
-        >
+        <div style={{
+          position: "absolute", top: 0, bottom: 0,
+          [skipFlash.side === "left" ? "left" : "right"]: 0, width: "40%",
+          display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 8,
+          background: "rgba(255,255,255,0.08)",
+          borderRadius: skipFlash.side === "left" ? "0 999px 999px 0" : "999px 0 0 999px",
+          zIndex: 15, pointerEvents: "none",
+          animation: "fadeIn 0.15s ease",
+        }}>
           {skipFlash.side === "left"
             ? <SkipBack style={{ width: 40, height: 40, color: "white" }} />
             : <SkipForward style={{ width: 40, height: 40, color: "white" }} />}
           <span style={{ color: "white", fontSize: 18, fontWeight: 700, textShadow: "0 2px 8px rgba(0,0,0,0.8)" }}>
             {skipFlash.side === "left" ? "-" : "+"}{skipSeconds * skipFlash.count}s
+          </span>
+        </div>
+      )}
+
+      {/* Seek hint (swipe feedback) */}
+      {seekHint && (
+        <div style={{
+          position: "absolute", top: "50%", left: "50%", transform: "translate(-50%,-50%)",
+          padding: "10px 20px", borderRadius: 12,
+          background: "rgba(0,0,0,0.7)", backdropFilter: "blur(8px)",
+          border: "1px solid rgba(255,255,255,0.2)",
+          zIndex: 16, pointerEvents: "none",
+          animation: "fadeIn 0.15s ease",
+        }}>
+          <span style={{ color: "white", fontSize: 16, fontWeight: 700 }}>
+            {seekHint.delta >= 0 ? "▶" : "◀"} {formatTime(progress)}
           </span>
         </div>
       )}
@@ -442,22 +399,17 @@ export default function PlayerPage() {
           <div style={{ padding: 28, borderRadius: 16, background: "rgba(220,38,38,0.15)", border: "1px solid rgba(220,38,38,0.4)", textAlign: "center", maxWidth: 380 }}>
             <h3 style={{ fontSize: 20, fontWeight: 700, color: "white", marginBottom: 8 }}>Playback Error</h3>
             <p style={{ color: "#ccc", marginBottom: 20 }}>{error}</p>
-            <button
-              onClick={() => window.history.back()}
-              style={{ display: "inline-flex", alignItems: "center", gap: 8, padding: "10px 20px", borderRadius: 10, background: "rgba(255,255,255,0.1)", border: "1px solid rgba(255,255,255,0.2)", color: "white", cursor: "pointer", fontSize: 14, fontWeight: 600 }}
-            >
+            <button onClick={() => navigate(fromPage)} style={{ display: "inline-flex", alignItems: "center", gap: 8, padding: "10px 20px", borderRadius: 10, background: "rgba(255,255,255,0.1)", border: "1px solid rgba(255,255,255,0.2)", color: "white", cursor: "pointer", fontSize: 14, fontWeight: 600 }}>
               <ArrowLeft style={{ width: 16, height: 16 }} /> Go Back
             </button>
           </div>
         </div>
       )}
 
-      {/* Lock indicator */}
+      {/* Lock pill */}
       {isLocked && (
-        <div
-          style={{ position: "absolute", top: 20, left: "50%", transform: "translateX(-50%)", display: "flex", alignItems: "center", gap: 8, padding: "8px 16px", borderRadius: 999, background: "rgba(0,0,0,0.6)", backdropFilter: "blur(8px)", border: "1px solid rgba(255,255,255,0.15)", cursor: "pointer", zIndex: 110 }}
-          onClick={toggleLock}
-        >
+        <div style={{ position: "absolute", top: 20, left: "50%", transform: "translateX(-50%)", display: "flex", alignItems: "center", gap: 8, padding: "8px 16px", borderRadius: 999, background: "rgba(0,0,0,0.6)", backdropFilter: "blur(8px)", border: "1px solid rgba(255,255,255,0.15)", cursor: "pointer", zIndex: 110 }}
+          onClick={toggleLock}>
           <Lock style={{ width: 14, height: 14, color: "hsl(var(--primary))" }} />
           <span style={{ color: "white", fontSize: 12, fontWeight: 600 }}>Screen Locked — Tap to unlock</span>
         </div>
@@ -467,7 +419,7 @@ export default function PlayerPage() {
       <div
         style={{
           position: "absolute", inset: 0,
-          background: "linear-gradient(to top, rgba(0,0,0,0.88) 0%, transparent 40%, rgba(0,0,0,0.5) 100%)",
+          background: "linear-gradient(to top, rgba(0,0,0,0.9) 0%, transparent 45%, rgba(0,0,0,0.5) 100%)",
           display: "flex", flexDirection: "column", justifyContent: "space-between",
           padding: 20,
           opacity: showControls ? 1 : 0,
@@ -477,45 +429,54 @@ export default function PlayerPage() {
         }}
         onClick={e => e.stopPropagation()}
       >
-        {/* ── Header ── */}
+        {/* Header */}
         <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
-          <button
-            onClick={() => navigate(fromPage)}
-            style={ctrlBtn()}
-            title="Back"
-          >
+          <button onClick={() => navigate(fromPage)} style={ctrlBtn()}>
             <ArrowLeft style={{ width: 20, height: 20 }} />
           </button>
           <div style={{ flex: 1, minWidth: 0 }}>
             <h2 style={{ color: "white", fontWeight: 700, fontSize: 18, overflow: "hidden", whiteSpace: "nowrap", textOverflow: "ellipsis", textShadow: "0 2px 8px rgba(0,0,0,0.8)", margin: 0 }}>{title}</h2>
-            {isLive && (
-              <span style={{ display: "inline-flex", alignItems: "center", gap: 4, marginTop: 4, padding: "2px 8px", borderRadius: 4, background: "hsl(var(--primary))", color: "white", fontSize: 11, fontWeight: 700, letterSpacing: 1, boxShadow: "0 0 10px rgba(225,29,72,0.8)" }}>
-                <span style={{ width: 6, height: 6, borderRadius: "50%", background: "white", display: "inline-block" }} />
-                LIVE
-              </span>
-            )}
-            {playlist && (
-              <p style={{ color: "rgba(255,255,255,0.5)", fontSize: 11, margin: "2px 0 0", fontWeight: 500 }}>
-                {playlist.currentIndex + 1} / {playlist.channels.length}
-              </p>
-            )}
+            <div style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 4 }}>
+              {isLive && (
+                <span style={{ display: "inline-flex", alignItems: "center", gap: 4, padding: "2px 8px", borderRadius: 4, background: "hsl(var(--primary))", color: "white", fontSize: 11, fontWeight: 700, letterSpacing: 1, boxShadow: "0 0 10px rgba(225,29,72,0.8)" }}>
+                  <span style={{ width: 6, height: 6, borderRadius: "50%", background: "white", display: "inline-block" }} />
+                  LIVE
+                </span>
+              )}
+              {playlist && (
+                <span style={{ color: "rgba(255,255,255,0.5)", fontSize: 11, fontWeight: 500 }}>
+                  {playlist.currentIndex + 1} / {playlist.items.length}
+                </span>
+              )}
+            </div>
           </div>
           <button onClick={toggleLock} style={ctrlBtn(isLocked)} title={isLocked ? "Unlock" : "Lock screen"}>
             {isLocked ? <Lock style={{ width: 18, height: 18 }} /> : <Unlock style={{ width: 18, height: 18 }} />}
           </button>
         </div>
 
-        {/* ── Bottom controls ── */}
-        <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
-          {/* Seek bar — VOD only */}
-          {!isLive && (
+        {/* Bottom area */}
+        <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+
+          {/* ── Seek bar (always visible) ── */}
+          {isLive ? (
+            /* Live: static bar */
+            <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+              <div style={{ flex: 1, height: 4, background: "rgba(255,255,255,0.15)", borderRadius: 2, overflow: "hidden", position: "relative" }}>
+                <div style={{ position: "absolute", inset: 0, background: "hsl(var(--primary))", borderRadius: 2 }} />
+              </div>
+              <span style={{ display: "inline-flex", alignItems: "center", gap: 4, color: "white", fontSize: 11, fontWeight: 700, whiteSpace: "nowrap" }}>
+                <span style={{ width: 6, height: 6, borderRadius: "50%", background: "hsl(var(--primary))", display: "inline-block", boxShadow: "0 0 6px hsl(var(--primary))", animation: "pulse 1.5s ease-in-out infinite" }} />
+                LIVE
+              </span>
+            </div>
+          ) : (
+            /* VOD: draggable slider */
             <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
               <span style={{ color: "rgba(255,255,255,0.8)", fontSize: 12, fontWeight: 500, fontVariantNumeric: "tabular-nums", whiteSpace: "nowrap" }}>{formatTime(progress)}</span>
               <div style={{ flex: 1 }}>
                 <Slider
-                  value={[progress]}
-                  max={duration || 100}
-                  step={1}
+                  value={[progress]} max={duration || 100} step={1}
                   className="cursor-pointer [&>span:first-child]:bg-white/30 [&_[role=slider]]:bg-primary [&_[role=slider]]:border-primary [&_[role=slider]]:w-4 [&_[role=slider]]:h-4"
                   onValueChange={handleSeek}
                 />
@@ -524,83 +485,58 @@ export default function PlayerPage() {
             </div>
           )}
 
-          {/* Main row */}
+          {/* ── Main controls row ── */}
           <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
 
             {/* Left: volume */}
             <div style={{ display: "flex", alignItems: "center", gap: 8, flex: 1 }}>
               <button onClick={toggleMute} style={ctrlBtn()}>
-                {isMuted || volume === 0
-                  ? <VolumeX style={{ width: 18, height: 18 }} />
-                  : <Volume2 style={{ width: 18, height: 18 }} />}
+                {isMuted || volume === 0 ? <VolumeX style={{ width: 18, height: 18 }} /> : <Volume2 style={{ width: 18, height: 18 }} />}
               </button>
               <div style={{ width: 72 }}>
-                <Slider
-                  value={[isMuted ? 0 : volume]}
-                  max={1} step={0.01}
+                <Slider value={[isMuted ? 0 : volume]} max={1} step={0.01}
                   className="cursor-pointer [&>span:first-child]:bg-white/30 [&_[role=slider]]:bg-white [&_[role=slider]]:border-white [&_[role=slider]]:w-3 [&_[role=slider]]:h-3"
                   onValueChange={handleVolume}
                 />
               </div>
             </div>
 
-            {/* Center */}
+            {/* Center: prev / play-pause / next */}
             <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
-              {isLive ? (
-                /* Previous channel */
-                <button
-                  onClick={() => prevChannel && goToChannel(prevChannel, playlist!.currentIndex - 1)}
-                  style={channelNavBtn(!prevChannel)}
-                  disabled={!prevChannel}
-                  title={prevChannel ? `Previous: ${prevChannel.name}` : "No previous channel"}
-                >
-                  <SkipBack style={{ width: 16, height: 16, flexShrink: 0 }} />
-                  <span style={{ fontSize: 11, fontWeight: 600, overflow: "hidden", whiteSpace: "nowrap", textOverflow: "ellipsis" }}>
-                    {prevChannel ? prevChannel.name : "No prev"}
-                  </span>
-                </button>
-              ) : (
-                /* Skip back button */
-                <button onClick={() => doSkip("left")} style={ctrlBtn()} title={`Skip back ${skipSeconds}s`}>
-                  <SkipBack style={{ width: 18, height: 18 }} />
-                </button>
-              )}
-
-              {/* Play / Pause */}
+              {/* ◀ Prev */}
               <button
-                onClick={togglePlay}
-                style={{
-                  width: 60, height: 60, borderRadius: "50%",
-                  display: "flex", alignItems: "center", justifyContent: "center",
-                  background: "hsl(var(--primary))",
-                  boxShadow: "0 0 20px rgba(225,29,72,0.6)",
-                  color: "white", cursor: "pointer", border: "none", flexShrink: 0,
-                }}
+                style={navBtn(!prevItem, isLive, prevItem?.name)}
+                disabled={!prevItem}
+                onClick={() => prevItem && goToItem(prevItem, playlist!.currentIndex - 1)}
+                title={prevItem ? prevItem.name : "No previous"}
               >
-                {isPlaying
-                  ? <Pause style={{ width: 26, height: 26 }} />
-                  : <Play style={{ width: 26, height: 26, marginLeft: 3 }} />}
+                <SkipBack style={{ width: 18, height: 18, flexShrink: 0 }} />
+                {isLive && prevItem && (
+                  <span style={{ fontSize: 11, fontWeight: 600, overflow: "hidden", whiteSpace: "nowrap", textOverflow: "ellipsis", maxWidth: 100 }}>
+                    {prevItem.name}
+                  </span>
+                )}
               </button>
 
-              {isLive ? (
-                /* Next channel */
-                <button
-                  onClick={() => nextChannel && goToChannel(nextChannel, playlist!.currentIndex + 1)}
-                  style={channelNavBtn(!nextChannel)}
-                  disabled={!nextChannel}
-                  title={nextChannel ? `Next: ${nextChannel.name}` : "No next channel"}
-                >
-                  <span style={{ fontSize: 11, fontWeight: 600, overflow: "hidden", whiteSpace: "nowrap", textOverflow: "ellipsis" }}>
-                    {nextChannel ? nextChannel.name : "No next"}
+              {/* ⏸ Play/Pause */}
+              <button onClick={togglePlay} style={{ width: 60, height: 60, borderRadius: "50%", display: "flex", alignItems: "center", justifyContent: "center", background: "hsl(var(--primary))", boxShadow: "0 0 20px rgba(225,29,72,0.6)", color: "white", cursor: "pointer", border: "none", flexShrink: 0 }}>
+                {isPlaying ? <Pause style={{ width: 26, height: 26 }} /> : <Play style={{ width: 26, height: 26, marginLeft: 3 }} />}
+              </button>
+
+              {/* ▶ Next */}
+              <button
+                style={navBtn(!nextItem, isLive, nextItem?.name)}
+                disabled={!nextItem}
+                onClick={() => nextItem && goToItem(nextItem, playlist!.currentIndex + 1)}
+                title={nextItem ? nextItem.name : "No next"}
+              >
+                {isLive && nextItem && (
+                  <span style={{ fontSize: 11, fontWeight: 600, overflow: "hidden", whiteSpace: "nowrap", textOverflow: "ellipsis", maxWidth: 100 }}>
+                    {nextItem.name}
                   </span>
-                  <SkipForward style={{ width: 16, height: 16, flexShrink: 0 }} />
-                </button>
-              ) : (
-                /* Skip forward button */
-                <button onClick={() => doSkip("right")} style={ctrlBtn()} title={`Skip forward ${skipSeconds}s`}>
-                  <SkipForward style={{ width: 18, height: 18 }} />
-                </button>
-              )}
+                )}
+                <SkipForward style={{ width: 18, height: 18, flexShrink: 0 }} />
+              </button>
             </div>
 
             {/* Right: PiP + fullscreen */}
@@ -610,7 +546,7 @@ export default function PlayerPage() {
                   <PictureInPicture2 style={{ width: 18, height: 18 }} />
                 </button>
               )}
-              <button onClick={toggleFullscreen} style={ctrlBtn()} title={isFullscreen ? "Exit fullscreen" : "Fullscreen"}>
+              <button onClick={toggleFullscreen} style={ctrlBtn()}>
                 {isFullscreen ? <Minimize style={{ width: 18, height: 18 }} /> : <Maximize style={{ width: 18, height: 18 }} />}
               </button>
             </div>
@@ -619,16 +555,11 @@ export default function PlayerPage() {
       </div>
 
       {/* Locked touch-blocker */}
-      {isLocked && (
-        <div style={{ position: "absolute", inset: 0, zIndex: 105 }} onClick={e => e.stopPropagation()} />
-      )}
+      {isLocked && <div style={{ position: "absolute", inset: 0, zIndex: 105 }} onClick={e => e.stopPropagation()} />}
 
-      {/* Keyframe animation */}
       <style>{`
-        @keyframes skipFlashIn {
-          from { opacity: 0; transform: scale(0.9); }
-          to   { opacity: 1; transform: scale(1); }
-        }
+        @keyframes fadeIn { from { opacity: 0; transform: scale(0.92); } to { opacity: 1; transform: scale(1); } }
+        @keyframes pulse { 0%,100% { opacity:1; } 50% { opacity:0.4; } }
       `}</style>
     </div>
   );

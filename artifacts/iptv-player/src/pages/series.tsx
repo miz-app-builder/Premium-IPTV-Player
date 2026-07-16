@@ -1,5 +1,5 @@
-import { useState, useMemo, useEffect } from "react";
-import { Link } from "wouter";
+import { useState, useMemo, useEffect, useCallback } from "react";
+import { Link, useLocation } from "wouter";
 import { 
   useListSeries, 
   useListSeriesCategories,
@@ -474,6 +474,7 @@ export default function SeriesPage() {
 }
 
 function SeriesDetailSheet({ id, open, onOpenChange, onToggleFavorite }: any) {
+  const [, navigate] = useLocation();
   const { data: series, isLoading } = useGetSeriesById(id as number, {
     query: { enabled: id !== null, queryKey: getGetSeriesByIdQueryKey(id as number) }
   });
@@ -590,39 +591,51 @@ function SeriesDetailSheet({ id, open, onOpenChange, onToggleFavorite }: any) {
                         <div key={i} className="h-20 bg-secondary/30 rounded-xl animate-pulse" />
                       ))
                     ) : episodes && episodes.length > 0 ? (
-                      episodes.map(episode => (
-                        <Link
+                      episodes.map((episode, epIdx) => (
+                        <div
                           key={episode.id}
-                          href={`/player?url=${encodeURIComponent(episode.streamUrl)}&title=${encodeURIComponent(`${series.name} - ${episode.name || `Episode ${episode.episodeNum}`}`)}&type=episode&from=/series`}
+                          className="group flex items-center gap-4 p-4 rounded-xl bg-card border border-border/30 hover:border-primary/50 hover:bg-secondary/30 transition-all cursor-pointer"
+                          onClick={() => {
+                            const playlist = {
+                              items: episodes.map((ep: any) => ({
+                                id: ep.id,
+                                name: `${series.name} - ${ep.name || `Episode ${ep.episodeNum}`}`,
+                                streamUrl: ep.streamUrl,
+                                type: "episode",
+                              })),
+                              currentIndex: epIdx,
+                            };
+                            sessionStorage.setItem("vodPlaylist", JSON.stringify(playlist));
+                            const title = `${series.name} - ${episode.name || `Episode ${episode.episodeNum}`}`;
+                            navigate(`/player?url=${encodeURIComponent(episode.streamUrl)}&title=${encodeURIComponent(title)}&type=episode&from=/series`);
+                          }}
                         >
-                          <div className="group flex items-center gap-4 p-4 rounded-xl bg-card border border-border/30 hover:border-primary/50 hover:bg-secondary/30 transition-all cursor-pointer">
-                            <div className="w-12 h-12 rounded-lg bg-secondary/80 flex flex-col items-center justify-center shrink-0 group-hover:bg-primary/20 transition-colors">
-                              <span className="text-[10px] font-bold text-muted-foreground uppercase leading-none mb-1 group-hover:text-primary/70">Ep</span>
-                              <span className="text-lg font-bold leading-none group-hover:text-primary">{episode.episodeNum}</span>
-                            </div>
-                            <div className="flex-1 min-w-0">
-                              <h4 className="font-semibold truncate group-hover:text-primary transition-colors">
-                                {episode.name || `Episode ${episode.episodeNum}`}
-                              </h4>
-                              <div className="flex items-center gap-3 text-xs text-muted-foreground mt-1">
-                                {episode.durationSeconds && (
-                                  <span className="flex items-center gap-1">
-                                    <Clock className="w-3 h-3" /> {Math.floor(episode.durationSeconds / 60)}m
-                                  </span>
-                                )}
-                                {episode.progressSeconds && episode.durationSeconds ? (
-                                  <span className="flex items-center gap-1 text-primary">
-                                    <Play className="w-3 h-3 fill-current" />
-                                    {Math.floor((episode.progressSeconds / episode.durationSeconds) * 100)}% played
-                                  </span>
-                                ) : null}
-                              </div>
-                            </div>
-                            <div className="w-10 h-10 rounded-full bg-secondary flex items-center justify-center opacity-0 group-hover:opacity-100 transition-all scale-75 group-hover:scale-100">
-                              <Play className="w-4 h-4 text-foreground ml-0.5" />
+                          <div className="w-12 h-12 rounded-lg bg-secondary/80 flex flex-col items-center justify-center shrink-0 group-hover:bg-primary/20 transition-colors">
+                            <span className="text-[10px] font-bold text-muted-foreground uppercase leading-none mb-1 group-hover:text-primary/70">Ep</span>
+                            <span className="text-lg font-bold leading-none group-hover:text-primary">{episode.episodeNum}</span>
+                          </div>
+                          <div className="flex-1 min-w-0">
+                            <h4 className="font-semibold truncate group-hover:text-primary transition-colors">
+                              {episode.name || `Episode ${episode.episodeNum}`}
+                            </h4>
+                            <div className="flex items-center gap-3 text-xs text-muted-foreground mt-1">
+                              {episode.durationSeconds && (
+                                <span className="flex items-center gap-1">
+                                  <Clock className="w-3 h-3" /> {Math.floor(episode.durationSeconds / 60)}m
+                                </span>
+                              )}
+                              {episode.progressSeconds && episode.durationSeconds ? (
+                                <span className="flex items-center gap-1 text-primary">
+                                  <Play className="w-3 h-3 fill-current" />
+                                  {Math.floor((episode.progressSeconds / episode.durationSeconds) * 100)}% played
+                                </span>
+                              ) : null}
                             </div>
                           </div>
-                        </Link>
+                          <div className="w-10 h-10 rounded-full bg-secondary flex items-center justify-center opacity-0 group-hover:opacity-100 transition-all scale-75 group-hover:scale-100">
+                            <Play className="w-4 h-4 text-foreground ml-0.5" />
+                          </div>
+                        </div>
                       ))
                     ) : (
                       <div className="text-center py-10 text-muted-foreground">

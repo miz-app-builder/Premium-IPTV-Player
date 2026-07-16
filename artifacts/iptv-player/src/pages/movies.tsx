@@ -1,5 +1,5 @@
-import { useState, useMemo, useEffect } from "react";
-import { Link } from "wouter";
+import { useState, useMemo, useEffect, useCallback } from "react";
+import { Link, useLocation } from "wouter";
 import { 
   useListMovies, 
   useListMovieCategories, 
@@ -15,6 +15,7 @@ import { useToast } from "@/hooks/use-toast";
 import { Sheet, SheetContent } from "@/components/ui/sheet";
 
 export default function MoviesPage() {
+  const [, navigate] = useLocation();
   const [search, setSearch] = useState("");
   const [debouncedSearch, setDebouncedSearch] = useState("");
   const [selectedCategory, setSelectedCategory] = useState<string | undefined>(undefined);
@@ -501,12 +502,17 @@ export default function MoviesPage() {
               </div>
               <div className="px-8 mt-6 space-y-8">
                 <div className="flex gap-4">
-                  <Link href={`/player?url=${encodeURIComponent(selectedMovie.streamUrl)}&title=${encodeURIComponent(selectedMovie.name)}&type=movie&from=/movies`}>
-                    <Button size="lg" className="h-14 px-8 text-base shadow-[0_0_20px_rgba(225,29,72,0.4)]">
-                      <Play className="w-5 h-5 mr-2 fill-current" />
-                      {selectedMovie.progressSeconds ? "Resume" : "Play Movie"}
-                    </Button>
-                  </Link>
+                  <Button size="lg" className="h-14 px-8 text-base shadow-[0_0_20px_rgba(225,29,72,0.4)]" onClick={() => {
+                    const playlist = {
+                      items: displayedMovies.map((m: any) => ({ id: m.id, name: m.name, streamUrl: m.streamUrl, type: "movie" })),
+                      currentIndex: displayedMovies.findIndex((m: any) => m.id === selectedMovie.id),
+                    };
+                    sessionStorage.setItem("vodPlaylist", JSON.stringify(playlist));
+                    navigate(`/player?url=${encodeURIComponent(selectedMovie.streamUrl)}&title=${encodeURIComponent(selectedMovie.name)}&type=movie&from=/movies`);
+                  }}>
+                    <Play className="w-5 h-5 mr-2 fill-current" />
+                    {selectedMovie.progressSeconds ? "Resume" : "Play Movie"}
+                  </Button>
                   <Button
                     size="lg"
                     variant="outline"
