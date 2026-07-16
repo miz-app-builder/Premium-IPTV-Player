@@ -12,11 +12,9 @@ import {
   getGetSeriesByIdQueryKey
 } from "@workspace/api-client-react";
 import { useQueryClient } from "@tanstack/react-query";
-import { Search, Clapperboard, Heart, Play, Layers, Clock, CheckCircle2 } from "lucide-react";
+import { Search, Clapperboard, Heart, Play, ChevronDown, X, LayoutGrid, List, Layers, Clock, CheckCircle2 } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
-import { ScrollArea } from "@/components/ui/scroll-area";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useToast } from "@/hooks/use-toast";
 import { Sheet, SheetContent } from "@/components/ui/sheet";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -26,22 +24,40 @@ export default function SeriesPage() {
   const [debouncedSearch, setDebouncedSearch] = useState("");
   const [selectedCategory, setSelectedCategory] = useState<string | undefined>(undefined);
   const [selectedSeriesId, setSelectedSeriesId] = useState<number | null>(null);
-  
+  const [mobileSearchOpen, setMobileSearchOpen] = useState(false);
+  const [mobileView, setMobileView] = useState<"grid" | "list">("grid");
+  const [showFavoritesOnly, setShowFavoritesOnly] = useState(false);
+
+  // JS-based breakpoint — reliable unlike Tailwind v4 md: classes
+  const [isMobile, setIsMobile] = useState(() => window.innerWidth < 768);
+  useEffect(() => {
+    const handler = () => setIsMobile(window.innerWidth < 768);
+    window.addEventListener("resize", handler);
+    return () => window.removeEventListener("resize", handler);
+  }, []);
+
   useEffect(() => {
     const timer = setTimeout(() => setDebouncedSearch(search), 500);
     return () => clearTimeout(timer);
   }, [search]);
 
   const { data: categoriesData } = useListSeriesCategories();
-  
+
   const queryParams = useMemo(() => ({
     search: debouncedSearch || undefined,
     category: selectedCategory,
-    limit: 50
+    limit: 50,
   }), [debouncedSearch, selectedCategory]);
 
   const { data: seriesData, isLoading } = useListSeries(queryParams);
-  
+
+  // Client-side favorites filter (same pattern as /live)
+  const displayedSeries = useMemo(() => {
+    if (!seriesData?.items) return [];
+    if (showFavoritesOnly) return seriesData.items.filter(s => s.isFavorite);
+    return seriesData.items;
+  }, [seriesData?.items, showFavoritesOnly]);
+
   const queryClient = useQueryClient();
   const { toast } = useToast();
 
@@ -50,7 +66,7 @@ export default function SeriesPage() {
       onSuccess: () => {
         queryClient.invalidateQueries({ queryKey: getListSeriesQueryKey() });
         if (selectedSeriesId) {
-           queryClient.invalidateQueries({ queryKey: getGetSeriesByIdQueryKey(selectedSeriesId) });
+          queryClient.invalidateQueries({ queryKey: getGetSeriesByIdQueryKey(selectedSeriesId) });
         }
         toast({ title: "Added to favorites" });
       }
@@ -62,7 +78,7 @@ export default function SeriesPage() {
       onSuccess: () => {
         queryClient.invalidateQueries({ queryKey: getListSeriesQueryKey() });
         if (selectedSeriesId) {
-           queryClient.invalidateQueries({ queryKey: getGetSeriesByIdQueryKey(selectedSeriesId) });
+          queryClient.invalidateQueries({ queryKey: getGetSeriesByIdQueryKey(selectedSeriesId) });
         }
         toast({ title: "Removed from favorites" });
       }
@@ -70,138 +86,387 @@ export default function SeriesPage() {
   });
 
   const toggleFavorite = (e: React.MouseEvent, series: any) => {
-    e.stopPropagation(); 
+    e.stopPropagation();
     if (series.isFavorite) {
-      removeFavorite.mutate({ data: { itemType: 'series', itemId: series.id } });
+      removeFavorite.mutate({ data: { itemType: "series", itemId: series.id } });
     } else {
-      addFavorite.mutate({ data: { itemType: 'series', itemId: series.id } });
+      addFavorite.mutate({ data: { itemType: "series", itemId: series.id } });
     }
   };
 
-  return (
-    <div className="space-y-4 md:space-y-6 animate-in fade-in duration-500">
-      {/* Header & Filter */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-8">
-        <div className="hidden md:block">
-          <h1 className="text-3xl font-bold tracking-tight">TV Series</h1>
-          <p className="text-muted-foreground mt-1">Binge your favorite shows</p>
-        </div>
-        <div className="relative w-full md:w-96 shrink-0">
-          <Search className="absolute left-4 top-1/2 -translate-y-1/2 w-5 h-5 text-muted-foreground" />
-          <Input 
-            placeholder="Search series..." 
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            className="w-full h-12 pl-12 bg-card border-border/50 rounded-xl focus-visible:ring-primary shadow-sm"
-          />
-        </div>
-      </div>
+  const toggleMobileSearch = () => {
+    if (mobileSearchOpen) setSearch("");
+    setMobileSearchOpen(prev => !prev);
+  };
 
-      {/* Category pills — sticky on mobile so filter is always visible while scrolling */}
-      <div className="sticky top-14 z-40 bg-background/95 backdrop-blur-sm -mx-4 px-4 pt-2 md:static md:bg-transparent md:mx-0 md:px-0 md:pt-0 flex gap-2 overflow-x-auto pb-2 scrollbar-none border-b border-border/50 mb-4 md:mb-6">
-        <button
-          onClick={() => setSelectedCategory(undefined)}
-          className={`shrink-0 px-4 py-2 rounded-full text-sm font-medium transition-all whitespace-nowrap ${
-            !selectedCategory
-              ? "bg-primary text-primary-foreground shadow-[0_0_12px_rgba(225,29,72,0.4)]"
-              : "bg-secondary/60 text-muted-foreground hover:text-foreground"
-          }`}
+  // ── Inline style helpers (same as /live) ──
+  const iconBtnStyle = (active: boolean): React.CSSProperties => ({
+    flexShrink: 0,
+    width: 40,
+    height: 40,
+    borderRadius: 12,
+    display: "flex",
+    alignItems: "center",
+    justifyContent: "center",
+    border: `1px solid ${active ? "hsl(var(--primary))" : "hsl(var(--border) / 0.5)"}`,
+    background: active ? "hsl(var(--primary))" : "hsl(var(--card))",
+    color: active ? "hsl(var(--primary-foreground))" : "hsl(var(--muted-foreground))",
+    cursor: "pointer",
+    transition: "all 0.2s",
+    boxShadow: active ? "0 0 12px rgba(225,29,72,0.4)" : "none",
+  });
+
+  // 3-col poster grid on mobile
+  const mobileColStyle: React.CSSProperties = {
+    width: "calc(33.333% - 6px)",
+    flexShrink: 0,
+    flexGrow: 0,
+    minWidth: 0,
+    boxSizing: "border-box",
+  };
+
+  return (
+    <div className="animate-in fade-in duration-500">
+
+      {/* ── Desktop: Header + Search ── */}
+      {!isMobile && (
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-8">
+          <div>
+            <h1 className="text-3xl font-bold tracking-tight">TV Series</h1>
+            <p className="text-muted-foreground mt-1">Binge your favorite shows</p>
+          </div>
+          <div className="relative w-full md:w-96 shrink-0">
+            <Search className="absolute left-4 top-1/2 -translate-y-1/2 w-5 h-5 text-muted-foreground" />
+            <Input
+              placeholder="Search series..."
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              className="w-full h-12 pl-12 bg-card border-border/50 rounded-xl focus-visible:ring-primary shadow-sm"
+            />
+          </div>
+        </div>
+      )}
+
+      {/* ── Mobile: Sticky control bar ── */}
+      {isMobile && (
+        <div
+          style={{
+            position: "sticky",
+            top: 64,
+            zIndex: 40,
+            background: "hsl(var(--background) / 0.95)",
+            backdropFilter: "blur(8px)",
+            borderBottom: "1px solid hsl(var(--border) / 0.3)",
+            paddingTop: 12,
+            paddingBottom: 12,
+            marginLeft: -16,
+            marginRight: -16,
+            paddingLeft: 16,
+            paddingRight: 16,
+            marginBottom: 16,
+          }}
         >
-          All Series
-        </button>
-        {categoriesData?.map(cat => (
+          {/* Row: [Dropdown] [♥] [🔍] [⊞/≡] */}
+          <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+            {/* Category dropdown */}
+            <div style={{ position: "relative", flex: 1, minWidth: 0 }}>
+              <select
+                value={selectedCategory ?? ""}
+                onChange={(e) => {
+                  setSelectedCategory(e.target.value || undefined);
+                  setShowFavoritesOnly(false);
+                }}
+                style={{
+                  width: "100%",
+                  height: 40,
+                  borderRadius: 12,
+                  border: "1px solid hsl(var(--border) / 0.5)",
+                  background: "hsl(var(--card))",
+                  color: "hsl(var(--foreground))",
+                  fontSize: 14,
+                  paddingLeft: 12,
+                  paddingRight: 32,
+                  appearance: "none",
+                  cursor: "pointer",
+                  outline: "none",
+                }}
+              >
+                <option value="">All Series</option>
+                {categoriesData?.map(cat => (
+                  <option key={cat.name} value={cat.name}>{cat.name || "Other"}</option>
+                ))}
+              </select>
+              <ChevronDown
+                style={{ position: "absolute", right: 10, top: "50%", transform: "translateY(-50%)", width: 16, height: 16, pointerEvents: "none", color: "hsl(var(--muted-foreground))" }}
+              />
+            </div>
+
+            {/* Favorites toggle */}
+            <button
+              onClick={() => { setShowFavoritesOnly(prev => !prev); setSelectedCategory(undefined); }}
+              style={iconBtnStyle(showFavoritesOnly)}
+              title="Favorites"
+            >
+              <Heart style={{ width: 16, height: 16, fill: showFavoritesOnly ? "currentColor" : "none" }} />
+            </button>
+
+            {/* Search toggle */}
+            <button onClick={toggleMobileSearch} style={iconBtnStyle(mobileSearchOpen)} title="Search">
+              {mobileSearchOpen
+                ? <X style={{ width: 16, height: 16 }} />
+                : <Search style={{ width: 16, height: 16 }} />
+              }
+            </button>
+
+            {/* Grid / List toggle */}
+            <button
+              onClick={() => setMobileView(v => v === "grid" ? "list" : "grid")}
+              style={iconBtnStyle(false)}
+              title={mobileView === "grid" ? "Switch to list" : "Switch to grid"}
+            >
+              {mobileView === "grid"
+                ? <List style={{ width: 16, height: 16, color: "hsl(var(--foreground))" }} />
+                : <LayoutGrid style={{ width: 16, height: 16, color: "hsl(var(--foreground))" }} />
+              }
+            </button>
+          </div>
+
+          {/* Expandable search input */}
+          {mobileSearchOpen && (
+            <div style={{ position: "relative", marginTop: 8 }}>
+              <Search style={{ position: "absolute", left: 12, top: "50%", transform: "translateY(-50%)", width: 16, height: 16, color: "hsl(var(--muted-foreground))", pointerEvents: "none" }} />
+              <Input
+                placeholder="Search series..."
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                className="focus-visible:ring-primary"
+                style={{ width: "100%", height: 40, paddingLeft: 40, paddingRight: 16, borderRadius: 12, fontSize: 14, background: "hsl(var(--card))", borderColor: "hsl(var(--border) / 0.5)" }}
+                autoFocus
+              />
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* ── Desktop: Category pills ── */}
+      {!isMobile && (
+        <div className="flex gap-2 overflow-x-auto pb-2 scrollbar-none border-b border-border/50 mb-6">
           <button
-            key={cat.name}
-            onClick={() => setSelectedCategory(cat.name)}
+            onClick={() => setSelectedCategory(undefined)}
             className={`shrink-0 px-4 py-2 rounded-full text-sm font-medium transition-all whitespace-nowrap ${
-              selectedCategory === cat.name
+              !selectedCategory
                 ? "bg-primary text-primary-foreground shadow-[0_0_12px_rgba(225,29,72,0.4)]"
                 : "bg-secondary/60 text-muted-foreground hover:text-foreground"
             }`}
           >
-            {cat.name || 'Other'}
-            <span className="ml-1.5 text-[10px] opacity-60">({cat.count})</span>
+            All Series
           </button>
-        ))}
-      </div>
+          {categoriesData?.map(cat => (
+            <button
+              key={cat.name}
+              onClick={() => setSelectedCategory(cat.name)}
+              className={`shrink-0 px-4 py-2 rounded-full text-sm font-medium transition-all whitespace-nowrap ${
+                selectedCategory === cat.name
+                  ? "bg-primary text-primary-foreground shadow-[0_0_12px_rgba(225,29,72,0.4)]"
+                  : "bg-secondary/60 text-muted-foreground hover:text-foreground"
+              }`}
+            >
+              {cat.name || "Other"}
+              <span className="ml-1.5 text-[10px] opacity-60">({cat.count})</span>
+            </button>
+          ))}
+        </div>
+      )}
 
-      <div>
-          {isLoading ? (
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(130px, 1fr))', gap: '12px' }}>
-                {[...Array(18)].map((_, i) => (
-                  <div key={i} className="space-y-3">
-                    <div className="aspect-[2/3] rounded-xl bg-card border border-border/50 animate-pulse" />
-                    <div className="h-4 bg-secondary rounded w-3/4 animate-pulse" />
-                    <div className="h-3 bg-secondary rounded w-1/2 animate-pulse" />
-                  </div>
-                ))}
-              </div>
-            ) : !seriesData?.items.length ? (
-              <div className="flex flex-col items-center justify-center h-[40vh] text-center">
-                <Clapperboard className="w-16 h-16 text-muted-foreground/30 mb-4" />
-                <h3 className="text-2xl font-bold text-foreground mb-2">No series found</h3>
-                <p className="text-muted-foreground">Try adjusting your search or category filter.</p>
-              </div>
-            ) : (
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(130px, 1fr))', gap: '12px', paddingBottom: '16px' }}>
-                {seriesData.items.map((series, idx) => (
-                  <div 
-                    key={series.id} 
-                    className="group cursor-pointer"
-                    onClick={() => setSelectedSeriesId(series.id)}
-                    style={{ animationDelay: `${idx * 30}ms` }}
+      {/* ── Favorites badge (mobile) ── */}
+      {isMobile && showFavoritesOnly && (
+        <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 12 }}>
+          <span className="text-xs text-muted-foreground">Showing:</span>
+          <span className="inline-flex items-center gap-1 text-xs bg-primary/10 text-primary border border-primary/20 rounded-full px-2.5 py-1 font-medium">
+            <Heart style={{ width: 12, height: 12, fill: "currentColor" }} /> Favorites
+          </span>
+        </div>
+      )}
+
+      {/* ── Content ── */}
+      {isLoading ? (
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(130px, 1fr))", gap: "12px" }}>
+          {[...Array(18)].map((_, i) => (
+            <div key={i} className="space-y-3">
+              <div className="aspect-[2/3] rounded-xl bg-card border border-border/50 animate-pulse" />
+              <div className="h-4 bg-secondary rounded w-3/4 animate-pulse" />
+              <div className="h-3 bg-secondary rounded w-1/2 animate-pulse" />
+            </div>
+          ))}
+        </div>
+      ) : !displayedSeries.length ? (
+        <div className="flex flex-col items-center justify-center h-[40vh] text-center">
+          {showFavoritesOnly ? (
+            <>
+              <Heart style={{ width: 64, height: 64, color: "hsl(var(--muted-foreground) / 0.3)", marginBottom: 16 }} />
+              <h3 className="text-2xl font-bold mb-2">No favorites yet</h3>
+              <p className="text-muted-foreground">Tap the heart on any series to add it here.</p>
+            </>
+          ) : (
+            <>
+              <Clapperboard className="w-16 h-16 text-muted-foreground/30 mb-4" />
+              <h3 className="text-2xl font-bold text-foreground mb-2">No series found</h3>
+              <p className="text-muted-foreground">Try adjusting your search or category filter.</p>
+            </>
+          )}
+        </div>
+
+      ) : isMobile && mobileView === "grid" ? (
+        // ── Mobile 3-col poster grid ──
+        <div style={{ display: "flex", flexWrap: "wrap", gap: 8, paddingBottom: 96 }}>
+          {displayedSeries.map(series => (
+            <div
+              key={series.id}
+              style={{ ...mobileColStyle, cursor: "pointer" }}
+              onClick={() => setSelectedSeriesId(series.id)}
+            >
+              {/* Poster — aspect-[2/3] via padding-bottom trick */}
+              <div style={{ position: "relative", width: "100%", paddingBottom: "150%", background: "hsl(var(--secondary))", borderRadius: 12, overflow: "hidden", border: "1px solid hsl(var(--border) / 0.5)" }}>
+                <div style={{ position: "absolute", inset: 0 }}>
+                  {series.posterUrl ? (
+                    <img src={series.posterUrl} alt={series.name} style={{ width: "100%", height: "100%", objectFit: "cover" }} loading="lazy" />
+                  ) : (
+                    <div style={{ width: "100%", height: "100%", display: "flex", alignItems: "center", justifyContent: "center" }}>
+                      <Clapperboard style={{ width: 28, height: 28, color: "hsl(var(--muted-foreground) / 0.4)" }} />
+                    </div>
+                  )}
+                  {/* Season count badge */}
+                  {series.seasonCount ? (
+                    <div style={{ position: "absolute", bottom: 4, left: 4, padding: "2px 5px", borderRadius: 4, background: "rgba(0,0,0,0.65)", backdropFilter: "blur(4px)", display: "flex", alignItems: "center", gap: 3, border: "1px solid rgba(255,255,255,0.1)" }}>
+                      <Layers style={{ width: 9, height: 9, color: "white" }} />
+                      <span style={{ fontSize: 9, fontWeight: 700, color: "white", textTransform: "uppercase", letterSpacing: 0.5 }}>{series.seasonCount}S</span>
+                    </div>
+                  ) : null}
+                  {/* Favorite button */}
+                  <button
+                    onClick={(e) => { e.stopPropagation(); toggleFavorite(e, series); }}
+                    style={{
+                      position: "absolute", top: 4, right: 4,
+                      width: 22, height: 22, borderRadius: "50%",
+                      background: series.isFavorite ? "hsl(var(--primary))" : "hsl(var(--background) / 0.75)",
+                      border: series.isFavorite ? "none" : "1px solid hsl(var(--border) / 0.6)",
+                      display: "flex", alignItems: "center", justifyContent: "center",
+                      boxShadow: series.isFavorite ? "0 0 6px rgba(225,29,72,0.6)" : "none",
+                      cursor: "pointer", zIndex: 2, padding: 0, backdropFilter: "blur(4px)",
+                    }}
+                    title={series.isFavorite ? "Remove from favorites" : "Add to favorites"}
                   >
-                    <div className="relative aspect-[2/3] rounded-xl overflow-hidden mb-3 bg-secondary border border-transparent group-hover:border-primary/50 transition-all duration-300 shadow-md group-hover:shadow-[0_8px_30px_rgba(0,0,0,0.5)]">
-                      {series.posterUrl ? (
-                        <img src={series.posterUrl} alt={series.name} className="w-full h-full object-cover transition-transform duration-700 group-hover:scale-105" loading="lazy" />
-                      ) : (
-                        <div className="w-full h-full flex items-center justify-center bg-card">
-                          <Clapperboard className="w-12 h-12 text-muted-foreground/30" />
-                        </div>
-                      )}
-                      
-                      <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/20 to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-300" />
-                      
-                      <div className="absolute inset-0 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity duration-300">
-                        <div className="py-2 px-4 rounded-full bg-primary/90 text-white font-medium shadow-[0_0_20px_rgba(225,29,72,0.6)] transform translate-y-4 group-hover:translate-y-0 transition-transform duration-300 backdrop-blur-sm">
-                          Episodes
-                        </div>
-                      </div>
-
-                      <button 
-                        onClick={(e) => toggleFavorite(e, series)}
-                        className={`absolute top-3 right-3 p-2 rounded-full backdrop-blur-md transition-all duration-300 z-10 ${
-                          series.isFavorite 
-                            ? 'bg-black/40 text-primary opacity-100' 
-                            : 'bg-black/20 text-white/70 opacity-0 group-hover:opacity-100 hover:bg-black/50 hover:text-white'
-                        }`}
-                      >
-                        <Heart className={`w-4 h-4 ${series.isFavorite ? 'fill-current drop-shadow-[0_0_8px_rgba(225,29,72,0.8)]' : ''}`} />
-                      </button>
-
-                      {series.seasonCount ? (
-                        <div className="absolute bottom-3 left-3 px-2 py-1 rounded bg-black/60 backdrop-blur-md text-[10px] font-bold text-white uppercase tracking-wider flex items-center gap-1 border border-white/10">
-                          <Layers className="w-3 h-3" />
-                          {series.seasonCount} {series.seasonCount === 1 ? 'Season' : 'Seasons'}
-                        </div>
-                      ) : null}
-                    </div>
-                    <h3 className="font-semibold text-sm line-clamp-1 group-hover:text-primary transition-colors pr-2" title={series.name}>{series.name}</h3>
-                    <div className="flex items-center gap-2 mt-1">
-                      {series.releaseDate && <span className="text-xs text-muted-foreground">{new Date(series.releaseDate).getFullYear()}</span>}
-                      {series.releaseDate && series.category && <span className="text-[10px] text-muted-foreground/50">•</span>}
-                      {series.category && <span className="text-xs text-muted-foreground truncate">{series.category}</span>}
-                    </div>
-                  </div>
-                ))}
+                    <Heart style={{ width: 11, height: 11, color: series.isFavorite ? "white" : "hsl(var(--muted-foreground))", fill: series.isFavorite ? "currentColor" : "none" }} />
+                  </button>
+                </div>
               </div>
-            )}
-      </div>
+              <p style={{ fontSize: 10, fontWeight: 500, color: "hsl(var(--foreground))", overflow: "hidden", whiteSpace: "nowrap", textOverflow: "ellipsis", marginTop: 4, lineHeight: 1.3 }}>
+                {series.name}
+              </p>
+            </div>
+          ))}
+        </div>
 
-      <SeriesDetailSheet 
-        id={selectedSeriesId} 
-        open={selectedSeriesId !== null} 
-        onOpenChange={(open) => !open && setSelectedSeriesId(null)}
+      ) : isMobile && mobileView === "list" ? (
+        // ── Mobile list view ──
+        <div style={{ display: "flex", flexDirection: "column", gap: 10, paddingBottom: 96 }}>
+          {displayedSeries.map(series => (
+            <div
+              key={series.id}
+              onClick={() => setSelectedSeriesId(series.id)}
+              style={{ display: "flex", alignItems: "center", gap: 12, padding: 12, background: "hsl(var(--card))", border: "1px solid hsl(var(--border) / 0.5)", borderRadius: 12, cursor: "pointer" }}
+            >
+              {/* Thumbnail */}
+              <div style={{ width: 52, height: 76, borderRadius: 8, overflow: "hidden", background: "hsl(var(--secondary))", flexShrink: 0 }}>
+                {series.posterUrl ? (
+                  <img src={series.posterUrl} alt={series.name} style={{ width: "100%", height: "100%", objectFit: "cover" }} loading="lazy" />
+                ) : (
+                  <div style={{ width: "100%", height: "100%", display: "flex", alignItems: "center", justifyContent: "center" }}>
+                    <Clapperboard style={{ width: 20, height: 20, color: "hsl(var(--muted-foreground) / 0.4)" }} />
+                  </div>
+                )}
+              </div>
+              {/* Info */}
+              <div style={{ flex: 1, minWidth: 0 }}>
+                <h4 style={{ fontWeight: 600, fontSize: 14, overflow: "hidden", whiteSpace: "nowrap", textOverflow: "ellipsis", color: "hsl(var(--foreground))", marginBottom: 4 }}>{series.name}</h4>
+                <div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
+                  {series.releaseDate && <span style={{ fontSize: 12, color: "hsl(var(--muted-foreground))" }}>{new Date(series.releaseDate).getFullYear()}</span>}
+                  {series.seasonCount ? (
+                    <span style={{ fontSize: 12, color: "hsl(var(--muted-foreground))", display: "flex", alignItems: "center", gap: 3 }}>
+                      <Layers style={{ width: 11, height: 11 }} />{series.seasonCount} {series.seasonCount === 1 ? "Season" : "Seasons"}
+                    </span>
+                  ) : null}
+                  {series.category && <span style={{ fontSize: 12, color: "hsl(var(--muted-foreground))", overflow: "hidden", whiteSpace: "nowrap", textOverflow: "ellipsis" }}>{series.category}</span>}
+                </div>
+              </div>
+              {/* Favorite */}
+              <button
+                onClick={(e) => { e.stopPropagation(); toggleFavorite(e, series); }}
+                style={{ flexShrink: 0, width: 32, height: 32, borderRadius: "50%", display: "flex", alignItems: "center", justifyContent: "center", background: "transparent", border: "none", cursor: "pointer" }}
+              >
+                <Heart style={{ width: 16, height: 16, color: series.isFavorite ? "hsl(var(--primary))" : "hsl(var(--muted-foreground))", fill: series.isFavorite ? "currentColor" : "none" }} />
+              </button>
+            </div>
+          ))}
+        </div>
+
+      ) : (
+        // ── Desktop poster grid ──
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(130px, 1fr))", gap: "12px", paddingBottom: "16px" }}>
+          {displayedSeries.map((series, idx) => (
+            <div
+              key={series.id}
+              className="group cursor-pointer"
+              onClick={() => setSelectedSeriesId(series.id)}
+              style={{ animationDelay: `${idx * 30}ms` }}
+            >
+              <div className="relative aspect-[2/3] rounded-xl overflow-hidden mb-3 bg-secondary border border-transparent group-hover:border-primary/50 transition-all duration-300 shadow-md group-hover:shadow-[0_8px_30px_rgba(0,0,0,0.5)]">
+                {series.posterUrl ? (
+                  <img src={series.posterUrl} alt={series.name} className="w-full h-full object-cover transition-transform duration-700 group-hover:scale-105" loading="lazy" />
+                ) : (
+                  <div className="w-full h-full flex items-center justify-center bg-card">
+                    <Clapperboard className="w-12 h-12 text-muted-foreground/30" />
+                  </div>
+                )}
+                <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/20 to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-300" />
+                <div className="absolute inset-0 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity duration-300">
+                  <div className="py-2 px-4 rounded-full bg-primary/90 text-white font-medium shadow-[0_0_20px_rgba(225,29,72,0.6)] transform translate-y-4 group-hover:translate-y-0 transition-transform duration-300 backdrop-blur-sm">
+                    Episodes
+                  </div>
+                </div>
+                <button
+                  onClick={(e) => toggleFavorite(e, series)}
+                  className={`absolute top-3 right-3 p-2 rounded-full backdrop-blur-md transition-all duration-300 z-10 ${
+                    series.isFavorite
+                      ? "bg-black/40 text-primary opacity-100"
+                      : "bg-black/20 text-white/70 opacity-0 group-hover:opacity-100 hover:bg-black/50 hover:text-white"
+                  }`}
+                >
+                  <Heart className={`w-4 h-4 ${series.isFavorite ? "fill-current drop-shadow-[0_0_8px_rgba(225,29,72,0.8)]" : ""}`} />
+                </button>
+                {series.seasonCount ? (
+                  <div className="absolute bottom-3 left-3 px-2 py-1 rounded bg-black/60 backdrop-blur-md text-[10px] font-bold text-white uppercase tracking-wider flex items-center gap-1 border border-white/10">
+                    <Layers className="w-3 h-3" />
+                    {series.seasonCount} {series.seasonCount === 1 ? "Season" : "Seasons"}
+                  </div>
+                ) : null}
+              </div>
+              <h3 className="font-semibold text-sm line-clamp-1 group-hover:text-primary transition-colors pr-2" title={series.name}>{series.name}</h3>
+              <div className="flex items-center gap-2 mt-1">
+                {series.releaseDate && <span className="text-xs text-muted-foreground">{new Date(series.releaseDate).getFullYear()}</span>}
+                {series.releaseDate && series.category && <span className="text-[10px] text-muted-foreground/50">•</span>}
+                {series.category && <span className="text-xs text-muted-foreground truncate">{series.category}</span>}
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {/* ── Series Detail Sheet ── */}
+      <SeriesDetailSheet
+        id={selectedSeriesId}
+        open={selectedSeriesId !== null}
+        onOpenChange={(open: boolean) => !open && setSelectedSeriesId(null)}
         onToggleFavorite={toggleFavorite}
       />
     </div>
@@ -212,30 +477,28 @@ function SeriesDetailSheet({ id, open, onOpenChange, onToggleFavorite }: any) {
   const { data: series, isLoading } = useGetSeriesById(id as number, {
     query: { enabled: id !== null, queryKey: getGetSeriesByIdQueryKey(id as number) }
   });
-  
+
   const { data: seasons } = useListSeasons(id as number, {
     query: { enabled: id !== null }
   });
 
   const [selectedSeasonNum, setSelectedSeasonNum] = useState<number | undefined>(undefined);
-  
-  // Set default selected season when seasons load
+
   useEffect(() => {
     if (seasons && seasons.length > 0 && !selectedSeasonNum) {
       setSelectedSeasonNum(seasons[0].seasonNum);
     }
   }, [seasons]);
 
-  // Handle sheet close correctly
   useEffect(() => {
     if (!open) {
-      setTimeout(() => setSelectedSeasonNum(undefined), 300); // clear after animation
+      setTimeout(() => setSelectedSeasonNum(undefined), 300);
     }
   }, [open]);
 
   const { data: episodes, isLoading: isLoadingEpisodes } = useListEpisodes(
-    id as number, 
-    selectedSeasonNum as number, 
+    id as number,
+    selectedSeasonNum as number,
     { query: { enabled: id !== null && selectedSeasonNum !== undefined } }
   );
 
@@ -257,7 +520,6 @@ function SeriesDetailSheet({ id, open, onOpenChange, onToggleFavorite }: any) {
               ) : (
                 <div className="absolute inset-0 bg-secondary" />
               )}
-              
               <div className="absolute bottom-0 left-0 p-8 w-full flex items-end gap-6">
                 <div className="w-32 md:w-44 aspect-[2/3] rounded-xl overflow-hidden shadow-2xl shrink-0 border border-border/50 hidden sm:block">
                   {series.posterUrl ? (
@@ -281,14 +543,14 @@ function SeriesDetailSheet({ id, open, onOpenChange, onToggleFavorite }: any) {
                       </span>
                     )}
                   </div>
-                  <Button 
-                    size="sm" 
-                    variant="outline" 
-                    className={`h-10 px-4 bg-secondary/50 border-border/50 backdrop-blur-md ${series.isFavorite ? 'text-primary border-primary/50' : ''}`}
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    className={`h-10 px-4 bg-secondary/50 border-border/50 backdrop-blur-md ${series.isFavorite ? "text-primary border-primary/50" : ""}`}
                     onClick={(e) => onToggleFavorite(e, series)}
                   >
-                    <Heart className={`w-4 h-4 mr-2 ${series.isFavorite ? 'fill-current' : ''}`} />
-                    {series.isFavorite ? 'In Favorites' : 'Add to Favorites'}
+                    <Heart className={`w-4 h-4 mr-2 ${series.isFavorite ? "fill-current" : ""}`} />
+                    {series.isFavorite ? "In Favorites" : "Add to Favorites"}
                   </Button>
                 </div>
               </div>
@@ -305,8 +567,8 @@ function SeriesDetailSheet({ id, open, onOpenChange, onToggleFavorite }: any) {
                 <div className="space-y-6">
                   <div className="flex items-center justify-between border-b border-border/50 pb-4">
                     <h3 className="text-xl font-bold">Episodes</h3>
-                    <Select 
-                      value={selectedSeasonNum?.toString()} 
+                    <Select
+                      value={selectedSeasonNum?.toString()}
                       onValueChange={(v) => setSelectedSeasonNum(parseInt(v))}
                     >
                       <SelectTrigger className="w-[180px] bg-secondary/50 border-border/50 font-medium">
@@ -329,8 +591,8 @@ function SeriesDetailSheet({ id, open, onOpenChange, onToggleFavorite }: any) {
                       ))
                     ) : episodes && episodes.length > 0 ? (
                       episodes.map(episode => (
-                        <Link 
-                          key={episode.id} 
+                        <Link
+                          key={episode.id}
                           href={`/player?url=${encodeURIComponent(episode.streamUrl)}&title=${encodeURIComponent(`${series.name} - ${episode.name || `Episode ${episode.episodeNum}`}`)}&type=episode`}
                         >
                           <div className="group flex items-center gap-4 p-4 rounded-xl bg-card border border-border/30 hover:border-primary/50 hover:bg-secondary/30 transition-all cursor-pointer">
@@ -350,7 +612,7 @@ function SeriesDetailSheet({ id, open, onOpenChange, onToggleFavorite }: any) {
                                 )}
                                 {episode.progressSeconds && episode.durationSeconds ? (
                                   <span className="flex items-center gap-1 text-primary">
-                                    <Play className="w-3 h-3 fill-current" /> 
+                                    <Play className="w-3 h-3 fill-current" />
                                     {Math.floor((episode.progressSeconds / episode.durationSeconds) * 100)}% played
                                   </span>
                                 ) : null}

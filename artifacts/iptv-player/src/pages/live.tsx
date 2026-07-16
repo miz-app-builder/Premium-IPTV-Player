@@ -166,7 +166,7 @@ export default function LivePage() {
       {/* ── Mobile: sticky bar ── */}
       {isMobile && (
         <div
-          style={{ position: "sticky", top: 56, zIndex: 40, background: "hsl(var(--background) / 0.95)", backdropFilter: "blur(8px)", borderBottom: "1px solid hsl(var(--border) / 0.3)", paddingTop: 12, paddingBottom: 12 }}
+          style={{ position: "sticky", top: 64, zIndex: 40, background: "hsl(var(--background) / 0.95)", backdropFilter: "blur(8px)", borderBottom: "1px solid hsl(var(--border) / 0.3)", paddingTop: 12, paddingBottom: 12 }}
         >
           {/* Row: [Dropdown] [♥] [🔍] [⊞/≡] */}
           <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
