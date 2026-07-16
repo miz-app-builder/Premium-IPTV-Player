@@ -478,7 +478,11 @@ export default function PlayerPage() {
       >
         {/* ── Header ── */}
         <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
-          <button onClick={() => window.history.back()} style={ctrlBtn()}>
+          <button
+            onClick={() => navigate(type === "channel" ? "/live" : "/")}
+            style={ctrlBtn()}
+            title="Back"
+          >
             <ArrowLeft style={{ width: 20, height: 20 }} />
           </button>
           <div style={{ flex: 1, minWidth: 0 }}>
