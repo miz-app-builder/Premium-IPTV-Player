@@ -76,10 +76,6 @@ export default function MoviesPage() {
     <div className="space-y-4 md:space-y-6 animate-in fade-in duration-500">
       {/* Header & Filter */}
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-8">
-        <div>
-          <h1 className="text-3xl font-bold tracking-tight">Movies</h1>
-          <p className="text-muted-foreground mt-1">Explore your VOD library</p>
-        </div>
         <div className="relative w-full md:w-96 shrink-0">
           <Search className="absolute left-4 top-1/2 -translate-y-1/2 w-5 h-5 text-muted-foreground" />
           <Input 
