@@ -26,7 +26,12 @@ interface Playlist {
 function readPlaylist(key: string): Playlist | null {
   try {
     const raw = sessionStorage.getItem(key);
-    return raw ? JSON.parse(raw) : null;
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    // channelPlaylist uses 'channels', vodPlaylist uses 'items' — normalize
+    if (parsed.channels && !parsed.items) parsed.items = parsed.channels;
+    if (!Array.isArray(parsed.items)) return null;
+    return parsed as Playlist;
   } catch { return null; }
 }
 
