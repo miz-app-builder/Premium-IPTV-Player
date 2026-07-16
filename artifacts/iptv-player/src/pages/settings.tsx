@@ -1,10 +1,11 @@
 import { useState, useRef } from "react";
-import { useGetSettings, useUpdateSettings, useVerifyPin, getGetSettingsQueryKey } from "@workspace/api-client-react";
-import { useQueryClient } from "@tanstack/react-query";
+import { useGetSettings, useUpdateSettings, useVerifyPin, useUpdateAccount, getGetSettingsQueryKey, getListAccountsQueryKey } from "@workspace/api-client-react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTheme } from "next-themes";
 import {
   Monitor, Moon, Sun, PlayCircle, HardDrive, Settings2, SkipForward,
-  Shield, Lock, EyeOff, KeyRound, CheckCircle2, Trash2, Eye, EyeClosed,
+  Shield, Lock, EyeOff, KeyRound, CheckCircle2, Trash2, Eye,
+  LinkIcon, Server, RefreshCw,
 } from "lucide-react";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
@@ -195,6 +196,29 @@ export default function SettingsPage() {
   const [lockPinOpen, setLockPinOpen] = useState(false);
   const [hidePinOpen, setHidePinOpen] = useState(false);
   const [pinActionPending, setPinActionPending] = useState<null | { type: "lock" | "hide"; action: "set" | "remove"; newPin?: string }>(null);
+
+  // Show hidden playlists
+  const [showHiddenPinDialog, setShowHiddenPinDialog] = useState(false);
+  const [showHiddenPin, setShowHiddenPin] = useState("");
+  const [hiddenVisible, setHiddenVisible] = useState(false);
+  const [unhidingId, setUnhidingId] = useState<number | null>(null);
+
+  interface HiddenAccount { id: number; name: string; type: string; url?: string | null; serverUrl?: string | null; channelCount?: number; movieCount?: number; seriesCount?: number; isHidden?: boolean; }
+
+  const { data: hiddenAccounts, refetch: refetchHidden } = useQuery<HiddenAccount[]>({
+    queryKey: ["accounts-hidden"],
+    queryFn: () => fetch("/api/accounts?includeHidden=true").then(r => r.json()).then((all: HiddenAccount[]) => all.filter(a => a.isHidden)),
+    enabled: hiddenVisible,
+  });
+
+  const updateAccountMutation = useUpdateAccount({
+    mutation: {
+      onSuccess: () => {
+        queryClient.invalidateQueries({ queryKey: getListAccountsQueryKey() });
+        refetchHidden();
+      }
+    }
+  });
 
   const handleUpdate = (updates: any) => {
     if (updates.theme) setTheme(updates.theme);
@@ -475,6 +499,82 @@ export default function SettingsPage() {
             </Button>
           </div>
 
+          <Separator className="bg-border/50" />
+
+          {/* Show Hidden Playlists */}
+          {settings?.hasHidePin && (
+            <div className="space-y-3">
+              <div className="flex items-start justify-between gap-4">
+                <div className="space-y-1 flex-1 min-w-0">
+                  <div className="flex items-center gap-2">
+                    <Eye className="w-4 h-4 text-blue-400 shrink-0" />
+                    <Label className="text-sm font-semibold md:text-base">Hidden Playlists</Label>
+                  </div>
+                  <p className="text-xs text-muted-foreground md:text-sm">
+                    Reveal and manage playlists you've hidden. Requires your Hide PIN.
+                  </p>
+                </div>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className={`shrink-0 h-9 ${hiddenVisible ? "border-purple-500/50 text-purple-400 hover:bg-purple-500/10" : ""}`}
+                  onClick={() => {
+                    if (hiddenVisible) { setHiddenVisible(false); }
+                    else { setShowHiddenPin(""); setShowHiddenPinDialog(true); }
+                  }}
+                >
+                  {hiddenVisible ? <><EyeOff className="w-3.5 h-3.5 mr-1.5" /> Hide</>
+                                : <><Eye className="w-3.5 h-3.5 mr-1.5" /> Show Hidden</>}
+                </Button>
+              </div>
+
+              {/* Hidden accounts list */}
+              {hiddenVisible && (
+                <div className="space-y-2 animate-in fade-in duration-200">
+                  {!hiddenAccounts || hiddenAccounts.length === 0 ? (
+                    <div className="text-center py-6 text-muted-foreground text-sm border border-dashed border-border/50 rounded-xl">
+                      No hidden playlists
+                    </div>
+                  ) : hiddenAccounts.map(account => (
+                    <div key={account.id} className="flex items-center justify-between gap-3 px-4 py-3 bg-secondary/30 border border-border/50 rounded-xl">
+                      <div className="flex items-center gap-3 min-w-0">
+                        <div className="w-8 h-8 rounded-lg bg-purple-500/10 flex items-center justify-center shrink-0">
+                          {account.type === 'm3u_url' ? <LinkIcon className="w-4 h-4 text-purple-400" /> :
+                           account.type === 'xtream' ? <Server className="w-4 h-4 text-purple-400" /> :
+                           <HardDrive className="w-4 h-4 text-purple-400" />}
+                        </div>
+                        <div className="min-w-0">
+                          <p className="font-semibold text-sm truncate">{account.name}</p>
+                          <p className="text-xs text-muted-foreground">
+                            {(account.channelCount || 0) + (account.movieCount || 0) + (account.seriesCount || 0)} items
+                          </p>
+                        </div>
+                      </div>
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        className="shrink-0 h-8 text-xs border-purple-500/40 text-purple-400 hover:bg-purple-500/10"
+                        disabled={unhidingId === account.id}
+                        onClick={() => {
+                          setUnhidingId(account.id);
+                          updateAccountMutation.mutate(
+                            { id: account.id, data: { isHidden: false } },
+                            {
+                              onSuccess: () => { toast({ title: "Playlist unhidden ✓" }); setUnhidingId(null); },
+                              onError: () => setUnhidingId(null),
+                            }
+                          );
+                        }}
+                      >
+                        {unhidingId === account.id ? <RefreshCw className="w-3 h-3 animate-spin" /> : <><Eye className="w-3 h-3 mr-1" /> Unhide</>}
+                      </Button>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
+
           {/* Info box */}
           {(!settings?.hasLockPin || !settings?.hasHidePin) && (
             <div className="mt-2 p-3 rounded-xl bg-secondary/40 border border-border/50 text-xs text-muted-foreground">
@@ -540,6 +640,53 @@ export default function SettingsPage() {
         onRemove={handleRemovePin("hide")}
         isLoading={isPinLoading}
       />
+
+      {/* Show Hidden Playlists — PIN gate */}
+      <Dialog open={showHiddenPinDialog} onOpenChange={(o) => { if (!o) setShowHiddenPinDialog(false); }}>
+        <DialogContent className="sm:max-w-[380px]">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <Eye className="w-5 h-5 text-purple-400" /> Reveal Hidden Playlists
+            </DialogTitle>
+            <DialogDescription>Enter your Hide PIN to view and manage hidden playlists.</DialogDescription>
+          </DialogHeader>
+          <form
+            onSubmit={e => {
+              e.preventDefault();
+              if (!showHiddenPin) return;
+              verifyPin.mutate(
+                { data: { type: "hide", pin: showHiddenPin } },
+                {
+                  onSuccess: (data) => {
+                    if (!data.valid) { toast({ title: "Wrong Hide PIN", variant: "destructive" }); return; }
+                    setShowHiddenPinDialog(false);
+                    setHiddenVisible(true);
+                  }
+                }
+              );
+            }}
+            className="space-y-4 mt-2"
+          >
+            <div className="space-y-2">
+              <Label>Hide PIN</Label>
+              <input
+                type="password"
+                autoFocus
+                placeholder="Enter Hide PIN"
+                value={showHiddenPin}
+                onChange={e => setShowHiddenPin(e.target.value)}
+                className="w-full h-12 bg-secondary/50 border border-input rounded-md px-4 text-center tracking-widest text-lg focus:outline-none focus:ring-2 focus:ring-ring"
+              />
+            </div>
+            <DialogFooter>
+              <Button type="button" variant="ghost" onClick={() => setShowHiddenPinDialog(false)}>Cancel</Button>
+              <Button type="submit" disabled={!showHiddenPin || verifyPin.isPending} className="px-6">
+                {verifyPin.isPending ? "Verifying..." : "Reveal"}
+              </Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

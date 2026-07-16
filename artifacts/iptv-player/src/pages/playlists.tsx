@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef } from "react";
-import { useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   useListAccounts,
   useCreateAccount,
@@ -14,13 +14,12 @@ import {
 import {
   Plus, ListVideo, Server, HardDrive, RefreshCw, Trash2,
   Link as LinkIcon, Lock, Unlock, EyeOff, Eye, User, MoreVertical,
-  Pencil, ShieldCheck, CheckCircle2,
+  Pencil, ShieldCheck, ChevronDown, ChevronUp,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useMobileHeaderAction } from "@/components/layout/mobile-header-action";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Skeleton } from "@/components/ui/skeleton";
 import { useToast } from "@/hooks/use-toast";
 import {
   Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter,
@@ -37,6 +36,22 @@ import {
   AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { formatDistanceToNow } from "date-fns";
+
+// ─── Types ────────────────────────────────────────────────────────────────────
+interface Account {
+  id: number;
+  name: string;
+  type: string;
+  url?: string | null;
+  serverUrl?: string | null;
+  username?: string | null;
+  lastSyncedAt?: string | null;
+  channelCount?: number;
+  movieCount?: number;
+  seriesCount?: number;
+  isLocked?: boolean;
+  isHidden?: boolean;
+}
 
 // ─── PIN Dialog ───────────────────────────────────────────────────────────────
 interface PinDialogProps {
@@ -124,6 +139,155 @@ function EditDialog({ open, onOpenChange, account }: { open: boolean; onOpenChan
   );
 }
 
+// ─── Playlist Card ────────────────────────────────────────────────────────────
+function PlaylistCard({
+  account,
+  syncingId,
+  onSync,
+  onEdit,
+  onLock,
+  onHide,
+  onDelete,
+}: {
+  account: Account;
+  syncingId: number | null;
+  onSync: (id: number) => void;
+  onEdit: (account: { id: number; name: string }) => void;
+  onLock: (account: Account) => void;
+  onHide: (account: Account) => void;
+  onDelete: (id: number) => void;
+}) {
+  return (
+    <div className={`group relative bg-card border rounded-2xl overflow-hidden transition-all duration-300 ${account.isLocked ? "border-amber-500/40 hover:border-amber-500/70" : "border-border/50 hover:border-primary/50"}`}>
+      <div className={`absolute top-0 left-0 w-full h-1 bg-gradient-to-r opacity-60 ${account.isLocked ? "from-amber-500 to-orange-400" : "from-primary to-purple-500"}`} />
+
+      <div className="p-6">
+        <div className="flex justify-between items-start mb-6">
+          <div className="flex items-center gap-4">
+            <div className={`w-12 h-12 rounded-xl flex items-center justify-center ${account.isLocked ? "bg-amber-500/10" : "bg-primary/10"}`}>
+              {account.type === 'm3u_url' ? <LinkIcon className={`w-6 h-6 ${account.isLocked ? "text-amber-500" : "text-primary"}`} /> :
+               account.type === 'xtream' ? <Server className={`w-6 h-6 ${account.isLocked ? "text-amber-500" : "text-primary"}`} /> :
+               <HardDrive className={`w-6 h-6 ${account.isLocked ? "text-amber-500" : "text-primary"}`} />}
+            </div>
+            <div>
+              <div className="flex items-center gap-2">
+                <h3 className="text-xl font-bold text-foreground">{account.name}</h3>
+                {account.isLocked && (
+                  <span className="flex items-center gap-1 px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-500 text-[10px] font-bold uppercase tracking-wider border border-amber-500/30">
+                    <Lock className="w-2.5 h-2.5" /> Locked
+                  </span>
+                )}
+              </div>
+              <div className="flex items-center gap-2 mt-1">
+                <span className="px-2 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider bg-secondary text-secondary-foreground">
+                  {account.type.replace('_', ' ')}
+                </span>
+                {account.lastSyncedAt && (
+                  <span className="text-xs text-muted-foreground">
+                    Synced {formatDistanceToNow(new Date(account.lastSyncedAt), { addSuffix: true })}
+                  </span>
+                )}
+              </div>
+            </div>
+          </div>
+
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button variant="ghost" size="icon" className="h-8 w-8 text-muted-foreground hover:text-foreground">
+                <MoreVertical className="w-4 h-4" />
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className="w-52">
+              <DropdownMenuItem onClick={() => onEdit({ id: account.id, name: account.name })}>
+                <Pencil className="w-4 h-4 mr-2 text-blue-400" /> Edit Name
+              </DropdownMenuItem>
+              <DropdownMenuSeparator />
+              <DropdownMenuItem onClick={() => onSync(account.id)} disabled={syncingId === account.id}>
+                <RefreshCw className={`w-4 h-4 mr-2 text-green-400 ${syncingId === account.id ? "animate-spin" : ""}`} />
+                {syncingId === account.id ? "Syncing..." : "Sync Now"}
+              </DropdownMenuItem>
+              <DropdownMenuSeparator />
+              <DropdownMenuItem onClick={() => onLock(account)}>
+                {account.isLocked
+                  ? <><Unlock className="w-4 h-4 mr-2 text-amber-400" /> Unlock Playlist</>
+                  : <><Lock className="w-4 h-4 mr-2 text-amber-400" /> Lock Playlist</>}
+              </DropdownMenuItem>
+              <DropdownMenuItem onClick={() => onHide(account)}>
+                <EyeOff className="w-4 h-4 mr-2 text-purple-400" /> Hide Playlist
+              </DropdownMenuItem>
+              <DropdownMenuSeparator />
+              <DropdownMenuItem onClick={() => onDelete(account.id)} className="text-destructive focus:bg-destructive/10">
+                <Trash2 className="w-4 h-4 mr-2" /> Delete
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
+        </div>
+
+        <div className="grid grid-cols-3 gap-4 p-4 rounded-xl bg-secondary/30 border border-border/50">
+          <div className="text-center">
+            <div className="text-2xl font-bold text-blue-500">{account.channelCount || 0}</div>
+            <div className="text-xs text-muted-foreground uppercase font-semibold mt-1">Channels</div>
+          </div>
+          <div className="text-center border-x border-border/50">
+            <div className="text-2xl font-bold text-purple-500">{account.movieCount || 0}</div>
+            <div className="text-xs text-muted-foreground uppercase font-semibold mt-1">Movies</div>
+          </div>
+          <div className="text-center">
+            <div className="text-2xl font-bold text-amber-500">{account.seriesCount || 0}</div>
+            <div className="text-xs text-muted-foreground uppercase font-semibold mt-1">Series</div>
+          </div>
+        </div>
+      </div>
+
+      <div className="px-6 py-4 bg-secondary/20 border-t border-border/50 flex justify-between items-center">
+        <p className="text-xs font-mono text-muted-foreground truncate max-w-[70%]">
+          {account.type === 'm3u_url' ? account.url : account.serverUrl}
+        </p>
+        <Button size="sm" variant="outline" className="h-8" disabled={syncingId === account.id} onClick={() => onSync(account.id)}>
+          <RefreshCw className={`w-3.5 h-3.5 mr-2 ${syncingId === account.id ? 'animate-spin' : ''}`} />
+          Sync
+        </Button>
+      </div>
+    </div>
+  );
+}
+
+// ─── Hidden Playlist Row ──────────────────────────────────────────────────────
+function HiddenPlaylistRow({ account, onUnhide, isUnhiding }: { account: Account; onUnhide: (id: number) => void; isUnhiding: boolean }) {
+  return (
+    <div className="flex items-center justify-between px-5 py-4 bg-card border border-border/50 rounded-xl gap-4">
+      <div className="flex items-center gap-3 min-w-0">
+        <div className="w-10 h-10 rounded-lg bg-purple-500/10 flex items-center justify-center shrink-0">
+          {account.type === 'm3u_url' ? <LinkIcon className="w-5 h-5 text-purple-400" /> :
+           account.type === 'xtream' ? <Server className="w-5 h-5 text-purple-400" /> :
+           <HardDrive className="w-5 h-5 text-purple-400" />}
+        </div>
+        <div className="min-w-0">
+          <p className="font-semibold text-foreground truncate">{account.name}</p>
+          <div className="flex items-center gap-2 mt-0.5">
+            <span className="px-1.5 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider bg-secondary text-secondary-foreground">
+              {account.type.replace('_', ' ')}
+            </span>
+            <span className="text-xs text-muted-foreground">
+              {(account.channelCount || 0) + (account.movieCount || 0) + (account.seriesCount || 0)} items
+            </span>
+          </div>
+        </div>
+      </div>
+      <Button
+        size="sm"
+        variant="outline"
+        className="shrink-0 border-purple-500/40 text-purple-400 hover:bg-purple-500/10 hover:text-purple-300"
+        disabled={isUnhiding}
+        onClick={() => onUnhide(account.id)}
+      >
+        <Eye className="w-3.5 h-3.5 mr-1.5" />
+        {isUnhiding ? "Unhiding..." : "Unhide"}
+      </Button>
+    </div>
+  );
+}
+
 // ─── Main Page ────────────────────────────────────────────────────────────────
 export default function PlaylistsPage() {
   const { data: accounts, isLoading } = useListAccounts();
@@ -135,11 +299,23 @@ export default function PlaylistsPage() {
 
   // Lock state
   const [lockPinDialog, setLockPinDialog] = useState<{ id: number; action: "lock" | "unlock" } | null>(null);
-  const [lockPinError, setLockPinError] = useState(false);
 
-  // Hide state
-  const [hidePinDialog, setHidePinDialog] = useState<{ id: number; action: "hide" | "unhide" } | null>(null);
-  const [hidePinError, setHidePinError] = useState(false);
+  // Hide state (for hiding a visible playlist)
+  const [hidePinDialog, setHidePinDialog] = useState<{ id: number; action: "hide" } | null>(null);
+
+  // Show-hidden flow
+  const [showHiddenPinDialog, setShowHiddenPinDialog] = useState(false);
+  const [hiddenVisible, setHiddenVisible] = useState(false);
+  const [unhidingId, setUnhidingId] = useState<number | null>(null);
+
+  // Fetch hidden accounts (only when revealed)
+  const { data: hiddenAccounts, refetch: refetchHidden } = useQuery<Account[]>({
+    queryKey: ["accounts-hidden"],
+    queryFn: () => fetch("/api/accounts?includeHidden=true")
+      .then(r => r.json())
+      .then((all: Account[]) => all.filter(a => a.isHidden)),
+    enabled: hiddenVisible,
+  });
 
   const { setAction, clearAction } = useMobileHeaderAction();
 
@@ -177,7 +353,7 @@ export default function PlaylistsPage() {
   const deleteAccount = useDeleteAccount({
     mutation: {
       onSuccess: () => {
-        toast({ title: "Account deleted" });
+        toast({ title: "Playlist deleted" });
         setDeleteId(null);
         queryClient.invalidateQueries({ queryKey: getListAccountsQueryKey() });
         queryClient.invalidateQueries({ queryKey: getGetDashboardQueryKey() });
@@ -189,81 +365,22 @@ export default function PlaylistsPage() {
     mutation: {
       onSuccess: () => {
         queryClient.invalidateQueries({ queryKey: getListAccountsQueryKey() });
+        refetchHidden();
       }
     }
   });
 
-  const verifyPin = useVerifyPin({
-    mutation: {
-      onSuccess: (data, vars) => {
-        if (!data.valid) {
-          toast({ title: "Wrong PIN", description: "The PIN you entered is incorrect.", variant: "destructive" });
-          if (lockPinDialog) setLockPinError(true);
-          if (hidePinDialog) setHidePinError(true);
-          return;
-        }
-        // Handle lock actions
-        if (lockPinDialog) {
-          const { id, action } = lockPinDialog;
-          updateAccount.mutate(
-            { id, data: { isLocked: action === "lock" } },
-            {
-              onSuccess: () => {
-                toast({ title: action === "lock" ? "Playlist locked" : "Playlist unlocked" });
-                setLockPinDialog(null);
-                setLockPinError(false);
-              }
-            }
-          );
-        }
-        // Handle hide actions
-        if (hidePinDialog) {
-          const { id, action } = hidePinDialog;
-          updateAccount.mutate(
-            { id, data: { isHidden: action === "hide" } },
-            {
-              onSuccess: () => {
-                toast({ title: action === "hide" ? "Playlist hidden" : "Playlist unhidden" });
-                setHidePinDialog(null);
-                setHidePinError(false);
-              }
-            }
-          );
-        }
-      }
-    }
-  });
+  const verifyPin = useVerifyPin();
 
-  const handleLockToggle = (account: { id: number; isLocked: boolean }) => {
-    if (!settings?.hasLockPin) {
-      toast({ title: "No Lock PIN set", description: "Go to Settings → Security to set a Lock PIN first.", variant: "destructive" });
-      return;
-    }
-    setLockPinError(false);
-    setLockPinDialog({ id: account.id, action: account.isLocked ? "unlock" : "lock" });
-  };
-
-  const handleHideToggle = (account: { id: number; isHidden: boolean }) => {
-    if (!settings?.hasHidePin) {
-      toast({ title: "No Hide PIN set", description: "Go to Settings → Security to set a Hide PIN first.", variant: "destructive" });
-      return;
-    }
-    setHidePinError(false);
-    setHidePinDialog({ id: account.id, action: account.isHidden ? "unhide" : "hide" });
-  };
-
-  const handleLockDirectly = (account: { id: number; isLocked: boolean }) => {
-    // Lock without PIN (locking doesn't require verification)
+  // ── Lock toggle ──────────────────────────────────────────────────────────
+  const handleLockDirectly = (account: Account) => {
     if (!settings?.hasLockPin) {
       toast({ title: "No Lock PIN set", description: "Go to Settings → Security to set a Lock PIN first.", variant: "destructive" });
       return;
     }
     if (account.isLocked) {
-      // Unlocking requires PIN verification
-      setLockPinError(false);
       setLockPinDialog({ id: account.id, action: "unlock" });
     } else {
-      // Locking directly, no PIN needed
       updateAccount.mutate(
         { id: account.id, data: { isLocked: true } },
         { onSuccess: () => toast({ title: "Playlist locked 🔒" }) }
@@ -271,19 +388,30 @@ export default function PlaylistsPage() {
     }
   };
 
-  const handleHideDirectly = (account: { id: number; isHidden: boolean }) => {
+  // ── Hide toggle ──────────────────────────────────────────────────────────
+  const handleHideDirectly = (account: Account) => {
     if (!settings?.hasHidePin) {
       toast({ title: "No Hide PIN set", description: "Go to Settings → Security to set a Hide PIN first.", variant: "destructive" });
       return;
     }
-    if (account.isHidden) {
-      setHidePinError(false);
-      setHidePinDialog({ id: account.id, action: "unhide" });
-    } else {
-      // Hiding requires PIN to confirm user knows the PIN
-      setHidePinError(false);
-      setHidePinDialog({ id: account.id, action: "hide" });
-    }
+    setHidePinDialog({ id: account.id, action: "hide" });
+  };
+
+  // ── Unhide a hidden playlist ──────────────────────────────────────────────
+  const handleUnhide = (id: number) => {
+    setUnhidingId(id);
+    updateAccount.mutate(
+      { id, data: { isHidden: false } },
+      {
+        onSuccess: () => {
+          toast({ title: "Playlist unhidden ✓" });
+          setUnhidingId(null);
+          queryClient.invalidateQueries({ queryKey: getListAccountsQueryKey() });
+          refetchHidden();
+        },
+        onError: () => setUnhidingId(null),
+      }
+    );
   };
 
   const handleSync = (id: number) => {
@@ -291,18 +419,101 @@ export default function PlaylistsPage() {
     syncAccount.mutate({ id });
   };
 
+  // ── Lock PIN confirm ─────────────────────────────────────────────────────
+  const handleLockPinConfirm = (pin: string) => {
+    verifyPin.mutate(
+      { data: { type: "lock", pin } },
+      {
+        onSuccess: (data) => {
+          if (!data.valid) { toast({ title: "Wrong PIN", variant: "destructive" }); return; }
+          const { id, action } = lockPinDialog!;
+          updateAccount.mutate(
+            { id, data: { isLocked: action === "lock" } },
+            { onSuccess: () => { toast({ title: action === "lock" ? "Playlist locked 🔒" : "Playlist unlocked 🔓" }); setLockPinDialog(null); } }
+          );
+        }
+      }
+    );
+  };
+
+  // ── Hide PIN confirm ─────────────────────────────────────────────────────
+  const handleHidePinConfirm = (pin: string) => {
+    verifyPin.mutate(
+      { data: { type: "hide", pin } },
+      {
+        onSuccess: (data) => {
+          if (!data.valid) { toast({ title: "Wrong PIN", variant: "destructive" }); return; }
+          const { id } = hidePinDialog!;
+          updateAccount.mutate(
+            { id, data: { isHidden: true } },
+            { onSuccess: () => { toast({ title: "Playlist hidden" }); setHidePinDialog(null); refetchHidden(); } }
+          );
+        }
+      }
+    );
+  };
+
+  // ── Show-hidden PIN confirm ───────────────────────────────────────────────
+  const handleShowHiddenPinConfirm = (pin: string) => {
+    verifyPin.mutate(
+      { data: { type: "hide", pin } },
+      {
+        onSuccess: (data) => {
+          if (!data.valid) { toast({ title: "Wrong Hide PIN", variant: "destructive" }); return; }
+          setShowHiddenPinDialog(false);
+          setHiddenVisible(true);
+        }
+      }
+    );
+  };
+
   return (
     <div className="space-y-8 animate-in fade-in duration-500">
+      {/* Header */}
       <div className="flex items-start justify-between gap-4">
         <div className="hidden md:block">
           <h1 className="text-2xl md:text-3xl font-bold tracking-tight">My Playlists</h1>
           <p className="text-muted-foreground mt-1 text-sm md:text-base">Manage your M3U and Xtream Codes accounts.</p>
         </div>
-        <Button onClick={() => setIsAddOpen(true)} className="hidden md:inline-flex shrink-0 shadow-[0_0_15px_rgba(225,29,72,0.3)] hover:shadow-[0_0_25px_rgba(225,29,72,0.5)] transition-all">
-          <Plus className="w-4 h-4 mr-2" /> Add Playlist
-        </Button>
+        <div className="hidden md:flex items-center gap-3">
+          {/* Show Hidden button */}
+          {settings?.hasHidePin && (
+            <Button
+              variant="outline"
+              onClick={() => {
+                if (hiddenVisible) setHiddenVisible(false);
+                else setShowHiddenPinDialog(true);
+              }}
+              className={hiddenVisible ? "border-purple-500/50 text-purple-400 hover:bg-purple-500/10" : ""}
+            >
+              {hiddenVisible
+                ? <><ChevronUp className="w-4 h-4 mr-2" /> Hide Hidden</>
+                : <><EyeOff className="w-4 h-4 mr-2" /> Show Hidden</>}
+            </Button>
+          )}
+          <Button onClick={() => setIsAddOpen(true)} className="shrink-0 shadow-[0_0_15px_rgba(225,29,72,0.3)] hover:shadow-[0_0_25px_rgba(225,29,72,0.5)] transition-all">
+            <Plus className="w-4 h-4 mr-2" /> Add Playlist
+          </Button>
+        </div>
       </div>
 
+      {/* Mobile: Show Hidden */}
+      {settings?.hasHidePin && (
+        <div className="md:hidden">
+          <Button
+            variant="outline"
+            size="sm"
+            className={`w-full ${hiddenVisible ? "border-purple-500/50 text-purple-400" : ""}`}
+            onClick={() => hiddenVisible ? setHiddenVisible(false) : setShowHiddenPinDialog(true)}
+          >
+            {hiddenVisible
+              ? <><ChevronUp className="w-4 h-4 mr-2" /> Hide Hidden Playlists</>
+              : <><EyeOff className="w-4 h-4 mr-2" /> Show Hidden Playlists</>}
+          </Button>
+        </div>
+      )}
+
+      {/* Visible playlists */}
       {isLoading ? (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
           {[1, 2].map((i) => <div key={i} className="h-64 rounded-xl bg-secondary/50 animate-pulse" />)}
@@ -323,119 +534,61 @@ export default function PlaylistsPage() {
       ) : (
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
           {accounts.map((account) => (
-            <div key={account.id} className={`group relative bg-card border rounded-2xl overflow-hidden transition-all duration-300 ${account.isLocked ? "border-amber-500/40 hover:border-amber-500/70" : "border-border/50 hover:border-primary/50"}`}>
-              <div className={`absolute top-0 left-0 w-full h-1 bg-gradient-to-r opacity-60 ${account.isLocked ? "from-amber-500 to-orange-400" : "from-primary to-purple-500"}`} />
-
-              <div className="p-6">
-                <div className="flex justify-between items-start mb-6">
-                  <div className="flex items-center gap-4">
-                    <div className={`w-12 h-12 rounded-xl flex items-center justify-center ${account.isLocked ? "bg-amber-500/10" : "bg-primary/10"}`}>
-                      {account.type === 'm3u_url' ? <LinkIcon className={`w-6 h-6 ${account.isLocked ? "text-amber-500" : "text-primary"}`} /> :
-                       account.type === 'xtream' ? <Server className={`w-6 h-6 ${account.isLocked ? "text-amber-500" : "text-primary"}`} /> :
-                       <HardDrive className={`w-6 h-6 ${account.isLocked ? "text-amber-500" : "text-primary"}`} />}
-                    </div>
-                    <div>
-                      <div className="flex items-center gap-2">
-                        <h3 className="text-xl font-bold text-foreground">{account.name}</h3>
-                        {account.isLocked && (
-                          <span className="flex items-center gap-1 px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-500 text-[10px] font-bold uppercase tracking-wider border border-amber-500/30">
-                            <Lock className="w-2.5 h-2.5" /> Locked
-                          </span>
-                        )}
-                      </div>
-                      <div className="flex items-center gap-2 mt-1">
-                        <span className="px-2 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider bg-secondary text-secondary-foreground">
-                          {account.type.replace('_', ' ')}
-                        </span>
-                        {account.lastSyncedAt && (
-                          <span className="text-xs text-muted-foreground">
-                            Synced {formatDistanceToNow(new Date(account.lastSyncedAt), { addSuffix: true })}
-                          </span>
-                        )}
-                      </div>
-                    </div>
-                  </div>
-
-                  <DropdownMenu>
-                    <DropdownMenuTrigger asChild>
-                      <Button variant="ghost" size="icon" className="h-8 w-8 text-muted-foreground hover:text-foreground">
-                        <MoreVertical className="w-4 h-4" />
-                      </Button>
-                    </DropdownMenuTrigger>
-                    <DropdownMenuContent align="end" className="w-52">
-                      {/* Edit */}
-                      <DropdownMenuItem onClick={() => setEditAccount({ id: account.id, name: account.name })}>
-                        <Pencil className="w-4 h-4 mr-2 text-blue-400" /> Edit Name
-                      </DropdownMenuItem>
-
-                      <DropdownMenuSeparator />
-
-                      {/* Sync */}
-                      <DropdownMenuItem onClick={() => handleSync(account.id)} disabled={syncingId === account.id}>
-                        <RefreshCw className={`w-4 h-4 mr-2 text-green-400 ${syncingId === account.id ? "animate-spin" : ""}`} />
-                        {syncingId === account.id ? "Syncing..." : "Sync Now"}
-                      </DropdownMenuItem>
-
-                      <DropdownMenuSeparator />
-
-                      {/* Lock / Unlock */}
-                      <DropdownMenuItem onClick={() => handleLockDirectly(account as any)}>
-                        {account.isLocked
-                          ? <><Unlock className="w-4 h-4 mr-2 text-amber-400" /> Unlock Playlist</>
-                          : <><Lock className="w-4 h-4 mr-2 text-amber-400" /> Lock Playlist</>}
-                      </DropdownMenuItem>
-
-                      {/* Hide / Unhide */}
-                      <DropdownMenuItem onClick={() => handleHideDirectly(account as any)}>
-                        <EyeOff className="w-4 h-4 mr-2 text-purple-400" /> Hide Playlist
-                      </DropdownMenuItem>
-
-                      <DropdownMenuSeparator />
-
-                      {/* Delete */}
-                      <DropdownMenuItem onClick={() => setDeleteId(account.id)} className="text-destructive focus:bg-destructive/10">
-                        <Trash2 className="w-4 h-4 mr-2" /> Delete
-                      </DropdownMenuItem>
-                    </DropdownMenuContent>
-                  </DropdownMenu>
-                </div>
-
-                <div className="grid grid-cols-3 gap-4 p-4 rounded-xl bg-secondary/30 border border-border/50">
-                  <div className="text-center">
-                    <div className="text-2xl font-bold text-blue-500">{account.channelCount || 0}</div>
-                    <div className="text-xs text-muted-foreground uppercase font-semibold mt-1">Channels</div>
-                  </div>
-                  <div className="text-center border-x border-border/50">
-                    <div className="text-2xl font-bold text-purple-500">{account.movieCount || 0}</div>
-                    <div className="text-xs text-muted-foreground uppercase font-semibold mt-1">Movies</div>
-                  </div>
-                  <div className="text-center">
-                    <div className="text-2xl font-bold text-amber-500">{account.seriesCount || 0}</div>
-                    <div className="text-xs text-muted-foreground uppercase font-semibold mt-1">Series</div>
-                  </div>
-                </div>
-              </div>
-
-              <div className="px-6 py-4 bg-secondary/20 border-t border-border/50 flex justify-between items-center">
-                <p className="text-xs font-mono text-muted-foreground truncate max-w-[70%]">
-                  {account.type === 'm3u_url' ? account.url : account.serverUrl}
-                </p>
-                <Button
-                  size="sm"
-                  variant="outline"
-                  className="h-8"
-                  disabled={syncingId === account.id}
-                  onClick={() => handleSync(account.id)}
-                >
-                  <RefreshCw className={`w-3.5 h-3.5 mr-2 ${syncingId === account.id ? 'animate-spin' : ''}`} />
-                  Sync
-                </Button>
-              </div>
-            </div>
+            <PlaylistCard
+              key={account.id}
+              account={account as Account}
+              syncingId={syncingId}
+              onSync={handleSync}
+              onEdit={setEditAccount}
+              onLock={handleLockDirectly}
+              onHide={handleHideDirectly}
+              onDelete={setDeleteId}
+            />
           ))}
         </div>
       )}
 
+      {/* Hidden playlists section */}
+      {hiddenVisible && (
+        <div className="space-y-4 animate-in fade-in slide-in-from-top-2 duration-300">
+          <div className="flex items-center gap-3">
+            <div className="flex-1 h-px bg-border/50" />
+            <div className="flex items-center gap-2 text-sm font-semibold text-purple-400">
+              <EyeOff className="w-4 h-4" />
+              Hidden Playlists
+              {hiddenAccounts && hiddenAccounts.length > 0 && (
+                <span className="px-1.5 py-0.5 rounded-full bg-purple-500/15 border border-purple-500/30 text-xs">
+                  {hiddenAccounts.length}
+                </span>
+              )}
+            </div>
+            <div className="flex-1 h-px bg-border/50" />
+          </div>
+
+          {!hiddenAccounts || hiddenAccounts.length === 0 ? (
+            <div className="text-center py-8 text-muted-foreground text-sm border border-dashed border-border/50 rounded-xl">
+              No hidden playlists
+            </div>
+          ) : (
+            <div className="space-y-3">
+              {hiddenAccounts.map((account) => (
+                <HiddenPlaylistRow
+                  key={account.id}
+                  account={account}
+                  onUnhide={handleUnhide}
+                  isUnhiding={unhidingId === account.id}
+                />
+              ))}
+            </div>
+          )}
+
+          <p className="text-xs text-muted-foreground text-center pb-2">
+            Hidden playlists are invisible everywhere else in the app.
+          </p>
+        </div>
+      )}
+
+      {/* Dialogs */}
       <AddAccountDialog open={isAddOpen} onOpenChange={setIsAddOpen} />
       <EditDialog open={!!editAccount} onOpenChange={(o) => !o && setEditAccount(null)} account={editAccount} />
 
@@ -465,37 +618,36 @@ export default function PlaylistsPage() {
       {/* Lock PIN dialog */}
       <PinDialog
         open={!!lockPinDialog}
-        onOpenChange={(o) => { if (!o) { setLockPinDialog(null); setLockPinError(false); } }}
+        onOpenChange={(o) => { if (!o) setLockPinDialog(null); }}
         title={lockPinDialog?.action === "unlock" ? "Unlock Playlist" : "Lock Playlist"}
-        description={
-          lockPinDialog?.action === "unlock"
-            ? "Enter your Lock PIN to unlock this playlist."
-            : "Enter your Lock PIN to confirm locking."
-        }
+        description={lockPinDialog?.action === "unlock"
+          ? "Enter your Lock PIN to unlock this playlist."
+          : "Enter your Lock PIN to confirm."}
         confirmLabel={lockPinDialog?.action === "unlock" ? "Unlock" : "Lock"}
         isLoading={verifyPin.isPending || updateAccount.isPending}
-        onConfirm={(pin) => {
-          setLockPinError(false);
-          verifyPin.mutate({ data: { type: "lock", pin } });
-        }}
+        onConfirm={handleLockPinConfirm}
       />
 
-      {/* Hide PIN dialog */}
+      {/* Hide PIN dialog (for hiding a visible playlist) */}
       <PinDialog
         open={!!hidePinDialog}
-        onOpenChange={(o) => { if (!o) { setHidePinDialog(null); setHidePinError(false); } }}
-        title={hidePinDialog?.action === "unhide" ? "Unhide Playlist" : "Hide Playlist"}
-        description={
-          hidePinDialog?.action === "unhide"
-            ? "Enter your Hide PIN to make this playlist visible again."
-            : "Enter your Hide PIN to confirm. This playlist will be completely hidden from all views."
-        }
-        confirmLabel={hidePinDialog?.action === "unhide" ? "Unhide" : "Hide"}
+        onOpenChange={(o) => { if (!o) setHidePinDialog(null); }}
+        title="Hide Playlist"
+        description="Enter your Hide PIN to confirm. This playlist will be completely hidden from all views."
+        confirmLabel="Hide"
         isLoading={verifyPin.isPending || updateAccount.isPending}
-        onConfirm={(pin) => {
-          setHidePinError(false);
-          verifyPin.mutate({ data: { type: "hide", pin } });
-        }}
+        onConfirm={handleHidePinConfirm}
+      />
+
+      {/* Show-hidden PIN dialog */}
+      <PinDialog
+        open={showHiddenPinDialog}
+        onOpenChange={setShowHiddenPinDialog}
+        title="Show Hidden Playlists"
+        description="Enter your Hide PIN to reveal hidden playlists."
+        confirmLabel="Reveal"
+        isLoading={verifyPin.isPending}
+        onConfirm={handleShowHiddenPinConfirm}
       />
     </div>
   );
