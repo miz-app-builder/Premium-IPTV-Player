@@ -1,5 +1,5 @@
-import { useState, useMemo, useEffect } from "react";
-import { Link } from "wouter";
+import { useState, useMemo, useEffect, useCallback } from "react";
+import { Link, useLocation } from "wouter";
 import {
   useListChannels,
   useListChannelCategories,
@@ -14,6 +14,7 @@ import { ScrollArea } from "@/components/ui/scroll-area";
 import { useToast } from "@/hooks/use-toast";
 
 export default function LivePage() {
+  const [, navigate] = useLocation();
   const [search, setSearch] = useState("");
   const [selectedCategory, setSelectedCategory] = useState<string | undefined>(undefined);
   const [showFavoritesOnly, setShowFavoritesOnly] = useState(false);
@@ -86,6 +87,20 @@ export default function LivePage() {
     if (mobileSearchOpen) setSearch("");
     setMobileSearchOpen(prev => !prev);
   };
+
+  // Save channel playlist to sessionStorage then navigate to player
+  const openChannel = useCallback((channelId: number) => {
+    const playlist = displayedChannels.map(ch => ({
+      id: ch.id,
+      name: ch.name,
+      streamUrl: ch.streamUrl,
+      logoUrl: ch.logoUrl ?? null,
+    }));
+    const idx = playlist.findIndex(ch => ch.id === channelId);
+    sessionStorage.setItem("channelPlaylist", JSON.stringify({ channels: playlist, currentIndex: idx }));
+    const ch = playlist[idx];
+    navigate(`/player?url=${encodeURIComponent(ch.streamUrl)}&title=${encodeURIComponent(ch.name)}&type=channel&id=${ch.id}`);
+  }, [displayedChannels, navigate]);
 
   // ── Inline style helpers (Tailwind v4 CSS not generated for dynamic classes) ──
   const iconBtnStyle = (active: boolean): React.CSSProperties => ({
@@ -315,12 +330,10 @@ export default function LivePage() {
           ) : (
             <div style={gridStyle}>
               {displayedChannels.map(channel => {
-                const href = `/player?url=${encodeURIComponent(channel.streamUrl)}&title=${encodeURIComponent(channel.name)}&type=channel`;
-
                 // ── Mobile grid card (compact 3-col) ──
                 if (isMobile && mobileView === "grid") {
                   return (
-                    <Link key={channel.id} href={href} style={{ ...mobileColStyle, display: "block", textDecoration: "none" }}>
+                    <div key={channel.id} onClick={() => openChannel(channel.id)} style={{ ...mobileColStyle, display: "block", textDecoration: "none", cursor: "pointer" }}>
                       <div
                         style={{
                           position: "relative",
@@ -392,13 +405,13 @@ export default function LivePage() {
                           </p>
                         </div>
                       </div>
-                    </Link>
+                    </div>
                   );
                 }
 
                 // ── Mobile list card + Desktop card ──
                 return (
-                  <Link key={channel.id} href={href}>
+                  <div key={channel.id} onClick={() => openChannel(channel.id)} style={{ cursor: "pointer" }}>
                     <div className="group relative bg-card border border-border/50 hover:border-primary/50 hover:bg-secondary/30 rounded-xl p-4 transition-all duration-300 cursor-pointer flex items-center gap-4">
                       <div className="w-16 h-16 rounded-lg bg-background flex items-center justify-center shrink-0 overflow-hidden relative">
                         {channel.logoUrl ? (
@@ -415,7 +428,7 @@ export default function LivePage() {
                         {channel.groupTitle && <p className="text-xs text-muted-foreground truncate">{channel.groupTitle}</p>}
                       </div>
                       <button
-                        onClick={(e) => toggleFavorite(e, channel)}
+                        onClick={(e) => { e.stopPropagation(); toggleFavorite(e, channel); }}
                         className={`absolute top-4 right-4 p-2 rounded-full transition-all duration-300 ${
                           channel.isFavorite
                             ? "opacity-100 text-primary hover:bg-primary/10"
@@ -425,7 +438,7 @@ export default function LivePage() {
                         <Heart className={`w-4 h-4 ${channel.isFavorite ? "fill-current drop-shadow-[0_0_8px_rgba(225,29,72,0.8)]" : ""}`} />
                       </button>
                     </div>
-                  </Link>
+                  </div>
                 );
               })}
             </div>
