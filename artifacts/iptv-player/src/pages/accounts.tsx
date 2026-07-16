@@ -55,7 +55,7 @@ export default function AccountsPage() {
   return (
     <div className="space-y-8 animate-in fade-in duration-500">
       <div className="flex items-start justify-between gap-4">
-        <div>
+        <div className="hidden md:block">
           <h1 className="text-2xl md:text-3xl font-bold tracking-tight">My Playlists</h1>
           <p className="text-muted-foreground mt-1 text-sm md:text-base">Manage your M3U and Xtream Codes accounts.</p>
         </div>
