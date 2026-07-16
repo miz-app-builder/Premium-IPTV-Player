@@ -5,6 +5,16 @@ Complete হলে `[ ]` → `[x]` করা হবে।
 
 ---
 
+## ✅ Bug Fixes (সম্পন্ন)
+
+- [x] **BUG-FIX** — Lock Gate ঠিক করা: locked playlist-এর content PIN ছাড়াই play হচ্ছিল
+  - `live.tsx` — `{LockDialog}` JSX-এ render হচ্ছিল না → fix করা হয়েছে
+  - `movies.tsx` — `useLockGate` একেবারে ব্যবহার হচ্ছিল না → checkLock + LockDialog যোগ করা হয়েছে
+  - `series.tsx` — episode click-এ কোনো lock check ছিল না → checkLock + LockDialog যোগ করা হয়েছে
+  - `use-lock-gate.tsx` — hidden+locked account-এর জন্য `includeHidden=true` দিয়ে সব accounts fetch করা হচ্ছে এখন
+
+---
+
 ## 🔴 Critical Tasks (সবচেয়ে জরুরি)
 
 - [ ] **TASK-01** — Channel card থেকে Player-এ navigate করা (Live TV page-এ channel click করলে player খুলবে stream URL সহ)

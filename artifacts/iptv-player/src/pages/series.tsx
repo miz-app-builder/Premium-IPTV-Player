@@ -20,6 +20,7 @@ import { Button } from "@/components/ui/button";
 import { useToast } from "@/hooks/use-toast";
 import { Sheet, SheetContent } from "@/components/ui/sheet";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { useLockGate } from "@/hooks/use-lock-gate";
 
 export default function SeriesPage() {
   const [search, setSearch] = useState("");
@@ -477,6 +478,7 @@ export default function SeriesPage() {
 
 function SeriesDetailSheet({ id, open, onOpenChange, onToggleFavorite }: any) {
   const [, navigate] = useLocation();
+  const { checkLock, LockDialog } = useLockGate();
   const { data: series, isLoading } = useGetSeriesById(id as number, {
     query: { enabled: id !== null, queryKey: getGetSeriesByIdQueryKey(id as number) }
   });
@@ -506,6 +508,9 @@ function SeriesDetailSheet({ id, open, onOpenChange, onToggleFavorite }: any) {
   );
 
   return (
+    <>
+    {/* Lock dialog — must be rendered for PIN prompt to appear */}
+    {LockDialog}
     <Sheet open={open} onOpenChange={onOpenChange}>
       <SheetContent className="w-full sm:max-w-xl md:max-w-3xl bg-background/95 backdrop-blur-xl border-l-border/50 p-0 overflow-y-auto">
         {isLoading || !series ? (
@@ -598,18 +603,20 @@ function SeriesDetailSheet({ id, open, onOpenChange, onToggleFavorite }: any) {
                           key={episode.id}
                           className="group flex items-center gap-4 p-4 rounded-xl bg-card border border-border/30 hover:border-primary/50 hover:bg-secondary/30 transition-all cursor-pointer"
                           onClick={() => {
-                            const playlist = {
-                              items: episodes.map((ep: any) => ({
-                                id: ep.id,
-                                name: `${series.name} - ${ep.name || `Episode ${ep.episodeNum}`}`,
-                                streamUrl: ep.streamUrl,
-                                type: "episode",
-                              })),
-                              currentIndex: epIdx,
-                            };
-                            sessionStorage.setItem("vodPlaylist", JSON.stringify(playlist));
-                            const title = `${series.name} - ${episode.name || `Episode ${episode.episodeNum}`}`;
-                            navigate(`/player?url=${encodeURIComponent(episode.streamUrl)}&title=${encodeURIComponent(title)}&type=episode&from=/series`);
+                            checkLock((series as any).accountId, () => {
+                              const playlist = {
+                                items: episodes.map((ep: any) => ({
+                                  id: ep.id,
+                                  name: `${series.name} - ${ep.name || `Episode ${ep.episodeNum}`}`,
+                                  streamUrl: ep.streamUrl,
+                                  type: "episode",
+                                })),
+                                currentIndex: epIdx,
+                              };
+                              sessionStorage.setItem("vodPlaylist", JSON.stringify(playlist));
+                              const title = `${series.name} - ${episode.name || `Episode ${episode.episodeNum}`}`;
+                              navigate(`/player?url=${encodeURIComponent(episode.streamUrl)}&title=${encodeURIComponent(title)}&type=episode&from=/series`);
+                            });
                           }}
                         >
                           <div className="w-12 h-12 rounded-lg bg-secondary/80 flex flex-col items-center justify-center shrink-0 group-hover:bg-primary/20 transition-colors">
@@ -652,5 +659,6 @@ function SeriesDetailSheet({ id, open, onOpenChange, onToggleFavorite }: any) {
         )}
       </SheetContent>
     </Sheet>
+    </>
   );
 }

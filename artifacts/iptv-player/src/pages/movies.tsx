@@ -13,6 +13,7 @@ import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { useToast } from "@/hooks/use-toast";
 import { Sheet, SheetContent } from "@/components/ui/sheet";
+import { useLockGate } from "@/hooks/use-lock-gate";
 
 export default function MoviesPage() {
   const [, navigate] = useLocation();
@@ -23,6 +24,7 @@ export default function MoviesPage() {
   const [mobileSearchOpen, setMobileSearchOpen] = useState(false);
   const [mobileView, setMobileView] = useState<"grid" | "list">("grid");
   const [showFavoritesOnly, setShowFavoritesOnly] = useState(false);
+  const { checkLock, LockDialog } = useLockGate();
 
   // JS-based breakpoint — reliable unlike Tailwind v4 md: classes
   const [isMobile, setIsMobile] = useState(() => window.innerWidth < 768);
@@ -459,6 +461,9 @@ export default function MoviesPage() {
         </div>
       )}
 
+      {/* Lock dialog — must be rendered for PIN prompt to appear */}
+      {LockDialog}
+
       {/* ── Movie Detail Sheet ── */}
       <Sheet open={selectedMovieId !== null} onOpenChange={(open) => !open && setSelectedMovieId(null)}>
         <SheetContent className="w-full sm:max-w-xl md:max-w-2xl bg-background/95 backdrop-blur-xl border-l-border/50 p-0 overflow-y-auto">
@@ -503,12 +508,14 @@ export default function MoviesPage() {
               <div className="px-8 mt-6 space-y-8">
                 <div className="flex gap-4">
                   <Button size="lg" className="h-14 px-8 text-base shadow-[0_0_20px_rgba(225,29,72,0.4)]" onClick={() => {
-                    const playlist = {
-                      items: displayedMovies.map((m: any) => ({ id: m.id, name: m.name, streamUrl: m.streamUrl, type: "movie" })),
-                      currentIndex: displayedMovies.findIndex((m: any) => m.id === selectedMovie.id),
-                    };
-                    sessionStorage.setItem("vodPlaylist", JSON.stringify(playlist));
-                    navigate(`/player?url=${encodeURIComponent(selectedMovie.streamUrl)}&title=${encodeURIComponent(selectedMovie.name)}&type=movie&from=/movies`);
+                    checkLock((selectedMovie as any).accountId, () => {
+                      const playlist = {
+                        items: displayedMovies.map((m: any) => ({ id: m.id, name: m.name, streamUrl: m.streamUrl, type: "movie" })),
+                        currentIndex: displayedMovies.findIndex((m: any) => m.id === selectedMovie.id),
+                      };
+                      sessionStorage.setItem("vodPlaylist", JSON.stringify(playlist));
+                      navigate(`/player?url=${encodeURIComponent(selectedMovie.streamUrl)}&title=${encodeURIComponent(selectedMovie.name)}&type=movie&from=/movies`);
+                    });
                   }}>
                     <Play className="w-5 h-5 mr-2 fill-current" />
                     {selectedMovie.progressSeconds ? "Resume" : "Play Movie"}

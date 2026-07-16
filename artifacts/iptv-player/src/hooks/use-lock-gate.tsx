@@ -1,5 +1,6 @@
 import { useState, useMemo } from "react";
-import { useListAccounts, useVerifyPin } from "@workspace/api-client-react";
+import { useQuery } from "@tanstack/react-query";
+import { useVerifyPin } from "@workspace/api-client-react";
 import { useToast } from "@/hooks/use-toast";
 import { ShieldCheck } from "lucide-react";
 import {
@@ -45,7 +46,12 @@ function markUnlocked(id: number) {
  * Otherwise shows a PIN dialog; on success marks the account unlocked for the session.
  */
 export function useLockGate() {
-  const { data: accounts } = useListAccounts();
+  // Fetch ALL accounts including hidden ones so that hidden+locked playlists
+  // still enforce the PIN gate when their content appears in lists.
+  const { data: accounts } = useQuery<{ id: number; isLocked: boolean }[]>({
+    queryKey: ["accounts-all-for-lock-gate"],
+    queryFn: () => fetch("/api/accounts?includeHidden=true").then(r => r.json()),
+  });
   const verifyPin = useVerifyPin();
   const { toast } = useToast();
 

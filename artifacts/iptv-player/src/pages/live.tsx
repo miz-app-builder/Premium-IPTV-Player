@@ -271,6 +271,9 @@ export default function LivePage() {
         </div>
       )}
 
+      {/* Lock dialog — MUST be rendered for PIN prompt to appear */}
+      {LockDialog}
+
       {/* ── Main Channel Grid ── */}
       <div style={{ flex: 1, display: "flex", flexDirection: "column", minWidth: 0, marginTop: isMobile ? 16 : 0 }}>
 
