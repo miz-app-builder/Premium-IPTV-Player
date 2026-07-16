@@ -155,7 +155,7 @@ export default function LivePage() {
 
         <div className="flex-1 overflow-y-auto pr-0 md:pr-4 md:-mr-4">
           {isLoading ? (
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
+            <div className="grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4" style={{ display: 'grid', gap: '16px' }}>
               {[...Array(16)].map((_, i) => (
                 <div key={i} className="h-24 rounded-xl bg-card border border-border/50 animate-pulse p-4 flex items-center gap-4">
                   <div className="w-16 h-16 bg-secondary rounded-lg shrink-0" />
@@ -173,7 +173,7 @@ export default function LivePage() {
               <p className="text-muted-foreground">Try adjusting your search or category filter.</p>
             </div>
           ) : (
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4 pb-8">
+            <div className="grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4" style={{ display: 'grid', gap: '16px', paddingBottom: '32px' }}>
               {channelsData.items.map(channel => (
                 <Link key={channel.id} href={`/player?url=${encodeURIComponent(channel.streamUrl)}&title=${encodeURIComponent(channel.name)}&type=channel`}>
                   <div className="group relative bg-card border border-border/50 hover:border-primary/50 hover:bg-secondary/30 rounded-xl p-4 transition-all duration-300 cursor-pointer flex items-center gap-4 hover:shadow-[0_4px_20px_rgba(0,0,0,0.4)]">
