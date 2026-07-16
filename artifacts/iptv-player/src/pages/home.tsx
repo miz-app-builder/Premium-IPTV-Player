@@ -10,8 +10,8 @@ export default function Home() {
   if (isLoading) {
     return (
       <div className="space-y-8 animate-in fade-in duration-500">
-        <div className="h-[400px] rounded-2xl bg-secondary/50 animate-pulse" />
-        <div className="grid grid-cols-4 gap-4">
+        <div className="h-48 md:h-[400px] rounded-2xl bg-secondary/50 animate-pulse" />
+        <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
           {[1,2,3,4].map(i => <div key={i} className="h-32 rounded-xl bg-secondary/50 animate-pulse" />)}
         </div>
       </div>
@@ -39,27 +39,26 @@ export default function Home() {
 
   return (
     <div className="space-y-12 pb-12 animate-in fade-in duration-700">
-      {/* Hero Banner (Featured/Continue Watching) */}
-      <div className="relative rounded-2xl overflow-hidden aspect-[21/9] flex items-end p-10 bg-secondary group">
+      {/* Hero Banner */}
+      <div className="relative rounded-2xl overflow-hidden aspect-[16/9] md:aspect-[21/9] flex items-end p-4 md:p-10 bg-secondary group">
         <div className="absolute inset-0 bg-gradient-to-t from-background/95 via-background/40 to-transparent z-10" />
-        {/* Placeholder gradient for hero if no image */}
         <div className="absolute inset-0 bg-gradient-to-r from-primary/20 to-purple-500/20 mix-blend-overlay" />
         
-        <div className="relative z-20 max-w-2xl translate-y-4 group-hover:translate-y-0 transition-transform duration-500">
-          <div className="flex items-center gap-2 mb-4">
-            <span className="px-2.5 py-1 rounded bg-primary text-primary-foreground text-xs font-bold uppercase tracking-wider">
+        <div className="relative z-20 max-w-2xl md:translate-y-4 md:group-hover:translate-y-0 transition-transform duration-500">
+          <div className="flex items-center gap-2 mb-2 md:mb-4">
+            <span className="px-2 py-0.5 md:px-2.5 md:py-1 rounded bg-primary text-primary-foreground text-xs font-bold uppercase tracking-wider">
               Featured
             </span>
-            <span className="text-muted-foreground text-sm font-medium">Ready to watch</span>
+            <span className="text-muted-foreground text-xs md:text-sm font-medium">Ready to watch</span>
           </div>
-          <h1 className="text-5xl font-bold mb-4 text-white leading-tight">Your Entertainment <br/>Command Center</h1>
-          <p className="text-gray-300 text-lg mb-8 line-clamp-2">
+          <h1 className="text-xl md:text-5xl font-bold mb-2 md:mb-4 text-white leading-tight">Your Entertainment Command Center</h1>
+          <p className="hidden md:block text-gray-300 text-lg mb-8 line-clamp-2">
             Pick up where you left off or discover new live channels, movies, and series from your playlists.
           </p>
-          <div className="flex gap-4 opacity-0 group-hover:opacity-100 transition-opacity duration-500 delay-100">
+          <div className="flex gap-3 mt-3 md:mt-0 md:opacity-0 md:group-hover:opacity-100 transition-opacity duration-500 delay-100">
             <Link href="/live">
-              <Button size="lg" className="h-12 px-8 font-medium">
-                <Play className="w-5 h-5 mr-2 fill-current" /> Browse Live TV
+              <Button size="sm" className="md:h-12 md:px-8 md:text-base font-medium">
+                <Play className="w-4 h-4 mr-1.5 fill-current" /> Browse Live TV
               </Button>
             </Link>
           </div>

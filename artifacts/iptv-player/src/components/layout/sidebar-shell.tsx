@@ -26,18 +26,28 @@ const navItems = [
   { href: "/settings", label: "Settings", icon: Settings },
 ];
 
+// Items shown in the bottom nav on mobile (most important 5)
+const bottomNavItems = [
+  { href: "/", label: "Home", icon: Home },
+  { href: "/live", label: "Live TV", icon: Tv },
+  { href: "/movies", label: "Movies", icon: Film },
+  { href: "/series", label: "Series", icon: Clapperboard },
+  { href: "/accounts", label: "Playlists", icon: ListVideo },
+];
+
 export function SidebarShell({ children }: SidebarShellProps) {
   const [location] = useLocation();
 
-  // Hide sidebar on player page
+  // Full-screen on player page — no chrome at all
   if (location.startsWith('/player')) {
     return <>{children}</>;
   }
 
   return (
     <div className="flex min-h-screen bg-background text-foreground">
-      {/* Sidebar */}
-      <aside className="fixed inset-y-0 left-0 w-64 border-r border-border/50 bg-card/50 backdrop-blur-xl z-50 flex flex-col pt-8 pb-6 px-4">
+
+      {/* ── Desktop sidebar ─────────────────────────────────────────────── */}
+      <aside className="hidden md:flex fixed inset-y-0 left-0 w-64 border-r border-border/50 bg-card/50 backdrop-blur-xl z-50 flex-col pt-8 pb-6 px-4">
         <div className="flex items-center gap-3 px-3 mb-10">
           <div className="w-8 h-8 rounded bg-primary flex items-center justify-center text-primary-foreground font-bold text-xl">
             V
@@ -47,14 +57,16 @@ export function SidebarShell({ children }: SidebarShellProps) {
 
         <nav className="flex-1 space-y-1">
           {navItems.map((item) => {
-            const isActive = location === item.href || (item.href !== "/" && location.startsWith(item.href));
+            const isActive =
+              location === item.href ||
+              (item.href !== "/" && location.startsWith(item.href));
             return (
               <Link key={item.href} href={item.href}>
                 <div
                   className={cn(
                     "flex items-center gap-3 px-3 py-2.5 rounded-md cursor-pointer transition-all duration-300",
-                    isActive 
-                      ? "bg-primary text-primary-foreground font-medium shadow-[0_0_15px_rgba(225,29,72,0.3)]" 
+                    isActive
+                      ? "bg-primary text-primary-foreground font-medium shadow-[0_0_15px_rgba(225,29,72,0.3)]"
                       : "text-muted-foreground hover:text-foreground hover:bg-secondary/50"
                   )}
                 >
@@ -70,20 +82,60 @@ export function SidebarShell({ children }: SidebarShellProps) {
           <div className="px-3 py-3 rounded-lg bg-secondary/30 border border-border/50 backdrop-blur-sm">
             <p className="text-xs text-muted-foreground font-medium mb-1">Status</p>
             <div className="flex items-center gap-2">
-              <span className="w-2 h-2 rounded-full bg-green-500 shadow-[0_0_10px_rgba(34,197,94,0.5)]"></span>
+              <span className="w-2 h-2 rounded-full bg-green-500 shadow-[0_0_10px_rgba(34,197,94,0.5)]" />
               <span className="text-sm font-medium">All systems go</span>
             </div>
           </div>
         </div>
       </aside>
 
-      {/* Main Content */}
-      <main className="flex-1 ml-64 min-h-screen relative">
+      {/* ── Main content ────────────────────────────────────────────────── */}
+      <main className="flex-1 md:ml-64 min-h-screen relative">
         <div className="absolute inset-0 bg-gradient-to-br from-primary/5 via-background to-background pointer-events-none -z-10" />
-        <div className="p-8 max-w-7xl mx-auto">
+        {/* pt-[72px] offsets mobile top bar; pb-24 reserves space for bottom nav */}
+        <div className="p-4 pt-[72px] md:pt-8 md:p-8 pb-24 md:pb-8 max-w-7xl mx-auto">
           {children}
         </div>
       </main>
+
+      {/* ── Mobile top bar ──────────────────────────────────────────────── */}
+      <header className="md:hidden fixed top-0 left-0 right-0 z-50 flex items-center gap-3 px-4 h-14 bg-card/80 backdrop-blur-xl border-b border-border/50">
+        <div className="w-7 h-7 rounded bg-primary flex items-center justify-center text-primary-foreground font-bold text-base">
+          V
+        </div>
+        <span className="font-bold text-lg tracking-tight">Vision</span>
+      </header>
+
+      {/* ── Mobile bottom navigation ─────────────────────────────────────── */}
+      <nav className="md:hidden fixed bottom-0 left-0 right-0 z-50 bg-card/90 backdrop-blur-xl border-t border-border/50 flex items-center justify-around px-2 h-16 safe-area-inset-bottom">
+        {bottomNavItems.map((item) => {
+          const isActive =
+            location === item.href ||
+            (item.href !== "/" && location.startsWith(item.href));
+          return (
+            <Link key={item.href} href={item.href}>
+              <div
+                className={cn(
+                  "flex flex-col items-center gap-0.5 px-3 py-1.5 rounded-lg transition-all duration-200 min-w-[56px]",
+                  isActive
+                    ? "text-primary"
+                    : "text-muted-foreground"
+                )}
+              >
+                <item.icon
+                  className={cn(
+                    "w-5 h-5 transition-transform duration-200",
+                    isActive && "scale-110 drop-shadow-[0_0_6px_rgba(225,29,72,0.7)]"
+                  )}
+                />
+                <span className={cn("text-[10px] font-medium leading-none", isActive ? "text-primary" : "text-muted-foreground")}>
+                  {item.label}
+                </span>
+              </div>
+            </Link>
+          );
+        })}
+      </nav>
     </div>
   );
 }

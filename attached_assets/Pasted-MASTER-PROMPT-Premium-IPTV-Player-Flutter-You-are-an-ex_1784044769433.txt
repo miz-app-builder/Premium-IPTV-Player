@@ -1,0 +1,303 @@
+MASTER PROMPT – Premium IPTV Player (Flutter)
+You are an expert Flutter engineer, UI/UX designer, software architect, and QA engineer.
+Your task is to build a production-ready Premium IPTV Player from scratch.
+The app must be fully functional, clean, modular, scalable, and written using Flutter latest stable version.
+________________________________________
+UI Inspiration
+Use this Figma only as design inspiration:
+https://www.figma.com/community/file/1576208889841530313/new-youtube-player-uipleyer
+Never copy the design.
+Create an original premium interface inspired by it.
+The UI should feel modern, elegant, smooth, minimal, premium, and suitable for both Mobile and Android TV.
+Think of the quality level of Netflix, YouTube, Disney+, Plex, and TiviMate.
+________________________________________
+Project Goals
+Create a complete IPTV Player.
+The application is only an IPTV Player.
+It must never include playlists, TV channels, copyrighted movies, series, or pirated content.
+Users must import their own legally authorized M3U playlists, Xtream Codes credentials, or local playlist files.
+________________________________________
+Technology
+Flutter (Latest Stable)
+Material 3
+Riverpod
+GoRouter
+Dio
+Hive
+Isar
+Better Player or ExoPlayer
+Video Player abstraction
+Cached Network Image
+Animations package
+Google Fonts
+Lottie
+Shimmer
+Flutter SVG
+Connectivity Plus
+Package Info
+Device Info
+Permission Handler
+ScreenUtil
+Logger
+Freezed
+Json Serializable
+Build for Android first, with architecture ready for iOS later.
+________________________________________
+Architecture
+Use Clean Architecture.
+Create:
+Core
+Features
+Data
+Domain
+Presentation
+Models
+Repositories
+Services
+Widgets
+Utilities
+Routes
+Constants
+Themes
+Localization
+Every feature must be isolated.
+Use dependency injection.
+Follow SOLID principles.
+Avoid duplicated code.
+________________________________________
+Authentication
+Support:
+M3U URL
+Xtream Codes API
+Local M3U File
+Remember multiple user accounts.
+Securely store credentials.
+Validate inputs.
+Show friendly error messages.
+________________________________________
+Splash Screen
+Animated logo
+Version number
+Initialization
+Connectivity check
+Database initialization
+Navigation
+________________________________________
+Onboarding
+Premium animated onboarding
+Three pages
+Skip
+Next
+Get Started
+________________________________________
+Login Screen
+Modern glassmorphism
+Dark UI
+Recent connections
+Import playlist
+Xtream login
+Remember me
+Validation
+Loading animation
+________________________________________
+Home
+Beautiful dashboard
+Hero banner
+Continue Watching
+Trending
+Live TV
+Movies
+Series
+Recently Played
+Favorites
+Recommended
+Search
+Animated cards
+Pull to refresh
+Skeleton loading
+________________________________________
+Live TV
+Categories
+Favorites
+Recently Watched
+EPG
+Channel logos
+Current program
+Next program
+Fullscreen player
+Mini player
+PiP
+Landscape
+Portrait
+Audio tracks
+Subtitle tracks
+Quality selection
+Buffer settings
+Aspect ratio
+Lock controls
+Swipe gestures
+________________________________________
+Movies
+Categories
+Genres
+Search
+Filter
+Movie Details
+Trailer button
+Description
+Cast
+Director
+Release year
+Duration
+Related movies
+Continue Watching
+Resume playback
+Favorites
+________________________________________
+Series
+Categories
+Season selector
+Episode selector
+Episode details
+Resume episode
+Continue Watching
+Related series
+Favorites
+________________________________________
+Search
+Global Search
+Search channels
+Search movies
+Search series
+Instant search
+Search history
+Trending searches
+________________________________________
+Favorites
+Favorite Channels
+Favorite Movies
+Favorite Series
+Sync locally
+Fast loading
+________________________________________
+Watch History
+History
+Resume
+Recently Watched
+Clear history
+________________________________________
+Video Player
+Premium controls
+Fullscreen
+PiP
+External Player
+Playback Speed
+Audio Tracks
+Subtitles
+Brightness Gesture
+Volume Gesture
+Seek Gesture
+Double Tap Seek
+Screen Lock
+Quality Selector
+Sleep Timer
+Auto Hide Controls
+Buffer Indicator
+Reconnect Automatically
+Error Recovery
+________________________________________
+Android TV
+Remote Navigation
+Focus Indicators
+D-pad optimization
+Large cards
+Fast scrolling
+TV friendly layout
+________________________________________
+Settings
+Theme
+Dark Mode
+Language
+Player
+Buffer
+Subtitle Style
+Auto Play
+Hardware Acceleration
+Backup
+Restore
+About
+Privacy
+Terms
+Licenses
+Cache Manager
+Developer Options
+________________________________________
+Database
+Store:
+Favorites
+History
+Continue Watching
+Accounts
+Settings
+Recently Played
+Last Position
+Player Preferences
+________________________________________
+Performance
+60 FPS
+Image Cache
+Lazy Loading
+Pagination
+Memory Optimization
+Background Resume
+Fast Startup
+Offline support where possible
+________________________________________
+Security
+Validate URLs
+Protect stored credentials
+Prevent crashes
+Handle malformed playlists
+Graceful error handling
+________________________________________
+Error Screens
+No Internet
+Playlist Error
+Server Error
+Timeout
+Empty Category
+No Search Result
+404
+Unexpected Error
+Retry Button
+________________________________________
+Accessibility
+Large text support
+Screen reader labels
+High contrast compatibility
+Keyboard navigation
+Android TV accessibility
+________________________________________
+Code Quality
+Document important classes
+Use meaningful names
+No unnecessary comments
+Modular widgets
+Reusable components
+Maintainable architecture
+________________________________________
+Deliverables
+Generate:
+Complete Flutter project
+README.md
+Architecture documentation
+Folder structure explanation
+Installation guide
+APK build guide
+Testing guide
+Deployment guide
+Future roadmap
+________________________________________
+Final Requirement
+The final application must look like a premium OTT streaming application with polished animations, fast performance, responsive layouts, and professional code quality.
+It must act only as an IPTV Player for user-provided lawful playlists and must not include or distribute copyrighted media or playlists.

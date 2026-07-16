@@ -79,7 +79,7 @@ export default function SeriesPage() {
   };
 
   return (
-    <div className="h-[calc(100vh-4rem)] flex flex-col animate-in fade-in duration-500">
+    <div className="space-y-4 md:space-y-6 animate-in fade-in duration-500">
       {/* Header & Filter */}
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-8">
         <div>
@@ -97,32 +97,37 @@ export default function SeriesPage() {
         </div>
       </div>
 
-      <div className="flex-1 min-h-0">
-        <Tabs defaultValue="all" className="h-full flex flex-col" value={selectedCategory || "all"} onValueChange={(v) => setSelectedCategory(v === "all" ? undefined : v)}>
-          <div className="border-b border-border pb-2 mb-6 overflow-x-auto no-scrollbar">
-            <TabsList className="h-auto p-0 bg-transparent inline-flex justify-start gap-2">
-              <TabsTrigger 
-                value="all"
-                className="rounded-full px-5 py-2.5 data-[state=active]:bg-primary data-[state=active]:text-primary-foreground data-[state=active]:shadow-[0_0_15px_rgba(225,29,72,0.3)] bg-secondary/50 border border-transparent"
-              >
-                All Series
-              </TabsTrigger>
-              {categoriesData?.map(cat => (
-                <TabsTrigger 
-                  key={cat.name} 
-                  value={cat.name}
-                  className="rounded-full px-5 py-2.5 data-[state=active]:bg-primary data-[state=active]:text-primary-foreground data-[state=active]:shadow-[0_0_15px_rgba(225,29,72,0.3)] bg-secondary/50 border border-transparent whitespace-nowrap"
-                >
-                  {cat.name || 'Uncategorized'}
-                  <span className="ml-2 text-xs opacity-60">({cat.count})</span>
-                </TabsTrigger>
-              ))}
-            </TabsList>
-          </div>
+      {/* Category pills */}
+      <div className="flex gap-2 overflow-x-auto pb-2 scrollbar-none border-b border-border/50 mb-4 md:mb-6">
+        <button
+          onClick={() => setSelectedCategory(undefined)}
+          className={`shrink-0 px-4 py-2 rounded-full text-sm font-medium transition-all whitespace-nowrap ${
+            !selectedCategory
+              ? "bg-primary text-primary-foreground shadow-[0_0_12px_rgba(225,29,72,0.4)]"
+              : "bg-secondary/60 text-muted-foreground hover:text-foreground"
+          }`}
+        >
+          All Series
+        </button>
+        {categoriesData?.map(cat => (
+          <button
+            key={cat.name}
+            onClick={() => setSelectedCategory(cat.name)}
+            className={`shrink-0 px-4 py-2 rounded-full text-sm font-medium transition-all whitespace-nowrap ${
+              selectedCategory === cat.name
+                ? "bg-primary text-primary-foreground shadow-[0_0_12px_rgba(225,29,72,0.4)]"
+                : "bg-secondary/60 text-muted-foreground hover:text-foreground"
+            }`}
+          >
+            {cat.name || 'Other'}
+            <span className="ml-1.5 text-[10px] opacity-60">({cat.count})</span>
+          </button>
+        ))}
+      </div>
 
-          <ScrollArea className="flex-1 pr-4 -mr-4 pb-8">
-            {isLoading ? (
-              <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-6">
+      <div>
+          {isLoading ? (
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(130px, 1fr))', gap: '12px' }}>
                 {[...Array(18)].map((_, i) => (
                   <div key={i} className="space-y-3">
                     <div className="aspect-[2/3] rounded-xl bg-card border border-border/50 animate-pulse" />
@@ -138,7 +143,7 @@ export default function SeriesPage() {
                 <p className="text-muted-foreground">Try adjusting your search or category filter.</p>
               </div>
             ) : (
-              <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-6 pb-20">
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(130px, 1fr))', gap: '12px', paddingBottom: '16px' }}>
                 {seriesData.items.map((series, idx) => (
                   <div 
                     key={series.id} 
@@ -191,8 +196,6 @@ export default function SeriesPage() {
                 ))}
               </div>
             )}
-          </ScrollArea>
-        </Tabs>
       </div>
 
       <SeriesDetailSheet 

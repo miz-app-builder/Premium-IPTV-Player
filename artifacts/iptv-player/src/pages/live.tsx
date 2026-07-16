@@ -67,9 +67,10 @@ export default function LivePage() {
   };
 
   return (
-    <div className="flex h-[calc(100vh-4rem)] gap-8 animate-in fade-in duration-500">
-      {/* Sidebar Categories */}
-      <div className="w-64 flex flex-col shrink-0">
+    <div className="flex flex-col md:flex-row md:h-[calc(100vh-4rem)] gap-4 md:gap-8 animate-in fade-in duration-500">
+
+      {/* ── Desktop: vertical category sidebar ── */}
+      <div className="hidden md:flex w-64 flex-col shrink-0">
         <h2 className="text-xl font-bold mb-4 tracking-tight">Categories</h2>
         <ScrollArea className="flex-1 pr-4">
           <div className="space-y-1">
@@ -97,6 +98,33 @@ export default function LivePage() {
             ))}
           </div>
         </ScrollArea>
+      </div>
+
+      {/* ── Mobile: horizontal scroll category pills ── */}
+      <div className="md:hidden flex gap-2 overflow-x-auto pb-1 -mx-4 px-4 scrollbar-none">
+        <button
+          onClick={() => setSelectedCategory(undefined)}
+          className={`shrink-0 px-4 py-2 rounded-full text-sm font-medium transition-all ${
+            !selectedCategory
+              ? "bg-primary text-primary-foreground shadow-[0_0_12px_rgba(225,29,72,0.4)]"
+              : "bg-secondary/60 text-muted-foreground"
+          }`}
+        >
+          All
+        </button>
+        {categoriesData?.map(cat => (
+          <button
+            key={cat.name}
+            onClick={() => setSelectedCategory(cat.name)}
+            className={`shrink-0 px-4 py-2 rounded-full text-sm font-medium transition-all ${
+              selectedCategory === cat.name
+                ? "bg-primary text-primary-foreground shadow-[0_0_12px_rgba(225,29,72,0.4)]"
+                : "bg-secondary/60 text-muted-foreground"
+            }`}
+          >
+            {cat.name || 'Other'}
+          </button>
+        ))}
       </div>
 
       {/* Main Channel Grid */}

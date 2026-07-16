@@ -1,0 +1,1 @@
+- [Tailwind v4 grid-cols inline workaround](tailwind-v4-grid.md) — `grid-cols-N` Tailwind v4 classes don't apply reliably; use inline `style` for responsive grids.

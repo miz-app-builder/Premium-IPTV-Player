@@ -48,7 +48,7 @@ export default function SearchPage() {
   };
 
   return (
-    <div className="h-[calc(100vh-4rem)] flex flex-col animate-in fade-in duration-500">
+    <div className="flex flex-col animate-in fade-in duration-500">
       <div className="max-w-3xl mx-auto w-full mb-8">
         <h1 className="text-3xl font-bold tracking-tight mb-6 text-center">What do you want to watch?</h1>
         <div className="relative">
@@ -64,8 +64,8 @@ export default function SearchPage() {
       </div>
 
       {debouncedQuery.length >= 2 && (
-        <div className="flex-1 flex flex-col min-h-0">
-          <Tabs value={activeTab} onValueChange={(v: any) => setActiveTab(v)} className="h-full flex flex-col">
+        <div className="flex flex-col">
+          <Tabs value={activeTab} onValueChange={(v: any) => setActiveTab(v)} className="flex flex-col">
             <div className="flex justify-center mb-6">
               <TabsList className="bg-secondary/50 p-1 rounded-full">
                 <TabsTrigger value="all" className="rounded-full px-6">All Results</TabsTrigger>
@@ -75,7 +75,7 @@ export default function SearchPage() {
               </TabsList>
             </div>
 
-            <ScrollArea className="flex-1 px-4 max-w-7xl mx-auto w-full">
+            <ScrollArea className="px-4 max-w-7xl mx-auto w-full">
               {isLoading ? (
                 <div className="space-y-4 max-w-4xl mx-auto">
                   {[...Array(6)].map((_, i) => (

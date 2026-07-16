@@ -54,12 +54,12 @@ export default function AccountsPage() {
 
   return (
     <div className="space-y-8 animate-in fade-in duration-500">
-      <div className="flex items-center justify-between">
+      <div className="flex items-start justify-between gap-4">
         <div>
-          <h1 className="text-3xl font-bold tracking-tight">My Playlists</h1>
-          <p className="text-muted-foreground mt-1">Manage your M3U and Xtream Codes accounts.</p>
+          <h1 className="text-2xl md:text-3xl font-bold tracking-tight">My Playlists</h1>
+          <p className="text-muted-foreground mt-1 text-sm md:text-base">Manage your M3U and Xtream Codes accounts.</p>
         </div>
-        <Button onClick={() => setIsAddOpen(true)} className="shadow-[0_0_15px_rgba(225,29,72,0.3)] hover:shadow-[0_0_25px_rgba(225,29,72,0.5)] transition-all">
+        <Button onClick={() => setIsAddOpen(true)} className="shrink-0 shadow-[0_0_15px_rgba(225,29,72,0.3)] hover:shadow-[0_0_25px_rgba(225,29,72,0.5)] transition-all">
           <Plus className="w-4 h-4 mr-2" /> Add Playlist
         </Button>
       </div>

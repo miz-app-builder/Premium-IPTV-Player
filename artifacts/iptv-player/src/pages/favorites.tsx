@@ -43,7 +43,7 @@ export default function FavoritesPage() {
   };
 
   return (
-    <div className="h-[calc(100vh-4rem)] flex flex-col animate-in fade-in duration-500">
+    <div className="flex flex-col animate-in fade-in duration-500">
       <div className="mb-8">
         <h1 className="text-3xl font-bold tracking-tight flex items-center gap-3">
           <Heart className="w-8 h-8 text-primary fill-primary shadow-[0_0_15px_rgba(225,29,72,0.5)] rounded-full" />
@@ -52,15 +52,15 @@ export default function FavoritesPage() {
         <p className="text-muted-foreground mt-2">Your hand-picked collection.</p>
       </div>
 
-      <div className="flex-1 flex flex-col min-h-0">
-        <Tabs value={activeTab} onValueChange={(v: any) => setActiveTab(v)} className="h-full flex flex-col">
+      <div className="flex flex-col">
+        <Tabs value={activeTab} onValueChange={(v: any) => setActiveTab(v)} className="flex flex-col">
           <TabsList className="bg-secondary/50 p-1 w-full max-w-md mb-6 grid grid-cols-3">
             <TabsTrigger value="channel" className="flex items-center gap-2"><Tv className="w-4 h-4"/> Channels</TabsTrigger>
             <TabsTrigger value="movie" className="flex items-center gap-2"><Film className="w-4 h-4"/> Movies</TabsTrigger>
             <TabsTrigger value="series" className="flex items-center gap-2"><Clapperboard className="w-4 h-4"/> Series</TabsTrigger>
           </TabsList>
 
-          <ScrollArea className="flex-1 pr-4 -mr-4 pb-8">
+          <ScrollArea className="pr-4 -mr-4 pb-8">
             {isLoading ? (
               <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
                 {[...Array(6)].map((_, i) => (
