@@ -6,7 +6,7 @@ import { Route, Switch, Router as WouterRouter } from 'wouter';
 
 import { SidebarShell } from '@/components/layout/sidebar-shell';
 import Home from '@/pages/home';
-import AccountsPage from '@/pages/accounts';
+import PlaylistsPage from '@/pages/playlists';
 import LivePage from '@/pages/live';
 import MoviesPage from '@/pages/movies';
 import SeriesPage from '@/pages/series';
@@ -29,7 +29,7 @@ function Router() {
     <SidebarShell>
       <Switch>
         <Route path="/" component={Home} />
-        <Route path="/accounts" component={AccountsPage} />
+        <Route path="/playlists" component={PlaylistsPage} />
         <Route path="/live" component={LivePage} />
         <Route path="/movies" component={MoviesPage} />
         <Route path="/series" component={SeriesPage} />

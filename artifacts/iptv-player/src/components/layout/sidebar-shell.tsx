@@ -23,7 +23,7 @@ const navItems = [
   { href: "/movies", label: "Movies", icon: Film },
   { href: "/series", label: "Series", icon: Clapperboard },
   { href: "/favorites", label: "Favorites", icon: Heart },
-  { href: "/accounts", label: "Playlists", icon: ListVideo },
+  { href: "/playlists", label: "Playlists", icon: ListVideo },
   { href: "/settings", label: "Settings", icon: Settings },
 ];
 
@@ -33,19 +33,19 @@ const bottomNavItems = [
   { href: "/live", label: "Live TV", icon: Tv },
   { href: "/movies", label: "Movies", icon: Film },
   { href: "/series", label: "Series", icon: Clapperboard },
-  { href: "/accounts", label: "Playlists", icon: ListVideo },
+  { href: "/playlists", label: "Playlists", icon: ListVideo },
   { href: "/settings", label: "Settings", icon: Settings },
 ];
 
 // Page title + subtitle shown in the mobile header (home excluded → shows "Vision")
 const mobilePageInfo: Record<string, { title: string; subtitle: string }> = {
-  "/live":      { title: "Live TV",      subtitle: "Watch channels in real-time" },
-  "/movies":    { title: "Movies",       subtitle: "Explore your VOD library" },
-  "/series":    { title: "TV Series",    subtitle: "Binge your favorite shows" },
-  "/favorites": { title: "My Favorites", subtitle: "Your hand-picked collection." },
-  "/search":    { title: "Search",       subtitle: "What do you want to watch?" },
-  "/accounts":  { title: "My Playlists", subtitle: "Manage your playlists" },
-  "/settings":  { title: "Settings",     subtitle: "Manage your preferences" },
+  "/live":       { title: "Live TV",      subtitle: "Watch channels in real-time" },
+  "/movies":     { title: "Movies",       subtitle: "Explore your VOD library" },
+  "/series":     { title: "TV Series",    subtitle: "Binge your favorite shows" },
+  "/favorites":  { title: "My Favorites", subtitle: "Your hand-picked collection." },
+  "/search":     { title: "Search",       subtitle: "What do you want to watch?" },
+  "/playlists":  { title: "My Playlists", subtitle: "Manage your playlists" },
+  "/settings":   { title: "Settings",     subtitle: "Manage your preferences" },
 };
 
 export function SidebarShell({ children }: SidebarShellProps) {

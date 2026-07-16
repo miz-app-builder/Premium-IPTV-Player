@@ -28,7 +28,7 @@ export default function Home() {
         <p className="text-muted-foreground text-lg mb-8 leading-relaxed">
           Your private cinema awaits. Add an M3U playlist or Xtream Codes account to start streaming live TV, movies, and series in premium quality.
         </p>
-        <Link href="/accounts">
+        <Link href="/playlists">
           <Button size="lg" className="h-14 px-8 text-lg font-medium shadow-[0_0_20px_rgba(225,29,72,0.4)] hover:shadow-[0_0_30px_rgba(225,29,72,0.6)] transition-all">
             <Plus className="w-5 h-5 mr-2" /> Add Your First Playlist
           </Button>
