@@ -610,6 +610,7 @@ function SeriesDetailSheet({ id, open, onOpenChange, onToggleFavorite }: any) {
                                   name: `${series.name} - ${ep.name || `Episode ${ep.episodeNum}`}`,
                                   streamUrl: ep.streamUrl,
                                   type: "episode",
+                                  accountId: (series as any).accountId,
                                 })),
                                 currentIndex: epIdx,
                               };

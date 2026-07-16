@@ -9,6 +9,7 @@ import {
 import { Slider } from "@/components/ui/slider";
 import { useUpdateProgress } from "@workspace/api-client-react";
 import { useSkipDuration } from "@/hooks/use-skip-duration";
+import { useLockGate } from "@/hooks/use-lock-gate";
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 interface PlaylistItem {
@@ -16,6 +17,7 @@ interface PlaylistItem {
   name: string;
   streamUrl: string;
   type: string;
+  accountId?: number;
 }
 interface Playlist {
   items: PlaylistItem[];
@@ -55,6 +57,7 @@ export default function PlayerPage() {
   const fromPage  = searchParams.get("from") || (type === "channel" ? "/live" : "/");
 
   const { skipSeconds } = useSkipDuration();
+  const { checkLock, LockDialog } = useLockGate();
 
   // ── Active stream (updated in-place when navigating prev/next) ────────────
   // Wouter doesn't re-render on query-string-only changes, so we use state
@@ -78,16 +81,18 @@ export default function PlayerPage() {
 
   const goToItem = useCallback((item: PlaylistItem, newIndex: number) => {
     if (!playlist) return;
-    // Update playlist index in state (no navigation needed)
-    const updated = { items: playlist.items, currentIndex: newIndex };
-    setPlaylist(updated);
-    // Persist for page refresh
-    const key = type === "channel" ? "channelPlaylist" : "vodPlaylist";
-    sessionStorage.setItem(key, JSON.stringify(updated));
-    // Swap the active stream in-place — triggers HLS reload via useEffect
-    setCurrentUrl(item.streamUrl);
-    setCurrentTitle(item.name);
-  }, [playlist, type]);
+    checkLock(item.accountId, () => {
+      // Update playlist index in state (no navigation needed)
+      const updated = { items: playlist.items, currentIndex: newIndex };
+      setPlaylist(updated);
+      // Persist for page refresh
+      const key = type === "channel" ? "channelPlaylist" : "vodPlaylist";
+      sessionStorage.setItem(key, JSON.stringify(updated));
+      // Swap the active stream in-place — triggers HLS reload via useEffect
+      setCurrentUrl(item.streamUrl);
+      setCurrentTitle(item.name);
+    });
+  }, [playlist, type, checkLock]);
 
   // ── Player state ──────────────────────────────────────────────────────────
   const [isPlaying, setIsPlaying]     = useState(true);
@@ -357,6 +362,9 @@ export default function PlayerPage() {
       onMouseMove={resetControlsTimer}
       onMouseLeave={() => isPlaying && !isLocked && setShowControls(false)}
     >
+      {/* Lock dialog — shown when next/prev requires PIN */}
+      {LockDialog}
+
       {/* Video */}
       <video ref={videoRef} style={{ width: "100%", height: "100%", objectFit: "contain" }} autoPlay playsInline />
 

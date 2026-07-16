@@ -510,7 +510,7 @@ export default function MoviesPage() {
                   <Button size="lg" className="h-14 px-8 text-base shadow-[0_0_20px_rgba(225,29,72,0.4)]" onClick={() => {
                     checkLock((selectedMovie as any).accountId, () => {
                       const playlist = {
-                        items: displayedMovies.map((m: any) => ({ id: m.id, name: m.name, streamUrl: m.streamUrl, type: "movie" })),
+                        items: displayedMovies.map((m: any) => ({ id: m.id, name: m.name, streamUrl: m.streamUrl, type: "movie", accountId: m.accountId })),
                         currentIndex: displayedMovies.findIndex((m: any) => m.id === selectedMovie.id),
                       };
                       sessionStorage.setItem("vodPlaylist", JSON.stringify(playlist));
