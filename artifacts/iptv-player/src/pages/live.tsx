@@ -1,4 +1,4 @@
-import { useState, useMemo } from "react";
+import { useState, useMemo, useEffect } from "react";
 import { Link } from "wouter";
 import { 
   useListChannels, 
@@ -21,28 +21,35 @@ export default function LivePage() {
   const [showFavoritesOnly, setShowFavoritesOnly] = useState(false);
   const [mobileSearchOpen, setMobileSearchOpen] = useState(false);
 
-  // Debounce search
-  useState(() => {
-    const timer = setTimeout(() => setDebouncedSearch(search), 500);
+  // Debounce search for API calls
+  useEffect(() => {
+    const timer = setTimeout(() => setDebouncedSearch(search), 400);
     return () => clearTimeout(timer);
   }, [search]);
 
   const { data: categoriesData } = useListChannelCategories();
   
   const queryParams = useMemo(() => ({
-    search: debouncedSearch || undefined,
     category: selectedCategory,
     limit: 200
-  }), [debouncedSearch, selectedCategory]);
+  }), [selectedCategory]);
 
   const { data: channelsData, isLoading } = useListChannels(queryParams);
 
-  // Client-side favorites filter
+  // Client-side filtering: favorites + instant search
   const displayedChannels = useMemo(() => {
     if (!channelsData?.items) return [];
-    if (showFavoritesOnly) return channelsData.items.filter(ch => ch.isFavorite);
-    return channelsData.items;
-  }, [channelsData?.items, showFavoritesOnly]);
+    let items = channelsData.items;
+    if (showFavoritesOnly) items = items.filter(ch => ch.isFavorite);
+    if (search.trim()) {
+      const q = search.toLowerCase();
+      items = items.filter(ch =>
+        ch.name.toLowerCase().includes(q) ||
+        (ch.groupTitle?.toLowerCase().includes(q))
+      );
+    }
+    return items;
+  }, [channelsData?.items, showFavoritesOnly, search]);
   
   const queryClient = useQueryClient();
   const { toast } = useToast();
