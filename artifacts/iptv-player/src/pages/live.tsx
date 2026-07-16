@@ -8,10 +8,9 @@ import {
   getListChannelsQueryKey
 } from "@workspace/api-client-react";
 import { useQueryClient } from "@tanstack/react-query";
-import { Search, Tv, Heart, Play } from "lucide-react";
+import { Search, Tv, Heart, Play, ChevronDown, X } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
-import { Skeleton } from "@/components/ui/skeleton";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { useToast } from "@/hooks/use-toast";
 
@@ -19,7 +18,9 @@ export default function LivePage() {
   const [search, setSearch] = useState("");
   const [debouncedSearch, setDebouncedSearch] = useState("");
   const [selectedCategory, setSelectedCategory] = useState<string | undefined>(undefined);
-  
+  const [showFavoritesOnly, setShowFavoritesOnly] = useState(false);
+  const [mobileSearchOpen, setMobileSearchOpen] = useState(false);
+
   // Debounce search
   useState(() => {
     const timer = setTimeout(() => setDebouncedSearch(search), 500);
@@ -31,10 +32,17 @@ export default function LivePage() {
   const queryParams = useMemo(() => ({
     search: debouncedSearch || undefined,
     category: selectedCategory,
-    limit: 100
+    limit: 200
   }), [debouncedSearch, selectedCategory]);
 
   const { data: channelsData, isLoading } = useListChannels(queryParams);
+
+  // Client-side favorites filter
+  const displayedChannels = useMemo(() => {
+    if (!channelsData?.items) return [];
+    if (showFavoritesOnly) return channelsData.items.filter(ch => ch.isFavorite);
+    return channelsData.items;
+  }, [channelsData?.items, showFavoritesOnly]);
   
   const queryClient = useQueryClient();
   const { toast } = useToast();
@@ -58,12 +66,17 @@ export default function LivePage() {
   });
 
   const toggleFavorite = (e: React.MouseEvent, channel: any) => {
-    e.preventDefault(); // Prevent navigating to player
+    e.preventDefault();
     if (channel.isFavorite) {
       removeFavorite.mutate({ data: { itemType: 'channel', itemId: channel.id } });
     } else {
       addFavorite.mutate({ data: { itemType: 'channel', itemId: channel.id } });
     }
+  };
+
+  const toggleMobileSearch = () => {
+    if (mobileSearchOpen) setSearch("");
+    setMobileSearchOpen(prev => !prev);
   };
 
   return (
@@ -91,7 +104,7 @@ export default function LivePage() {
                 }`}
               >
                 <span className="truncate pr-2">{cat.name || 'Uncategorized'}</span>
-                <span className={`text-[10px] px-1.5 py-0.5 rounded-full ${selectedCategory === cat.name ? 'bg-black/20 text-white' : 'bg-background text-muted-foreground'}`}>
+                <span className={`text-[10px] px-1.5 py-0.5 rounded-full shrink-0 ${selectedCategory === cat.name ? 'bg-black/20 text-white' : 'bg-background text-muted-foreground'}`}>
                   {cat.count}
                 </span>
               </button>
@@ -100,49 +113,83 @@ export default function LivePage() {
         </ScrollArea>
       </div>
 
-      {/* ── Mobile: sticky bar — pills + search always visible ── */}
-      <div className="md:hidden sticky top-14 z-40 bg-background/95 backdrop-blur-sm -mx-4 px-4 border-b border-border/30 pb-3">
-        {/* Category pills */}
-        <div className="flex gap-2 overflow-x-auto scrollbar-none pt-3 pb-2">
-          <button
-            onClick={() => setSelectedCategory(undefined)}
-            className={`shrink-0 px-4 py-2 rounded-full text-sm font-medium transition-all ${
-              !selectedCategory
-                ? "bg-primary text-primary-foreground shadow-[0_0_12px_rgba(225,29,72,0.4)]"
-                : "bg-secondary/60 text-muted-foreground"
-            }`}
-          >
-            All
-          </button>
-          {categoriesData?.map(cat => (
-            <button
-              key={cat.name}
-              onClick={() => setSelectedCategory(cat.name)}
-              className={`shrink-0 px-4 py-2 rounded-full text-sm font-medium transition-all ${
-                selectedCategory === cat.name
-                  ? "bg-primary text-primary-foreground shadow-[0_0_12px_rgba(225,29,72,0.4)]"
-                  : "bg-secondary/60 text-muted-foreground"
-              }`}
+      {/* ── Mobile: sticky bar — dropdown + favorites + search ── */}
+      <div className="md:hidden sticky top-14 z-40 bg-background/95 backdrop-blur-sm -mx-4 px-4 border-b border-border/30 pt-3 pb-3">
+
+        {/* Row: [Category Dropdown] [♥] [🔍] */}
+        <div className="flex items-center gap-2">
+
+          {/* Category dropdown */}
+          <div className="relative flex-1 min-w-0">
+            <select
+              value={selectedCategory ?? ""}
+              onChange={(e) => {
+                setSelectedCategory(e.target.value || undefined);
+                setShowFavoritesOnly(false);
+              }}
+              className="w-full h-10 rounded-xl border text-sm pl-3 pr-8 appearance-none cursor-pointer focus:outline-none focus:ring-1 focus:ring-primary truncate"
+              style={{ background: 'hsl(var(--card))', borderColor: 'hsl(var(--border) / 0.5)', color: 'hsl(var(--foreground))' }}
             >
-              {cat.name || 'Other'}
-            </button>
-          ))}
+              <option value="">All Channels</option>
+              {categoriesData?.map(cat => (
+                <option key={cat.name} value={cat.name}>{cat.name || 'Other'}</option>
+              ))}
+            </select>
+            <ChevronDown className="absolute right-2.5 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground pointer-events-none" />
+          </div>
+
+          {/* Favorites toggle */}
+          <button
+            onClick={() => {
+              setShowFavoritesOnly(prev => !prev);
+              setSelectedCategory(undefined);
+            }}
+            className={`shrink-0 w-10 h-10 rounded-xl flex items-center justify-center border transition-all duration-200 ${
+              showFavoritesOnly
+                ? 'bg-primary border-primary text-primary-foreground shadow-[0_0_12px_rgba(225,29,72,0.4)]'
+                : 'border-border/50 text-muted-foreground hover:text-foreground'
+            }`}
+            style={!showFavoritesOnly ? { background: 'hsl(var(--card))' } : {}}
+            title="Favorites"
+          >
+            <Heart className={`w-4 h-4 ${showFavoritesOnly ? 'fill-current' : ''}`} />
+          </button>
+
+          {/* Search toggle */}
+          <button
+            onClick={toggleMobileSearch}
+            className={`shrink-0 w-10 h-10 rounded-xl flex items-center justify-center border transition-all duration-200 ${
+              mobileSearchOpen
+                ? 'bg-primary border-primary text-primary-foreground shadow-[0_0_12px_rgba(225,29,72,0.4)]'
+                : 'border-border/50 text-muted-foreground hover:text-foreground'
+            }`}
+            style={!mobileSearchOpen ? { background: 'hsl(var(--card))' } : {}}
+            title="Search"
+          >
+            {mobileSearchOpen ? <X className="w-4 h-4" /> : <Search className="w-4 h-4" />}
+          </button>
         </div>
-        {/* Search */}
-        <div className="relative mt-2">
-          <Search className="absolute left-4 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
-          <Input
-            placeholder="Search channels..."
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            className="w-full h-11 pl-11 bg-card border-border/50 rounded-xl focus-visible:ring-primary shadow-sm text-sm"
-          />
-        </div>
+
+        {/* Search input — slides in when open */}
+        {mobileSearchOpen && (
+          <div className="relative mt-2">
+            <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground pointer-events-none" />
+            <Input
+              placeholder="Search channels..."
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              className="w-full h-10 pl-10 pr-4 rounded-xl text-sm focus-visible:ring-primary"
+              style={{ background: 'hsl(var(--card))', borderColor: 'hsl(var(--border) / 0.5)' }}
+              autoFocus
+            />
+          </div>
+        )}
       </div>
 
-      {/* Main Channel Grid */}
+      {/* ── Main Channel Grid ── */}
       <div className="flex-1 flex flex-col min-w-0 mt-4 md:mt-0">
-        {/* Desktop-only search bar */}
+
+        {/* Desktop search bar */}
         <div className="hidden md:block mb-6 relative">
           <Search className="absolute left-4 top-1/2 -translate-y-1/2 w-5 h-5 text-muted-foreground" />
           <Input 
@@ -153,10 +200,20 @@ export default function LivePage() {
           />
         </div>
 
+        {/* Active filters badge row (mobile only) */}
+        {showFavoritesOnly && (
+          <div className="md:hidden flex items-center gap-2 mb-3">
+            <span className="text-xs text-muted-foreground">Showing:</span>
+            <span className="inline-flex items-center gap-1 text-xs bg-primary/10 text-primary border border-primary/20 rounded-full px-2.5 py-1 font-medium">
+              <Heart className="w-3 h-3 fill-current" /> Favorites
+            </span>
+          </div>
+        )}
+
         <div className="flex-1 overflow-y-auto pr-0 md:pr-4 md:-mr-4">
           {isLoading ? (
             <div className="grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4" style={{ display: 'grid', gap: '16px' }}>
-              {[...Array(16)].map((_, i) => (
+              {[...Array(12)].map((_, i) => (
                 <div key={i} className="h-24 rounded-xl bg-card border border-border/50 animate-pulse p-4 flex items-center gap-4">
                   <div className="w-16 h-16 bg-secondary rounded-lg shrink-0" />
                   <div className="space-y-2 flex-1">
@@ -166,17 +223,27 @@ export default function LivePage() {
                 </div>
               ))}
             </div>
-          ) : !channelsData?.items.length ? (
+          ) : !displayedChannels.length ? (
             <div className="flex flex-col items-center justify-center h-[50vh] text-center">
-              <Tv className="w-16 h-16 text-muted-foreground/30 mb-4" />
-              <h3 className="text-2xl font-bold text-foreground mb-2">No channels found</h3>
-              <p className="text-muted-foreground">Try adjusting your search or category filter.</p>
+              {showFavoritesOnly ? (
+                <>
+                  <Heart className="w-16 h-16 text-muted-foreground/30 mb-4" />
+                  <h3 className="text-2xl font-bold text-foreground mb-2">No favorites yet</h3>
+                  <p className="text-muted-foreground">Tap the heart on any channel to add it here.</p>
+                </>
+              ) : (
+                <>
+                  <Tv className="w-16 h-16 text-muted-foreground/30 mb-4" />
+                  <h3 className="text-2xl font-bold text-foreground mb-2">No channels found</h3>
+                  <p className="text-muted-foreground">Try adjusting your search or category filter.</p>
+                </>
+              )}
             </div>
           ) : (
             <div className="grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4" style={{ display: 'grid', gap: '16px', paddingBottom: '32px' }}>
-              {channelsData.items.map(channel => (
+              {displayedChannels.map(channel => (
                 <Link key={channel.id} href={`/player?url=${encodeURIComponent(channel.streamUrl)}&title=${encodeURIComponent(channel.name)}&type=channel`}>
-                  <div className="group relative bg-card border border-border/50 hover:border-primary/50 hover:bg-secondary/30 rounded-xl p-4 transition-all duration-300 cursor-pointer flex items-center gap-4 hover:shadow-[0_4px_20px_rgba(0,0,0,0.4)]">
+                  <div className="group relative bg-card border border-border/50 hover:border-primary/50 hover:bg-secondary/30 rounded-xl p-4 transition-all duration-300 cursor-pointer flex items-center gap-4">
                     <div className="w-16 h-16 rounded-lg bg-background flex items-center justify-center shrink-0 overflow-hidden relative">
                       {channel.logoUrl ? (
                         <img src={channel.logoUrl} alt={channel.name} className="w-full h-full object-contain p-2" loading="lazy" />
