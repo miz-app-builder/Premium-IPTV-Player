@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef } from "react";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQueryClient } from "@tanstack/react-query";
 import {
   useListAccounts,
   useCreateAccount,
@@ -13,8 +13,8 @@ import {
 } from "@workspace/api-client-react";
 import {
   Plus, ListVideo, Server, HardDrive, RefreshCw, Trash2,
-  Link as LinkIcon, Lock, Unlock, EyeOff, Eye, User, MoreVertical,
-  Pencil, ShieldCheck, ChevronDown, ChevronUp, FileText, Upload, Info,
+  Link as LinkIcon, Lock, Unlock, EyeOff, User, MoreVertical,
+  Pencil, ShieldCheck, FileText, Upload, Info,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useMobileHeaderAction } from "@/components/layout/mobile-header-action";
@@ -318,42 +318,6 @@ function PlaylistCard({
   );
 }
 
-// ─── Hidden Playlist Row ──────────────────────────────────────────────────────
-function HiddenPlaylistRow({ account, onUnhide, isUnhiding }: { account: Account; onUnhide: (id: number) => void; isUnhiding: boolean }) {
-  return (
-    <div className="flex items-center justify-between px-5 py-4 bg-card border border-border/50 rounded-xl gap-4">
-      <div className="flex items-center gap-3 min-w-0">
-        <div className="w-10 h-10 rounded-lg bg-purple-500/10 flex items-center justify-center shrink-0">
-          {account.type === 'm3u_url' ? <LinkIcon className="w-5 h-5 text-purple-400" /> :
-           account.type === 'xtream' ? <Server className="w-5 h-5 text-purple-400" /> :
-           <HardDrive className="w-5 h-5 text-purple-400" />}
-        </div>
-        <div className="min-w-0">
-          <p className="font-semibold text-foreground truncate">{account.name}</p>
-          <div className="flex items-center gap-2 mt-0.5">
-            <span className="px-1.5 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider bg-secondary text-secondary-foreground">
-              {account.type.replace('_', ' ')}
-            </span>
-            <span className="text-xs text-muted-foreground">
-              {(account.channelCount || 0) + (account.movieCount || 0) + (account.seriesCount || 0)} items
-            </span>
-          </div>
-        </div>
-      </div>
-      <Button
-        size="sm"
-        variant="outline"
-        className="shrink-0 border-purple-500/40 text-purple-400 hover:bg-purple-500/10 hover:text-purple-300"
-        disabled={isUnhiding}
-        onClick={() => onUnhide(account.id)}
-      >
-        <Eye className="w-3.5 h-3.5 mr-1.5" />
-        {isUnhiding ? "Unhiding..." : "Unhide"}
-      </Button>
-    </div>
-  );
-}
-
 // ─── Main Page ────────────────────────────────────────────────────────────────
 export default function PlaylistsPage() {
   const { data: accounts, isLoading } = useListAccounts();
@@ -368,20 +332,6 @@ export default function PlaylistsPage() {
 
   // Hide state (for hiding a visible playlist)
   const [hidePinDialog, setHidePinDialog] = useState<{ id: number; action: "hide" } | null>(null);
-
-  // Show-hidden flow
-  const [showHiddenPinDialog, setShowHiddenPinDialog] = useState(false);
-  const [hiddenVisible, setHiddenVisible] = useState(false);
-  const [unhidingId, setUnhidingId] = useState<number | null>(null);
-
-  // Fetch hidden accounts (only when revealed)
-  const { data: hiddenAccounts, refetch: refetchHidden } = useQuery<Account[]>({
-    queryKey: ["accounts-hidden"],
-    queryFn: () => fetch("/api/accounts?includeHidden=true")
-      .then(r => r.json())
-      .then((all: Account[]) => all.filter(a => a.isHidden)),
-    enabled: hiddenVisible,
-  });
 
   const { setAction, clearAction } = useMobileHeaderAction();
 
@@ -431,7 +381,6 @@ export default function PlaylistsPage() {
     mutation: {
       onSuccess: () => {
         queryClient.invalidateQueries({ queryKey: getListAccountsQueryKey() });
-        refetchHidden();
       }
     }
   });
@@ -461,23 +410,6 @@ export default function PlaylistsPage() {
       return;
     }
     setHidePinDialog({ id: account.id, action: "hide" });
-  };
-
-  // ── Unhide a hidden playlist ──────────────────────────────────────────────
-  const handleUnhide = (id: number) => {
-    setUnhidingId(id);
-    updateAccount.mutate(
-      { id, data: { isHidden: false } },
-      {
-        onSuccess: () => {
-          toast({ title: "Playlist unhidden ✓" });
-          setUnhidingId(null);
-          queryClient.invalidateQueries({ queryKey: getListAccountsQueryKey() });
-          refetchHidden();
-        },
-        onError: () => setUnhidingId(null),
-      }
-    );
   };
 
   const handleSync = (id: number) => {
@@ -512,22 +444,8 @@ export default function PlaylistsPage() {
           const { id } = hidePinDialog!;
           updateAccount.mutate(
             { id, data: { isHidden: true } },
-            { onSuccess: () => { toast({ title: "Playlist hidden" }); setHidePinDialog(null); refetchHidden(); } }
+            { onSuccess: () => { toast({ title: "Playlist hidden" }); setHidePinDialog(null); } }
           );
-        }
-      }
-    );
-  };
-
-  // ── Show-hidden PIN confirm ───────────────────────────────────────────────
-  const handleShowHiddenPinConfirm = (pin: string) => {
-    verifyPin.mutate(
-      { data: { type: "hide", pin } },
-      {
-        onSuccess: (data) => {
-          if (!data.valid) { toast({ title: "Wrong Hide PIN", variant: "destructive" }); return; }
-          setShowHiddenPinDialog(false);
-          setHiddenVisible(true);
         }
       }
     );
@@ -542,42 +460,11 @@ export default function PlaylistsPage() {
           <p className="text-muted-foreground mt-1 text-sm md:text-base">Manage your M3U and Xtream Codes accounts.</p>
         </div>
         <div className="hidden md:flex items-center gap-3">
-          {/* Show Hidden button */}
-          {settings?.hasHidePin && (
-            <Button
-              variant="outline"
-              onClick={() => {
-                if (hiddenVisible) setHiddenVisible(false);
-                else setShowHiddenPinDialog(true);
-              }}
-              className={hiddenVisible ? "border-purple-500/50 text-purple-400 hover:bg-purple-500/10" : ""}
-            >
-              {hiddenVisible
-                ? <><ChevronUp className="w-4 h-4 mr-2" /> Hide Hidden</>
-                : <><EyeOff className="w-4 h-4 mr-2" /> Show Hidden</>}
-            </Button>
-          )}
           <Button onClick={() => setIsAddOpen(true)} className="shrink-0 shadow-[0_0_15px_rgba(225,29,72,0.3)] hover:shadow-[0_0_25px_rgba(225,29,72,0.5)] transition-all">
             <Plus className="w-4 h-4 mr-2" /> Add Playlist
           </Button>
         </div>
       </div>
-
-      {/* Mobile: Show Hidden */}
-      {settings?.hasHidePin && (
-        <div className="md:hidden">
-          <Button
-            variant="outline"
-            size="sm"
-            className={`w-full ${hiddenVisible ? "border-purple-500/50 text-purple-400" : ""}`}
-            onClick={() => hiddenVisible ? setHiddenVisible(false) : setShowHiddenPinDialog(true)}
-          >
-            {hiddenVisible
-              ? <><ChevronUp className="w-4 h-4 mr-2" /> Hide Hidden Playlists</>
-              : <><EyeOff className="w-4 h-4 mr-2" /> Show Hidden Playlists</>}
-          </Button>
-        </div>
-      )}
 
       {/* Visible playlists */}
       {isLoading ? (
@@ -611,46 +498,6 @@ export default function PlaylistsPage() {
               onDelete={setDeleteId}
             />
           ))}
-        </div>
-      )}
-
-      {/* Hidden playlists section */}
-      {hiddenVisible && (
-        <div className="space-y-4 animate-in fade-in slide-in-from-top-2 duration-300">
-          <div className="flex items-center gap-3">
-            <div className="flex-1 h-px bg-border/50" />
-            <div className="flex items-center gap-2 text-sm font-semibold text-purple-400">
-              <EyeOff className="w-4 h-4" />
-              Hidden Playlists
-              {hiddenAccounts && hiddenAccounts.length > 0 && (
-                <span className="px-1.5 py-0.5 rounded-full bg-purple-500/15 border border-purple-500/30 text-xs">
-                  {hiddenAccounts.length}
-                </span>
-              )}
-            </div>
-            <div className="flex-1 h-px bg-border/50" />
-          </div>
-
-          {!hiddenAccounts || hiddenAccounts.length === 0 ? (
-            <div className="text-center py-8 text-muted-foreground text-sm border border-dashed border-border/50 rounded-xl">
-              No hidden playlists
-            </div>
-          ) : (
-            <div className="space-y-3">
-              {hiddenAccounts.map((account) => (
-                <HiddenPlaylistRow
-                  key={account.id}
-                  account={account}
-                  onUnhide={handleUnhide}
-                  isUnhiding={unhidingId === account.id}
-                />
-              ))}
-            </div>
-          )}
-
-          <p className="text-xs text-muted-foreground text-center pb-2">
-            Hidden playlists are invisible everywhere else in the app.
-          </p>
         </div>
       )}
 
@@ -705,16 +552,6 @@ export default function PlaylistsPage() {
         onConfirm={handleHidePinConfirm}
       />
 
-      {/* Show-hidden PIN dialog */}
-      <PinDialog
-        open={showHiddenPinDialog}
-        onOpenChange={setShowHiddenPinDialog}
-        title="Show Hidden Playlists"
-        description="Enter your Hide PIN to reveal hidden playlists."
-        confirmLabel="Reveal"
-        isLoading={verifyPin.isPending}
-        onConfirm={handleShowHiddenPinConfirm}
-      />
     </div>
   );
 }
