@@ -265,7 +265,7 @@ function PlaylistCard({
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="w-52">
               <DropdownMenuItem onClick={() => onEdit(account)}>
-                <Pencil className="w-4 h-4 mr-2 text-blue-400" /> Edit Name
+                <Pencil className="w-4 h-4 mr-2 text-blue-400" /> Edit Playlist
               </DropdownMenuItem>
               <DropdownMenuSeparator />
               <DropdownMenuItem onClick={() => onSync(account.id)} disabled={syncingId === account.id}>
