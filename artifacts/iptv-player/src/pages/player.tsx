@@ -798,7 +798,7 @@ export default function PlayerPage() {
         }
       }, 300);
     }
-  }, [isLocked, isAutoplayBlocked, doSkip, isMobile, isPortrait, showControls, resetControlsTimer]);
+  }, [isLocked, isAutoplayBlocked, doSkip, showControls, resetControlsTimer]);
 
   // ── Swipe-to-seek ─────────────────────────────────────────────────────────
   const handleTouchStart = useCallback((e: React.TouchEvent) => {
@@ -979,15 +979,12 @@ export default function PlayerPage() {
         <style>{styles}</style>
         {LockDialog}
 
-        {/* ── Header bar — hides/shows with controls ───────────────────── */}
+        {/* ── Header bar — title always visible, icon buttons hide/show ── */}
         <div style={{
           paddingTop: safeTop, paddingLeft: safeSide, paddingRight: safeSide, paddingBottom: 8,
           background: "rgba(10,10,10,0.98)",
           display: "flex", alignItems: "center", gap: 8, flexShrink: 0,
           borderBottom: "1px solid rgba(255,255,255,0.06)",
-          opacity: showControls ? 1 : 0,
-          pointerEvents: showControls ? "auto" : "none",
-          transition: "opacity 0.25s ease",
         }}>
           <button onClick={() => navigate(fromPage)} style={{ width: 30, height: 30, borderRadius: "50%", display: "flex", alignItems: "center", justifyContent: "center", background: "rgba(255,255,255,0.08)", border: "1px solid rgba(255,255,255,0.12)", color: "white", cursor: "pointer", flexShrink: 0 }}>
             <ArrowLeft style={{ width: 14, height: 14 }} />
@@ -998,7 +995,12 @@ export default function PlayerPage() {
               <span style={{ color: "rgba(255,255,255,0.4)", fontSize: 10, whiteSpace: "nowrap", flexShrink: 0 }}>Ch {chCurrentIndex + 1}</span>
             )}
           </div>
-          <div style={{ display: "flex", alignItems: "center", gap: 4 }}>
+          <div style={{
+            display: "flex", alignItems: "center", gap: 4,
+            opacity: showControls ? 1 : 0,
+            pointerEvents: showControls ? "auto" : "none",
+            transition: "opacity 0.25s ease",
+          }}>
             <button onClick={activateMiniPlayer} style={{ width: 30, height: 30, borderRadius: "50%", display: "flex", alignItems: "center", justifyContent: "center", background: "rgba(255,255,255,0.08)", border: "1px solid rgba(255,255,255,0.12)", color: "rgba(255,255,255,0.75)", cursor: "pointer" }} title="Mini Player">
               <Minimize2 style={{ width: 13, height: 13 }} />
             </button>
