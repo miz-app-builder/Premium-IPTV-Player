@@ -981,11 +981,11 @@ export default function PlayerPage() {
               <PictureInPicture2 style={{ width: 16, height: 16 }} />
             </button>
           )}
-          <button onClick={() => setSettingsOpen(true)} style={ctrlBtn()} title="Settings">
-            <Settings style={{ width: 16, height: 16 }} />
-          </button>
           <button onClick={toggleLock} style={ctrlBtn(isLocked)} title={isLocked ? "Unlock" : "Lock"}>
             {isLocked ? <Lock style={{ width: 16, height: 16 }} /> : <Unlock style={{ width: 16, height: 16 }} />}
+          </button>
+          <button onClick={() => setSettingsOpen(true)} style={ctrlBtn()} title="Settings">
+            <Settings style={{ width: 16, height: 16 }} />
           </button>
         </div>
 
