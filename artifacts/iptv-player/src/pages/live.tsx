@@ -604,19 +604,20 @@ export default function LivePage() {
                         <div className="flex-1 min-w-0">
                           <h4 className="font-semibold text-foreground group-hover:text-primary transition-colors truncate pr-8">{channel.name}</h4>
                           {channel.groupTitle && <p className="text-xs text-muted-foreground truncate">{channel.groupTitle}</p>}
-                          {!isMobile && (
-                            <div className="mt-2.5 flex flex-col gap-1.5">
+                          {/* EPG: desktop always, mobile only in list view */}
+                          {(!isMobile || mobileView === "list") && (
+                            <div className="mt-2 flex flex-col gap-1">
                               <div className="flex items-center gap-2 text-xs">
                                 <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-bold text-red-500 bg-red-500/10 tracking-widest shrink-0">
                                   <Radio className="w-3 h-3 animate-pulse" /> LIVE
                                 </span>
                                 <span className="font-medium text-foreground truncate">{getEpgProgram(channel.name, 0)}</span>
-                                <span className="text-muted-foreground shrink-0">{getTimeSlot(0)}</span>
+                                <span className="text-muted-foreground shrink-0 text-[10px]">{getTimeSlot(0)}</span>
                               </div>
                               <div className="flex items-center gap-2 text-[11px] text-muted-foreground">
                                 <span className="shrink-0 font-medium opacity-75">Next:</span>
                                 <span className="truncate">{getEpgProgram(channel.name, 1)}</span>
-                                <span className="shrink-0">{getTimeSlot(1)}</span>
+                                <span className="shrink-0 text-[10px]">{getTimeSlot(1)}</span>
                               </div>
                             </div>
                           )}

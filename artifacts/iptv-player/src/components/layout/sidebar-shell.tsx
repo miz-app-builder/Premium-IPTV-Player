@@ -30,10 +30,11 @@ const navItems = [
   { href: "/settings", label: "Settings", icon: Settings },
 ];
 
-// Items shown in the bottom nav on mobile (6 items)
+// Items shown in the bottom nav on mobile (7 items — Search is critical on mobile)
 const bottomNavItems = [
   { href: "/", label: "Home", icon: Home },
   { href: "/live", label: "Live TV", icon: Tv },
+  { href: "/search", label: "Search", icon: Search },
   { href: "/movies", label: "Movies", icon: Film },
   { href: "/series", label: "Series", icon: Clapperboard },
   { href: "/playlists", label: "Playlists", icon: ListVideo },
@@ -155,7 +156,7 @@ function SidebarShellInner({ children }: SidebarShellProps) {
             <Link key={item.href} href={item.href}>
               <div
                 className={cn(
-                  "flex flex-col items-center gap-0.5 px-3 py-1.5 rounded-lg transition-all duration-200 min-w-[56px]",
+                  "flex flex-col items-center gap-0.5 px-1.5 py-1 rounded-lg transition-all duration-200 min-w-[44px]",
                   isActive ? "text-primary" : "text-muted-foreground"
                 )}
               >
@@ -165,7 +166,7 @@ function SidebarShellInner({ children }: SidebarShellProps) {
                     isActive && "scale-110 drop-shadow-[0_0_6px_rgba(225,29,72,0.7)]"
                   )}
                 />
-                <span className={cn("text-[10px] font-medium leading-none", isActive ? "text-primary" : "text-muted-foreground")}>
+                <span className={cn("text-[9px] font-medium leading-none", isActive ? "text-primary" : "text-muted-foreground")}>
                   {item.label}
                 </span>
               </div>
