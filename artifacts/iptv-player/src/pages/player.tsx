@@ -82,6 +82,7 @@ export default function PlayerPage() {
       sessionStorage.setItem(key, JSON.stringify(updated));
       setCurrentUrl(item.streamUrl);
       setCurrentTitle(item.name);
+      if (item.id) setCurrentChannelId(item.id);
     });
   }, [playlist, type, checkLock]);
 
