@@ -4,7 +4,7 @@ import Hls from "hls.js";
 import {
   ArrowLeft, Play, Pause, Volume2, VolumeX,
   Maximize, Minimize, Loader2, SkipBack, SkipForward,
-  PictureInPicture2, Lock, Unlock,
+  PictureInPicture2, Lock, Unlock, RotateCcw,
 } from "lucide-react";
 import { Slider } from "@/components/ui/slider";
 import { useUpdateProgress } from "@workspace/api-client-react";
@@ -30,7 +30,6 @@ function readPlaylist(key: string): Playlist | null {
     const raw = sessionStorage.getItem(key);
     if (!raw) return null;
     const parsed = JSON.parse(raw);
-    // channelPlaylist uses 'channels', vodPlaylist uses 'items' — normalize
     if (parsed.channels && !parsed.items) parsed.items = parsed.channels;
     if (!Array.isArray(parsed.items)) return null;
     return parsed as Playlist;
@@ -38,8 +37,6 @@ function readPlaylist(key: string): Playlist | null {
 }
 
 type SkipFlash = { side: "left" | "right"; count: number } | null;
-
-// ── Seek-drag flash ───────────────────────────────────────────────────────────
 type SeekHint = { delta: number } | null;
 
 export default function PlayerPage() {
@@ -47,7 +44,6 @@ export default function PlayerPage() {
   const videoRef = useRef<HTMLVideoElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
 
-  // Read initial values from URL params (only on mount)
   const searchParams = new URLSearchParams(window.location.search);
   const initUrl   = searchParams.get("url") || "";
   const initTitle = searchParams.get("title") || "Unknown Content";
@@ -59,9 +55,6 @@ export default function PlayerPage() {
   const { skipSeconds } = useSkipDuration();
   const { checkLock, LockDialog } = useLockGate();
 
-  // ── Active stream (updated in-place when navigating prev/next) ────────────
-  // Wouter doesn't re-render on query-string-only changes, so we use state
-  // instead of reading from window.location.search on every render.
   const [currentUrl, setCurrentUrl]     = useState(initUrl);
   const [currentTitle, setCurrentTitle] = useState(initTitle);
 
@@ -72,7 +65,7 @@ export default function PlayerPage() {
     const key = type === "channel" ? "channelPlaylist" : "vodPlaylist";
     const pl = readPlaylist(key);
     setPlaylist(pl);
-  }, [type]); // runs once on mount; goToItem updates playlist state directly
+  }, [type]);
 
   const prevItem = playlist && playlist.currentIndex > 0
     ? playlist.items[playlist.currentIndex - 1] : null;
@@ -82,101 +75,222 @@ export default function PlayerPage() {
   const goToItem = useCallback((item: PlaylistItem, newIndex: number) => {
     if (!playlist) return;
     checkLock(item.accountId, () => {
-      // Update playlist index in state (no navigation needed)
       const updated = { items: playlist.items, currentIndex: newIndex };
       setPlaylist(updated);
-      // Persist for page refresh
       const key = type === "channel" ? "channelPlaylist" : "vodPlaylist";
       sessionStorage.setItem(key, JSON.stringify(updated));
-      // Swap the active stream in-place — triggers HLS reload via useEffect
       setCurrentUrl(item.streamUrl);
       setCurrentTitle(item.name);
     });
   }, [playlist, type, checkLock]);
 
   // ── Player state ──────────────────────────────────────────────────────────
-  const [isPlaying, setIsPlaying]     = useState(true);
-  const [volume, setVolume]           = useState(1);
-  const [isMuted, setIsMuted]         = useState(false);
-  const [progress, setProgress]       = useState(0);
-  const [duration, setDuration]       = useState(0);
-  const [isFullscreen, setIsFullscreen] = useState(false);
-  const [showControls, setShowControls] = useState(true);
-  const [isBuffering, setIsBuffering] = useState(true);
-  const [error, setError]             = useState<string | null>(null);
-  const [isPiP, setIsPiP]             = useState(false);
-  const [isLocked, setIsLocked]       = useState(false);
-  const [skipFlash, setSkipFlash]     = useState<SkipFlash>(null);
-  const [seekHint, setSeekHint]       = useState<SeekHint>(null);
+  const [isPlaying, setIsPlaying]         = useState(true);
+  const [volume, setVolume]               = useState(1);
+  const [isMuted, setIsMuted]             = useState(false);
+  const [progress, setProgress]           = useState(0);
+  const [duration, setDuration]           = useState(0);
+  const [isFullscreen, setIsFullscreen]   = useState(false);
+  const [showControls, setShowControls]   = useState(true);
+  const [isBuffering, setIsBuffering]     = useState(true);
+  const [error, setError]                 = useState<string | null>(null);
+  const [isPiP, setIsPiP]                 = useState(false);
+  const [isLocked, setIsLocked]           = useState(false);
+  const [skipFlash, setSkipFlash]         = useState<SkipFlash>(null);
+  const [seekHint, setSeekHint]           = useState<SeekHint>(null);
 
-  const controlsTimeoutRef  = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const skipFlashTimerRef   = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const seekHintTimerRef    = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const lastSavedProgressRef = useRef(0);
+  // ── Mobile-specific state ─────────────────────────────────────────────────
+  const [isMobile, setIsMobile]             = useState(() => window.innerWidth < 640);
+  const [isPortrait, setIsPortrait]         = useState(() => window.innerHeight > window.innerWidth);
+  const [isAutoplayBlocked, setIsAutoplayBlocked] = useState(false);
+  const [showRetry, setShowRetry]           = useState(false);
+  const [showLandscapeHint, setShowLandscapeHint] = useState(false);
+
+  const controlsTimeoutRef    = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const skipFlashTimerRef     = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const seekHintTimerRef      = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const bufferingTimeoutRef   = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const landscapeHintTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const lastSavedProgressRef  = useRef(0);
   const lastTapRef = useRef<{ time: number; side: "left" | "right" } | null>(null);
   const touchStartRef = useRef<{ x: number; y: number } | null>(null);
 
   const updateProgressMutation = useUpdateProgress();
+
+  // ── Mobile / orientation detection ────────────────────────────────────────
+  useEffect(() => {
+    const update = () => {
+      setIsMobile(window.innerWidth < 640);
+      setIsPortrait(window.innerHeight > window.innerWidth);
+    };
+    window.addEventListener("resize", update);
+    window.addEventListener("orientationchange", update);
+    return () => {
+      window.removeEventListener("resize", update);
+      window.removeEventListener("orientationchange", update);
+    };
+  }, []);
+
+  // ── Landscape hint (show once when mobile + portrait + playing) ───────────
+  useEffect(() => {
+    if (!isMobile || !isPortrait || !isPlaying || isFullscreen) return;
+    if (landscapeHintTimerRef.current) return; // already shown
+    const t = setTimeout(() => {
+      setShowLandscapeHint(true);
+      landscapeHintTimerRef.current = setTimeout(() => setShowLandscapeHint(false), 4000);
+    }, 2000);
+    return () => clearTimeout(t);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isPlaying]); // only trigger when playback starts
+
+  // ── Retry playback ────────────────────────────────────────────────────────
+  const retryPlayback = useCallback(() => {
+    setShowRetry(false);
+    setError(null);
+    setIsBuffering(true);
+    setIsAutoplayBlocked(false);
+    // Force re-trigger HLS effect by toggling URL
+    const url = currentUrl;
+    setCurrentUrl("");
+    setTimeout(() => setCurrentUrl(url), 50);
+  }, [currentUrl]);
 
   // ── HLS / native ─────────────────────────────────────────────────────────
   useEffect(() => {
     if (!currentUrl || !videoRef.current) return;
     const video = videoRef.current;
     let hls: Hls | null = null;
-    setIsBuffering(true); setError(null); setProgress(0); setDuration(0);
+    setIsBuffering(true);
+    setError(null);
+    setProgress(0);
+    setDuration(0);
+    setShowRetry(false);
+    setIsAutoplayBlocked(false);
 
-    if (Hls.isSupported() && (currentUrl.includes(".m3u8") || currentUrl.includes("/hls/"))) {
-      hls = new Hls({ enableWorker: true, lowLatencyMode: true, backBufferLength: 90 });
-      hls.loadSource(currentUrl);
-      hls.attachMedia(video);
-      hls.on(Hls.Events.MANIFEST_PARSED, () => video.play().catch(() => {}));
-      hls.on(Hls.Events.ERROR, (_, data) => {
-        if (data.fatal) {
-          if (data.type === Hls.ErrorTypes.NETWORK_ERROR) hls?.startLoad();
-          else if (data.type === Hls.ErrorTypes.MEDIA_ERROR) hls?.recoverMediaError();
-          else { hls?.destroy(); setError("Fatal playback error."); }
+    const tryPlay = () => {
+      video.play().catch((err: Error) => {
+        if (err.name === "NotAllowedError") {
+          // Autoplay blocked — show tap-to-play
+          setIsAutoplayBlocked(true);
+          setIsBuffering(false);
         }
       });
-    } else if (video.canPlayType("application/vnd.apple.mpegurl") || currentUrl.includes(".mp4") || currentUrl.includes(".mkv")) {
+    };
+
+    if (Hls.isSupported() && (currentUrl.includes(".m3u8") || currentUrl.includes("/hls/"))) {
+      hls = new Hls({
+        enableWorker: true,
+        lowLatencyMode: true,
+        backBufferLength: 30,
+        maxBufferLength: 20,         // smaller buffer for mobile
+        maxMaxBufferLength: 40,
+        maxBufferSize: 20 * 1000 * 1000,
+        fragLoadingMaxRetry: 4,
+        manifestLoadingMaxRetry: 3,
+        levelLoadingMaxRetry: 3,
+      });
+      hls.loadSource(currentUrl);
+      hls.attachMedia(video);
+      hls.on(Hls.Events.MANIFEST_PARSED, tryPlay);
+      hls.on(Hls.Events.ERROR, (_, data) => {
+        if (data.fatal) {
+          if (data.type === Hls.ErrorTypes.NETWORK_ERROR) {
+            hls?.startLoad();
+          } else if (data.type === Hls.ErrorTypes.MEDIA_ERROR) {
+            hls?.recoverMediaError();
+          } else {
+            // Fatal — try native <video src> fallback
+            hls?.destroy();
+            hls = null;
+            video.src = currentUrl;
+            video.load();
+            const onMeta = () => tryPlay();
+            video.addEventListener("loadedmetadata", onMeta, { once: true });
+            video.addEventListener("error", () => setError("Failed to load stream."), { once: true });
+          }
+        }
+      });
+    } else if (
+      video.canPlayType("application/vnd.apple.mpegurl") ||
+      currentUrl.includes(".mp4") ||
+      currentUrl.includes(".mkv")
+    ) {
+      // Native HLS (iOS Safari) or direct video file
       video.src = currentUrl;
-      video.addEventListener("loadedmetadata", () => video.play().catch(() => {}));
+      video.load();
+      video.addEventListener("loadedmetadata", tryPlay, { once: true });
     } else {
       setError("Video format not supported in this browser.");
     }
-    return () => { hls?.destroy(); video.removeAttribute("src"); video.load(); };
+
+    return () => {
+      hls?.destroy();
+      video.removeAttribute("src");
+      video.load();
+    };
   }, [currentUrl]);
 
   // ── Video events ──────────────────────────────────────────────────────────
   useEffect(() => {
     const video = videoRef.current;
     if (!video) return;
-    const onPlay      = () => setIsPlaying(true);
+
+    const clearBufTimeout = () => {
+      if (bufferingTimeoutRef.current) {
+        clearTimeout(bufferingTimeoutRef.current);
+        bufferingTimeoutRef.current = null;
+      }
+    };
+
+    const onPlay      = () => { setIsPlaying(true); setIsAutoplayBlocked(false); };
     const onPause     = () => setIsPlaying(false);
     const onTimeUpdate = () => {
       setProgress(video.currentTime);
       if (itemId && type !== "channel" && video.currentTime - lastSavedProgressRef.current > 10) {
         lastSavedProgressRef.current = video.currentTime;
-        updateProgressMutation.mutate({ itemType: type, itemId, data: { positionSeconds: Math.floor(video.currentTime), durationSeconds: Math.floor(video.duration || 0) } });
+        updateProgressMutation.mutate({
+          itemType: type, itemId,
+          data: { positionSeconds: Math.floor(video.currentTime), durationSeconds: Math.floor(video.duration || 0) },
+        });
       }
     };
     const onDuration  = () => setDuration(video.duration);
-    const onWaiting   = () => setIsBuffering(true);
-    const onPlaying   = () => setIsBuffering(false);
-    const onError     = () => setError("Failed to load media stream.");
+    const onWaiting   = () => {
+      setIsBuffering(true);
+      clearBufTimeout();
+      // Show retry button after 15 seconds of continuous buffering
+      bufferingTimeoutRef.current = setTimeout(() => setShowRetry(true), 15000);
+    };
+    const onPlaying   = () => {
+      setIsBuffering(false);
+      setShowRetry(false);
+      setIsAutoplayBlocked(false);
+      clearBufTimeout();
+    };
+    const onError     = () => { setError("Failed to load media stream."); clearBufTimeout(); };
     const onEnterPiP  = () => setIsPiP(true);
     const onLeavePiP  = () => setIsPiP(false);
 
-    video.addEventListener("play", onPlay); video.addEventListener("pause", onPause);
-    video.addEventListener("timeupdate", onTimeUpdate); video.addEventListener("durationchange", onDuration);
-    video.addEventListener("waiting", onWaiting); video.addEventListener("playing", onPlaying);
+    video.addEventListener("play", onPlay);
+    video.addEventListener("pause", onPause);
+    video.addEventListener("timeupdate", onTimeUpdate);
+    video.addEventListener("durationchange", onDuration);
+    video.addEventListener("waiting", onWaiting);
+    video.addEventListener("playing", onPlaying);
     video.addEventListener("error", onError);
-    video.addEventListener("enterpictureinpicture", onEnterPiP); video.addEventListener("leavepictureinpicture", onLeavePiP);
+    video.addEventListener("enterpictureinpicture", onEnterPiP);
+    video.addEventListener("leavepictureinpicture", onLeavePiP);
     return () => {
-      video.removeEventListener("play", onPlay); video.removeEventListener("pause", onPause);
-      video.removeEventListener("timeupdate", onTimeUpdate); video.removeEventListener("durationchange", onDuration);
-      video.removeEventListener("waiting", onWaiting); video.removeEventListener("playing", onPlaying);
+      clearBufTimeout();
+      video.removeEventListener("play", onPlay);
+      video.removeEventListener("pause", onPause);
+      video.removeEventListener("timeupdate", onTimeUpdate);
+      video.removeEventListener("durationchange", onDuration);
+      video.removeEventListener("waiting", onWaiting);
+      video.removeEventListener("playing", onPlaying);
       video.removeEventListener("error", onError);
-      video.removeEventListener("enterpictureinpicture", onEnterPiP); video.removeEventListener("leavepictureinpicture", onLeavePiP);
+      video.removeEventListener("enterpictureinpicture", onEnterPiP);
+      video.removeEventListener("leavepictureinpicture", onLeavePiP);
     };
   }, [itemId, type]);
 
@@ -184,7 +298,10 @@ export default function PlayerPage() {
   useEffect(() => () => {
     const video = videoRef.current;
     if (itemId && type !== "channel" && video && video.currentTime > 0)
-      updateProgressMutation.mutate({ itemType: type, itemId, data: { positionSeconds: Math.floor(video.currentTime), durationSeconds: Math.floor(video.duration || 0) } });
+      updateProgressMutation.mutate({
+        itemType: type, itemId,
+        data: { positionSeconds: Math.floor(video.currentTime), durationSeconds: Math.floor(video.duration || 0) },
+      });
   }, [itemId, type]);
 
   // ── Fullscreen ────────────────────────────────────────────────────────────
@@ -232,7 +349,13 @@ export default function PlayerPage() {
   // ── Actions ───────────────────────────────────────────────────────────────
   const togglePlay = () => {
     const v = videoRef.current;
-    if (v) { if (isPlaying) v.pause(); else v.play(); }
+    if (!v) return;
+    if (isAutoplayBlocked || (!isPlaying && v.paused)) {
+      v.play().catch(() => {});
+      setIsAutoplayBlocked(false);
+    } else {
+      v.pause();
+    }
   };
   const handleSeek = (value: number[]) => {
     if (videoRef.current) { videoRef.current.currentTime = value[0]; setProgress(value[0]); }
@@ -245,12 +368,23 @@ export default function PlayerPage() {
     if (videoRef.current) { const m = !isMuted; setIsMuted(m); videoRef.current.volume = m ? 0 : volume; }
   };
   const toggleFullscreen = async () => {
-    if (!document.fullscreenElement) await (containerRef.current || document.documentElement).requestFullscreen();
-    else await document.exitFullscreen();
+    if (!document.fullscreenElement) {
+      await (containerRef.current || document.documentElement).requestFullscreen();
+      // On mobile, try to lock landscape
+      try {
+        await (screen.orientation as any).lock?.("landscape");
+      } catch {}
+    } else {
+      await document.exitFullscreen();
+      try { screen.orientation.unlock?.(); } catch {}
+    }
   };
   const togglePiP = async () => {
     const v = videoRef.current; if (!v) return;
-    try { if (document.pictureInPictureElement) await document.exitPictureInPicture(); else await v.requestPictureInPicture(); } catch {}
+    try {
+      if (document.pictureInPictureElement) await document.exitPictureInPicture();
+      else await v.requestPictureInPicture();
+    } catch {}
   };
   const toggleLock = () => {
     setIsLocked(prev => {
@@ -260,9 +394,15 @@ export default function PlayerPage() {
     });
   };
 
-  // ── Tap handler (single vs double-tap) ───────────────────────────────────
+  // ── Tap handler ───────────────────────────────────────────────────────────
   const handleScreenTap = useCallback((e: React.MouseEvent | React.TouchEvent) => {
     if (isLocked) return;
+    // If autoplay blocked, first tap plays
+    if (isAutoplayBlocked) {
+      videoRef.current?.play().catch(() => {});
+      setIsAutoplayBlocked(false);
+      return;
+    }
     const container = containerRef.current;
     if (!container) return;
     const rect = container.getBoundingClientRect();
@@ -274,7 +414,6 @@ export default function PlayerPage() {
     const last = lastTapRef.current;
 
     if (last && now - last.time < 300 && last.side === side) {
-      // Double-tap → skip
       lastTapRef.current = null;
       doSkip(side);
     } else {
@@ -282,13 +421,12 @@ export default function PlayerPage() {
       setTimeout(() => {
         if (lastTapRef.current && lastTapRef.current.time === now) {
           lastTapRef.current = null;
-          // Single-tap → toggle controls / play
           if (showControls) setShowControls(false);
           else resetControlsTimer();
         }
       }, 300);
     }
-  }, [isLocked, doSkip, showControls, resetControlsTimer]);
+  }, [isLocked, isAutoplayBlocked, doSkip, showControls, resetControlsTimer]);
 
   // ── Swipe-to-seek (VOD only) ──────────────────────────────────────────────
   const handleTouchStart = useCallback((e: React.TouchEvent) => {
@@ -303,21 +441,14 @@ export default function PlayerPage() {
     const dx = t.clientX - touchStartRef.current.x;
     const dy = t.clientY - touchStartRef.current.y;
     touchStartRef.current = null;
-
-    // Must be horizontal swipe (>50px and more horizontal than vertical)
     if (Math.abs(dx) < 50 || Math.abs(dx) <= Math.abs(dy)) return;
-
     const video = videoRef.current;
     if (!video || !duration || !isFinite(duration)) return;
-
-    // Map swipe distance to seek: full screen width = full video duration / 4
     const containerW = containerRef.current?.offsetWidth || 400;
     const seekDelta = (dx / containerW) * (duration / 4);
     const newTime = Math.max(0, Math.min(video.currentTime + seekDelta, duration));
     video.currentTime = newTime;
     setProgress(newTime);
-
-    // Show hint
     if (seekHintTimerRef.current) clearTimeout(seekHintTimerRef.current);
     setSeekHint({ delta: seekDelta });
     seekHintTimerRef.current = setTimeout(() => setSeekHint(null), 700);
@@ -334,18 +465,23 @@ export default function PlayerPage() {
 
   // ── Style helpers ─────────────────────────────────────────────────────────
   const ctrlBtn = (active = false): React.CSSProperties => ({
-    width: 44, height: 44, borderRadius: "50%", display: "flex", alignItems: "center", justifyContent: "center",
+    width: isMobile ? 40 : 44, height: isMobile ? 40 : 44,
+    borderRadius: "50%", display: "flex", alignItems: "center", justifyContent: "center",
     background: active ? "hsl(var(--primary))" : "rgba(0,0,0,0.45)", backdropFilter: "blur(8px)",
     border: `1px solid ${active ? "hsl(var(--primary))" : "rgba(255,255,255,0.15)"}`,
     color: "white", cursor: "pointer", transition: "all 0.2s", flexShrink: 0,
   });
 
-  const navBtn = (disabled: boolean, showName = false, name = ""): React.CSSProperties => ({
+  // On mobile for Live, prev/next shows ONLY icon (no channel name text)
+  const showNavLabel = isLive && !isMobile;
+
+  const navBtn = (disabled: boolean, showName = false, _name = ""): React.CSSProperties => ({
     display: "flex", alignItems: "center", gap: showName ? 8 : 0,
     padding: showName ? "6px 14px 6px 8px" : "0",
     borderRadius: showName ? 999 : "50%",
-    width: showName ? "auto" : 44, height: showName ? "auto" : 44,
-    minHeight: 44,
+    width: showName ? "auto" : (isMobile ? 40 : 44),
+    height: showName ? "auto" : (isMobile ? 40 : 44),
+    minHeight: isMobile ? 40 : 44,
     background: disabled ? "rgba(0,0,0,0.25)" : "rgba(0,0,0,0.55)",
     backdropFilter: "blur(10px)",
     border: "1px solid rgba(255,255,255,0.15)",
@@ -355,6 +491,11 @@ export default function PlayerPage() {
     justifyContent: "center",
   });
 
+  // Safe-area-aware padding
+  const safeTop    = "max(20px, env(safe-area-inset-top))";
+  const safeBottom = "max(20px, env(safe-area-inset-bottom))";
+  const safeSide   = "max(16px, env(safe-area-inset-left))";
+
   return (
     <div
       ref={containerRef}
@@ -362,11 +503,18 @@ export default function PlayerPage() {
       onMouseMove={resetControlsTimer}
       onMouseLeave={() => isPlaying && !isLocked && setShowControls(false)}
     >
-      {/* Lock dialog — shown when next/prev requires PIN */}
+      {/* Lock dialog */}
       {LockDialog}
 
       {/* Video */}
-      <video ref={videoRef} style={{ width: "100%", height: "100%", objectFit: "contain" }} autoPlay playsInline />
+      <video
+        ref={videoRef}
+        style={{ width: "100%", height: "100%", objectFit: "contain" }}
+        autoPlay
+        playsInline
+        webkit-playsinline=""
+        x5-playsinline=""
+      />
 
       {/* Gesture overlay */}
       <div
@@ -396,15 +544,14 @@ export default function PlayerPage() {
         </div>
       )}
 
-      {/* Seek hint (swipe feedback) */}
+      {/* Seek hint */}
       {seekHint && (
         <div style={{
           position: "absolute", top: "50%", left: "50%", transform: "translate(-50%,-50%)",
           padding: "10px 20px", borderRadius: 12,
           background: "rgba(0,0,0,0.7)", backdropFilter: "blur(8px)",
           border: "1px solid rgba(255,255,255,0.2)",
-          zIndex: 16, pointerEvents: "none",
-          animation: "fadeIn 0.15s ease",
+          zIndex: 16, pointerEvents: "none", animation: "fadeIn 0.15s ease",
         }}>
           <span style={{ color: "white", fontSize: 16, fontWeight: 700 }}>
             {seekHint.delta >= 0 ? "▶" : "◀"} {formatTime(progress)}
@@ -412,23 +559,80 @@ export default function PlayerPage() {
         </div>
       )}
 
-      {/* Buffering */}
-      {isBuffering && !error && (
-        <div style={{ position: "absolute", inset: 0, display: "flex", alignItems: "center", justifyContent: "center", pointerEvents: "none", zIndex: 20 }}>
+      {/* Buffering spinner + optional retry */}
+      {isBuffering && !error && !isAutoplayBlocked && (
+        <div style={{ position: "absolute", inset: 0, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", pointerEvents: showRetry ? "auto" : "none", zIndex: 20, gap: 20 }}>
           <Loader2 style={{ width: 56, height: 56, color: "hsl(var(--primary))", animation: "spin 1s linear infinite" }} />
+          {showRetry && (
+            <button
+              onClick={retryPlayback}
+              style={{
+                display: "flex", alignItems: "center", gap: 8,
+                padding: "10px 24px", borderRadius: 10,
+                background: "rgba(255,255,255,0.12)", border: "1px solid rgba(255,255,255,0.25)",
+                color: "white", cursor: "pointer", fontSize: 14, fontWeight: 600,
+                backdropFilter: "blur(8px)",
+              }}
+            >
+              <RotateCcw style={{ width: 16, height: 16 }} />
+              Retry
+            </button>
+          )}
+        </div>
+      )}
+
+      {/* Autoplay blocked — tap to play */}
+      {isAutoplayBlocked && !error && (
+        <div
+          style={{ position: "absolute", inset: 0, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", zIndex: 20, gap: 16, cursor: "pointer" }}
+          onClick={() => { videoRef.current?.play().catch(() => {}); setIsAutoplayBlocked(false); }}
+        >
+          <div style={{
+            width: 80, height: 80, borderRadius: "50%",
+            background: "hsl(var(--primary))", boxShadow: "0 0 40px rgba(225,29,72,0.7)",
+            display: "flex", alignItems: "center", justifyContent: "center",
+            animation: "pulse 1.5s ease-in-out infinite",
+          }}>
+            <Play style={{ width: 36, height: 36, color: "white", marginLeft: 4 }} />
+          </div>
+          <span style={{ color: "rgba(255,255,255,0.85)", fontSize: 15, fontWeight: 600, textShadow: "0 2px 8px rgba(0,0,0,0.8)" }}>
+            Tap to Play
+          </span>
         </div>
       )}
 
       {/* Error */}
       {error && (
         <div style={{ position: "absolute", inset: 0, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", background: "rgba(0,0,0,0.8)", zIndex: 50 }}>
-          <div style={{ padding: 28, borderRadius: 16, background: "rgba(220,38,38,0.15)", border: "1px solid rgba(220,38,38,0.4)", textAlign: "center", maxWidth: 380 }}>
+          <div style={{ padding: 28, borderRadius: 16, background: "rgba(220,38,38,0.15)", border: "1px solid rgba(220,38,38,0.4)", textAlign: "center", maxWidth: 380, margin: "0 16px" }}>
             <h3 style={{ fontSize: 20, fontWeight: 700, color: "white", marginBottom: 8 }}>Playback Error</h3>
             <p style={{ color: "#ccc", marginBottom: 20 }}>{error}</p>
-            <button onClick={() => navigate(fromPage)} style={{ display: "inline-flex", alignItems: "center", gap: 8, padding: "10px 20px", borderRadius: 10, background: "rgba(255,255,255,0.1)", border: "1px solid rgba(255,255,255,0.2)", color: "white", cursor: "pointer", fontSize: 14, fontWeight: 600 }}>
-              <ArrowLeft style={{ width: 16, height: 16 }} /> Go Back
-            </button>
+            <div style={{ display: "flex", gap: 12, justifyContent: "center", flexWrap: "wrap" }}>
+              <button onClick={retryPlayback} style={{ display: "inline-flex", alignItems: "center", gap: 8, padding: "10px 20px", borderRadius: 10, background: "hsl(var(--primary))", border: "none", color: "white", cursor: "pointer", fontSize: 14, fontWeight: 600 }}>
+                <RotateCcw style={{ width: 16, height: 16 }} /> Retry
+              </button>
+              <button onClick={() => navigate(fromPage)} style={{ display: "inline-flex", alignItems: "center", gap: 8, padding: "10px 20px", borderRadius: 10, background: "rgba(255,255,255,0.1)", border: "1px solid rgba(255,255,255,0.2)", color: "white", cursor: "pointer", fontSize: 14, fontWeight: 600 }}>
+                <ArrowLeft style={{ width: 16, height: 16 }} /> Go Back
+              </button>
+            </div>
           </div>
+        </div>
+      )}
+
+      {/* Landscape hint toast (mobile portrait only) */}
+      {showLandscapeHint && isMobile && isPortrait && (
+        <div style={{
+          position: "absolute", bottom: 100, left: "50%", transform: "translateX(-50%)",
+          display: "flex", alignItems: "center", gap: 8,
+          padding: "10px 18px", borderRadius: 999,
+          background: "rgba(0,0,0,0.75)", backdropFilter: "blur(10px)",
+          border: "1px solid rgba(255,255,255,0.15)",
+          zIndex: 25, pointerEvents: "none",
+          animation: "fadeIn 0.3s ease",
+          whiteSpace: "nowrap",
+        }}>
+          <span style={{ fontSize: 18 }}>📱</span>
+          <span style={{ color: "white", fontSize: 13, fontWeight: 600 }}>Rotate for better view</span>
         </div>
       )}
 
@@ -447,7 +651,10 @@ export default function PlayerPage() {
           position: "absolute", inset: 0,
           background: "linear-gradient(to top, rgba(0,0,0,0.9) 0%, transparent 45%, rgba(0,0,0,0.5) 100%)",
           display: "flex", flexDirection: "column", justifyContent: "space-between",
-          padding: 20,
+          paddingTop: safeTop,
+          paddingBottom: safeBottom,
+          paddingLeft: safeSide,
+          paddingRight: safeSide,
           opacity: showControls ? 1 : 0,
           pointerEvents: showControls ? "auto" : "none",
           transition: "opacity 0.3s ease",
@@ -458,10 +665,10 @@ export default function PlayerPage() {
         {/* Header */}
         <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
           <button onClick={() => navigate(fromPage)} style={ctrlBtn()}>
-            <ArrowLeft style={{ width: 20, height: 20 }} />
+            <ArrowLeft style={{ width: isMobile ? 18 : 20, height: isMobile ? 18 : 20 }} />
           </button>
           <div style={{ flex: 1, minWidth: 0 }}>
-            <h2 style={{ color: "white", fontWeight: 700, fontSize: 18, overflow: "hidden", whiteSpace: "nowrap", textOverflow: "ellipsis", textShadow: "0 2px 8px rgba(0,0,0,0.8)", margin: 0 }}>{currentTitle}</h2>
+            <h2 style={{ color: "white", fontWeight: 700, fontSize: isMobile ? 15 : 18, overflow: "hidden", whiteSpace: "nowrap", textOverflow: "ellipsis", textShadow: "0 2px 8px rgba(0,0,0,0.8)", margin: 0 }}>{currentTitle}</h2>
             <div style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 4 }}>
               {isLive && (
                 <span style={{ display: "inline-flex", alignItems: "center", gap: 4, padding: "2px 8px", borderRadius: 4, background: "hsl(var(--primary))", color: "white", fontSize: 11, fontWeight: 700, letterSpacing: 1, boxShadow: "0 0 10px rgba(225,29,72,0.8)" }}>
@@ -482,11 +689,10 @@ export default function PlayerPage() {
         </div>
 
         {/* Bottom area */}
-        <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+        <div style={{ display: "flex", flexDirection: "column", gap: isMobile ? 8 : 10 }}>
 
-          {/* ── Seek bar (always visible) ── */}
+          {/* Seek bar */}
           {isLive ? (
-            /* Live: static bar */
             <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
               <div style={{ flex: 1, height: 4, background: "rgba(255,255,255,0.15)", borderRadius: 2, overflow: "hidden", position: "relative" }}>
                 <div style={{ position: "absolute", inset: 0, background: "hsl(var(--primary))", borderRadius: 2 }} />
@@ -497,7 +703,6 @@ export default function PlayerPage() {
               </span>
             </div>
           ) : (
-            /* VOD: draggable slider */
             <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
               <span style={{ color: "rgba(255,255,255,0.8)", fontSize: 12, fontWeight: 500, fontVariantNumeric: "tabular-nums", whiteSpace: "nowrap" }}>{formatTime(progress)}</span>
               <div style={{ flex: 1 }}>
@@ -511,53 +716,64 @@ export default function PlayerPage() {
             </div>
           )}
 
-          {/* ── Main controls row ── */}
+          {/* Main controls row */}
           <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
 
-            {/* Left: volume */}
+            {/* Left: volume (hide slider on mobile) */}
             <div style={{ display: "flex", alignItems: "center", gap: 8, flex: 1 }}>
               <button onClick={toggleMute} style={ctrlBtn()}>
                 {isMuted || volume === 0 ? <VolumeX style={{ width: 18, height: 18 }} /> : <Volume2 style={{ width: 18, height: 18 }} />}
               </button>
-              <div style={{ width: 72 }}>
-                <Slider value={[isMuted ? 0 : volume]} max={1} step={0.01}
-                  className="cursor-pointer [&>span:first-child]:bg-white/30 [&_[role=slider]]:bg-white [&_[role=slider]]:border-white [&_[role=slider]]:w-3 [&_[role=slider]]:h-3"
-                  onValueChange={handleVolume}
-                />
-              </div>
+              {/* Volume slider — hidden on mobile (use hardware buttons) */}
+              {!isMobile && (
+                <div style={{ width: 72 }}>
+                  <Slider value={[isMuted ? 0 : volume]} max={1} step={0.01}
+                    className="cursor-pointer [&>span:first-child]:bg-white/30 [&_[role=slider]]:bg-white [&_[role=slider]]:border-white [&_[role=slider]]:w-3 [&_[role=slider]]:h-3"
+                    onValueChange={handleVolume}
+                  />
+                </div>
+              )}
             </div>
 
             {/* Center: prev / play-pause / next */}
-            <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
+            <div style={{ display: "flex", alignItems: "center", gap: isMobile ? 8 : 12 }}>
               {/* ◀ Prev */}
               <button
-                style={navBtn(!prevItem, isLive, prevItem?.name)}
+                style={navBtn(!prevItem, showNavLabel, prevItem?.name ?? "")}
                 disabled={!prevItem}
                 onClick={() => prevItem && goToItem(prevItem, playlist!.currentIndex - 1)}
                 title={prevItem ? prevItem.name : "No previous"}
               >
                 <SkipBack style={{ width: 18, height: 18, flexShrink: 0 }} />
-                {isLive && prevItem && (
-                  <span style={{ fontSize: 11, fontWeight: 600, overflow: "hidden", whiteSpace: "nowrap", textOverflow: "ellipsis", maxWidth: 100 }}>
+                {showNavLabel && prevItem && (
+                  <span style={{ fontSize: 11, fontWeight: 600, overflow: "hidden", whiteSpace: "nowrap", textOverflow: "ellipsis", maxWidth: 80 }}>
                     {prevItem.name}
                   </span>
                 )}
               </button>
 
               {/* ⏸ Play/Pause */}
-              <button onClick={togglePlay} style={{ width: 60, height: 60, borderRadius: "50%", display: "flex", alignItems: "center", justifyContent: "center", background: "hsl(var(--primary))", boxShadow: "0 0 20px rgba(225,29,72,0.6)", color: "white", cursor: "pointer", border: "none", flexShrink: 0 }}>
-                {isPlaying ? <Pause style={{ width: 26, height: 26 }} /> : <Play style={{ width: 26, height: 26, marginLeft: 3 }} />}
+              <button
+                onClick={togglePlay}
+                style={{ width: isMobile ? 52 : 60, height: isMobile ? 52 : 60, borderRadius: "50%", display: "flex", alignItems: "center", justifyContent: "center", background: "hsl(var(--primary))", boxShadow: "0 0 20px rgba(225,29,72,0.6)", color: "white", cursor: "pointer", border: "none", flexShrink: 0 }}
+              >
+                {isAutoplayBlocked
+                  ? <Play style={{ width: isMobile ? 22 : 26, height: isMobile ? 22 : 26, marginLeft: 3 }} />
+                  : isPlaying
+                    ? <Pause style={{ width: isMobile ? 22 : 26, height: isMobile ? 22 : 26 }} />
+                    : <Play style={{ width: isMobile ? 22 : 26, height: isMobile ? 22 : 26, marginLeft: 3 }} />
+                }
               </button>
 
               {/* ▶ Next */}
               <button
-                style={navBtn(!nextItem, isLive, nextItem?.name)}
+                style={navBtn(!nextItem, showNavLabel, nextItem?.name ?? "")}
                 disabled={!nextItem}
                 onClick={() => nextItem && goToItem(nextItem, playlist!.currentIndex + 1)}
                 title={nextItem ? nextItem.name : "No next"}
               >
-                {isLive && nextItem && (
-                  <span style={{ fontSize: 11, fontWeight: 600, overflow: "hidden", whiteSpace: "nowrap", textOverflow: "ellipsis", maxWidth: 100 }}>
+                {showNavLabel && nextItem && (
+                  <span style={{ fontSize: 11, fontWeight: 600, overflow: "hidden", whiteSpace: "nowrap", textOverflow: "ellipsis", maxWidth: 80 }}>
                     {nextItem.name}
                   </span>
                 )}
@@ -567,7 +783,7 @@ export default function PlayerPage() {
 
             {/* Right: PiP + fullscreen */}
             <div style={{ display: "flex", alignItems: "center", gap: 8, flex: 1, justifyContent: "flex-end" }}>
-              {pipSupported && (
+              {pipSupported && !isMobile && (
                 <button onClick={togglePiP} style={ctrlBtn(isPiP)} title={isPiP ? "Exit PiP" : "Picture-in-Picture"}>
                   <PictureInPicture2 style={{ width: 18, height: 18 }} />
                 </button>
@@ -586,6 +802,7 @@ export default function PlayerPage() {
       <style>{`
         @keyframes fadeIn { from { opacity: 0; transform: scale(0.92); } to { opacity: 1; transform: scale(1); } }
         @keyframes pulse { 0%,100% { opacity:1; } 50% { opacity:0.4; } }
+        @keyframes spin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
       `}</style>
     </div>
   );
