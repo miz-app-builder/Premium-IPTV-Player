@@ -8,6 +8,10 @@
 
 export interface AccountUpdateInput {
   name?: string;
+  url?: string;
+  serverUrl?: string;
+  username?: string;
+  password?: string;
   isLocked?: boolean;
   isHidden?: boolean;
 }

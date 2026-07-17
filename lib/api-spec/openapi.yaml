@@ -826,6 +826,14 @@ components:
       properties:
         name:
           type: string
+        url:
+          type: string
+        serverUrl:
+          type: string
+        username:
+          type: string
+        password:
+          type: string
         isLocked:
           type: boolean
         isHidden:

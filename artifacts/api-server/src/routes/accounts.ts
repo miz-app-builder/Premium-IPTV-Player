@@ -79,25 +79,33 @@ router.get("/accounts/:id", async (req, res) => {
   res.json(formatAccount(account));
 });
 
-// PATCH /accounts/:id — update name / isLocked / isHidden
+// PATCH /accounts/:id — update name / url / serverUrl / username / password / isLocked / isHidden
 router.patch("/accounts/:id", async (req, res) => {
   const id = Number(req.params.id);
   if (isNaN(id)) { res.status(400).json({ error: "Invalid id" }); return; }
 
   const body = req.body as Record<string, unknown>;
   if (
-    (body.name !== undefined && (typeof body.name !== "string" || body.name.length < 1)) ||
-    (body.isLocked !== undefined && typeof body.isLocked !== "boolean") ||
-    (body.isHidden !== undefined && typeof body.isHidden !== "boolean")
+    (body.name       !== undefined && (typeof body.name !== "string" || body.name.length < 1)) ||
+    (body.url        !== undefined && typeof body.url !== "string") ||
+    (body.serverUrl  !== undefined && typeof body.serverUrl !== "string") ||
+    (body.username   !== undefined && typeof body.username !== "string") ||
+    (body.password   !== undefined && typeof body.password !== "string") ||
+    (body.isLocked   !== undefined && typeof body.isLocked !== "boolean") ||
+    (body.isHidden   !== undefined && typeof body.isHidden !== "boolean")
   ) {
     res.status(400).json({ error: "Invalid input" });
     return;
   }
 
   const updates: Partial<typeof accountsTable.$inferInsert> = {};
-  if (body.name !== undefined) updates.name = body.name as string;
-  if (body.isLocked !== undefined) updates.isLocked = body.isLocked as boolean;
-  if (body.isHidden !== undefined) updates.isHidden = body.isHidden as boolean;
+  if (body.name      !== undefined) updates.name      = body.name      as string;
+  if (body.url       !== undefined) updates.url       = body.url       as string;
+  if (body.serverUrl !== undefined) updates.serverUrl = body.serverUrl as string;
+  if (body.username  !== undefined) updates.username  = body.username  as string;
+  if (body.password  !== undefined) updates.password  = body.password  as string;
+  if (body.isLocked  !== undefined) updates.isLocked  = body.isLocked  as boolean;
+  if (body.isHidden  !== undefined) updates.isHidden  = body.isHidden  as boolean;
 
   if (Object.keys(updates).length === 0) {
     res.status(400).json({ error: "No fields to update" });

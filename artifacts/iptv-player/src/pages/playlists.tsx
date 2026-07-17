@@ -102,36 +102,102 @@ function PinDialog({ open, onOpenChange, title, description, confirmLabel = "Con
 }
 
 // ─── Edit Dialog ──────────────────────────────────────────────────────────────
-function EditDialog({ open, onOpenChange, account }: { open: boolean; onOpenChange: (o: boolean) => void; account: { id: number; name: string } | null }) {
-  const [name, setName] = useState(account?.name ?? "");
+function EditDialog({ open, onOpenChange, account }: { open: boolean; onOpenChange: (o: boolean) => void; account: Account | null }) {
+  const [name, setName]           = useState("");
+  const [url, setUrl]             = useState("");
+  const [serverUrl, setServerUrl] = useState("");
+  const [username, setUsername]   = useState("");
+  const [password, setPassword]   = useState("");
+
   const queryClient = useQueryClient();
   const { toast } = useToast();
-  useEffect(() => { setName(account?.name ?? ""); }, [account]);
+
+  useEffect(() => {
+    if (account) {
+      setName(account.name ?? "");
+      setUrl(account.url ?? "");
+      setServerUrl(account.serverUrl ?? "");
+      setUsername(account.username ?? "");
+      setPassword("");
+    }
+  }, [account]);
 
   const updateAccount = useUpdateAccount({
     mutation: {
       onSuccess: () => {
-        toast({ title: "Playlist renamed" });
+        toast({ title: "Playlist updated" });
         queryClient.invalidateQueries({ queryKey: getListAccountsQueryKey() });
         onOpenChange(false);
       },
     }
   });
 
+  const handleSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!account || !name.trim()) return;
+    const data: Record<string, unknown> = { name: name.trim() };
+    if (account.type === "m3u_url") {
+      if (url.trim()) data.url = url.trim();
+    } else if (account.type === "xtream") {
+      if (serverUrl.trim()) data.serverUrl = serverUrl.trim();
+      if (username.trim()) data.username = username.trim();
+      if (password)        data.password = password;
+    }
+    updateAccount.mutate({ id: account.id, data: data as Parameters<typeof updateAccount.mutate>[0]["data"] });
+  };
+
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-[400px]">
+      <DialogContent className="sm:max-w-[440px]">
         <DialogHeader>
-          <DialogTitle className="flex items-center gap-2"><Pencil className="w-5 h-5 text-primary" /> Edit Playlist Name</DialogTitle>
+          <DialogTitle className="flex items-center gap-2">
+            <Pencil className="w-5 h-5 text-primary" /> Edit Playlist
+          </DialogTitle>
+          <DialogDescription>
+            {account?.type === "m3u_url" && "M3U URL playlist"}
+            {account?.type === "xtream"  && "Xtream Codes playlist"}
+            {account?.type === "m3u_file" && "Local file playlist — only the name can be changed"}
+          </DialogDescription>
         </DialogHeader>
-        <form onSubmit={e => { e.preventDefault(); if (account && name.trim()) updateAccount.mutate({ id: account.id, data: { name: name.trim() } }); }} className="space-y-4 mt-2">
+
+        <form onSubmit={handleSubmit} className="space-y-4 mt-1">
+          {/* Name — always shown */}
           <div className="space-y-2">
             <Label>Friendly Name</Label>
-            <Input className="h-12 bg-secondary/50" value={name} onChange={e => setName(e.target.value)} placeholder="Playlist name" />
+            <Input className="h-11 bg-secondary/50" value={name} onChange={e => setName(e.target.value)} placeholder="Playlist name" />
           </div>
+
+          {/* M3U URL */}
+          {account?.type === "m3u_url" && (
+            <div className="space-y-2">
+              <Label className="flex items-center gap-2"><LinkIcon className="w-3.5 h-3.5" /> M3U URL</Label>
+              <Input className="h-11 bg-secondary/50 font-mono text-sm" value={url} onChange={e => setUrl(e.target.value)} placeholder="https://example.com/playlist.m3u" />
+            </div>
+          )}
+
+          {/* Xtream credentials */}
+          {account?.type === "xtream" && (
+            <>
+              <div className="space-y-2">
+                <Label className="flex items-center gap-2"><Server className="w-3.5 h-3.5" /> Server URL</Label>
+                <Input className="h-11 bg-secondary/50 font-mono text-sm" value={serverUrl} onChange={e => setServerUrl(e.target.value)} placeholder="http://server.com:8080" />
+              </div>
+              <div className="space-y-2">
+                <Label className="flex items-center gap-2"><User className="w-3.5 h-3.5" /> Username</Label>
+                <Input className="h-11 bg-secondary/50" value={username} onChange={e => setUsername(e.target.value)} placeholder="Username" />
+              </div>
+              <div className="space-y-2">
+                <Label>New Password <span className="text-muted-foreground text-xs">(leave blank to keep current)</span></Label>
+                <Input className="h-11 bg-secondary/50" type="password" value={password} onChange={e => setPassword(e.target.value)} placeholder="••••••••" />
+              </div>
+            </>
+          )}
+
           <DialogFooter>
             <Button type="button" variant="ghost" onClick={() => onOpenChange(false)}>Cancel</Button>
-            <Button type="submit" disabled={!name.trim() || updateAccount.isPending}>{updateAccount.isPending ? "Saving..." : "Save"}</Button>
+            <Button type="submit" disabled={!name.trim() || updateAccount.isPending}>
+              {updateAccount.isPending ? "Saving…" : "Save Changes"}
+            </Button>
           </DialogFooter>
         </form>
       </DialogContent>
@@ -152,7 +218,7 @@ function PlaylistCard({
   account: Account;
   syncingId: number | null;
   onSync: (id: number) => void;
-  onEdit: (account: { id: number; name: string }) => void;
+  onEdit: (account: Account) => void;
   onLock: (account: Account) => void;
   onHide: (account: Account) => void;
   onDelete: (id: number) => void;
@@ -198,7 +264,7 @@ function PlaylistCard({
               </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="w-52">
-              <DropdownMenuItem onClick={() => onEdit({ id: account.id, name: account.name })}>
+              <DropdownMenuItem onClick={() => onEdit(account)}>
                 <Pencil className="w-4 h-4 mr-2 text-blue-400" /> Edit Name
               </DropdownMenuItem>
               <DropdownMenuSeparator />
@@ -295,7 +361,7 @@ export default function PlaylistsPage() {
   const [isAddOpen, setIsAddOpen] = useState(false);
   const [deleteId, setDeleteId] = useState<number | null>(null);
   const [syncingId, setSyncingId] = useState<number | null>(null);
-  const [editAccount, setEditAccount] = useState<{ id: number; name: string } | null>(null);
+  const [editAccount, setEditAccount] = useState<Account | null>(null);
 
   // Lock state
   const [lockPinDialog, setLockPinDialog] = useState<{ id: number; action: "lock" | "unlock" } | null>(null);
