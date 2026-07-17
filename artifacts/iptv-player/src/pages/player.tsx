@@ -738,6 +738,28 @@ export default function PlayerPage() {
           </div>
         </div>
 
+        {/* Ambient Mode */}
+        <div style={settingRowStyle}>
+          <div>
+            <div style={settingLabelStyle}>Ambient Mode</div>
+            <div style={settingSubLabelStyle}>Video colours glow behind the player</div>
+          </div>
+          <button
+            onClick={() => setIsAmbientMode(p => !p)}
+            style={{
+              display: "flex", alignItems: "center", gap: 6,
+              padding: "6px 14px", borderRadius: 999, fontSize: 12, fontWeight: 600, cursor: "pointer",
+              background: isAmbientMode ? "hsl(var(--primary))" : "rgba(255,255,255,0.08)",
+              border: `1px solid ${isAmbientMode ? "hsl(var(--primary))" : "rgba(255,255,255,0.12)"}`,
+              color: isAmbientMode ? "white" : "rgba(255,255,255,0.7)",
+              transition: "all 0.15s",
+            }}
+          >
+            <Sparkles style={{ width: 13, height: 13 }} />
+            {isAmbientMode ? "On" : "Off"}
+          </button>
+        </div>
+
         {/* Aspect Ratio */}
         <div style={settingRowStyle}>
           <div style={settingLabelStyle}>Aspect Ratio</div>
@@ -1036,9 +1058,6 @@ export default function PlayerPage() {
             )}
             <button onClick={toggleLock} style={{ width: 30, height: 30, borderRadius: "50%", display: "flex", alignItems: "center", justifyContent: "center", background: isLocked ? "hsl(var(--primary))" : "rgba(255,255,255,0.08)", border: `1px solid ${isLocked ? "hsl(var(--primary))" : "rgba(255,255,255,0.12)"}`, color: "rgba(255,255,255,0.75)", cursor: "pointer" }} title={isLocked ? "Unlock" : "Lock"}>
               {isLocked ? <Lock style={{ width: 13, height: 13 }} /> : <Unlock style={{ width: 13, height: 13 }} />}
-            </button>
-            <button onClick={() => setIsAmbientMode(p => !p)} style={{ width: 30, height: 30, borderRadius: "50%", display: "flex", alignItems: "center", justifyContent: "center", background: isAmbientMode ? "hsl(var(--primary))" : "rgba(255,255,255,0.08)", border: `1px solid ${isAmbientMode ? "hsl(var(--primary))" : "rgba(255,255,255,0.12)"}`, color: isAmbientMode ? "white" : "rgba(255,255,255,0.75)", cursor: "pointer" }} title="Ambient Mode">
-              <Sparkles style={{ width: 13, height: 13 }} />
             </button>
             <button onClick={() => setSettingsOpen(true)} style={{ width: 30, height: 30, borderRadius: "50%", display: "flex", alignItems: "center", justifyContent: "center", background: "rgba(255,255,255,0.08)", border: "1px solid rgba(255,255,255,0.12)", color: "rgba(255,255,255,0.75)", cursor: "pointer" }} title="Settings">
               <Settings style={{ width: 13, height: 13 }} />
@@ -1654,9 +1673,6 @@ export default function PlayerPage() {
               )}
               <button onClick={activateMiniPlayer} style={ctrlBtnDark()} title="Mini Player">
                 <Minimize2 style={{ width: 18, height: 18 }} />
-              </button>
-              <button onClick={() => setIsAmbientMode(p => !p)} style={ctrlBtnDark(isAmbientMode)} title="Ambient Mode">
-                <Sparkles style={{ width: 18, height: 18 }} />
               </button>
               <button onClick={() => setSettingsOpen(true)} style={ctrlBtnDark()} title="Settings">
                 <Settings style={{ width: 18, height: 18 }} />
