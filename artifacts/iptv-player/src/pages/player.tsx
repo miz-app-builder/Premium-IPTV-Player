@@ -729,13 +729,24 @@ export default function PlayerPage() {
               </div>
             )}
           </div>
-          <div style={{ display: "flex", gap: 6, flexWrap: "wrap", justifyContent: "flex-end" }}>
+          <select
+            value={sleepTimer ?? "null"}
+            onChange={e => applySleepTimer(e.target.value === "null" ? null : Number(e.target.value))}
+            style={{
+              background: "rgba(255,255,255,0.08)", border: "1px solid rgba(255,255,255,0.15)",
+              borderRadius: 10, color: "white", fontSize: 13, fontWeight: 600,
+              padding: "7px 32px 7px 12px", cursor: "pointer", outline: "none",
+              appearance: "none", WebkitAppearance: "none",
+              backgroundImage: `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='rgba(255,255,255,0.5)' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='6 9 12 15 18 9'/%3E%3C/svg%3E")`,
+              backgroundRepeat: "no-repeat", backgroundPosition: "right 10px center",
+            }}
+          >
             {sleepOptions.map(opt => (
-              <button key={opt.label} style={optBtnStyle(sleepTimer === opt.value)} onClick={() => applySleepTimer(opt.value)}>
+              <option key={opt.label} value={opt.value ?? "null"} style={{ background: "#1a1a1a", color: "white" }}>
                 {opt.label}
-              </button>
+              </option>
             ))}
-          </div>
+          </select>
         </div>
 
         {/* Ambient Mode */}
