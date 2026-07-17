@@ -901,23 +901,28 @@ export default function PlayerPage() {
 
   const SeekBar = isLive ? (
     <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-      <div style={{ flex: 1, height: 4, background: "rgba(255,255,255,0.15)", borderRadius: 2, overflow: "hidden", position: "relative" }}>
-        <div style={{ position: "absolute", inset: 0, background: "hsl(var(--primary))", borderRadius: 2 }} />
+      <div style={{ flex: 1, height: 6, background: "rgba(255,255,255,0.12)", borderRadius: 99, overflow: "hidden", position: "relative" }}>
+        <div style={{
+          position: "absolute", inset: 0, borderRadius: 99,
+          background: "linear-gradient(90deg, hsl(var(--primary)) 0%, #ff6b8a 50%, hsl(var(--primary)) 100%)",
+          backgroundSize: "200% 100%",
+          animation: "liveBarShimmer 2.5s linear infinite",
+        }} />
       </div>
-      <span style={{ display: "inline-flex", alignItems: "center", gap: 4, color: "white", fontSize: 11, fontWeight: 700, whiteSpace: "nowrap" }}>
-        <span style={{ width: 6, height: 6, borderRadius: "50%", background: "hsl(var(--primary))", display: "inline-block", boxShadow: "0 0 6px hsl(var(--primary))", animation: "pulse 1.5s ease-in-out infinite" }} />
+      <span style={{ display: "inline-flex", alignItems: "center", gap: 5, padding: "3px 8px", borderRadius: 99, background: "rgba(225,29,72,0.18)", border: "1px solid rgba(225,29,72,0.35)", color: "white", fontSize: 10, fontWeight: 800, whiteSpace: "nowrap", letterSpacing: 0.8 }}>
+        <span style={{ width: 5, height: 5, borderRadius: "50%", background: "hsl(var(--primary))", display: "inline-block", boxShadow: "0 0 6px hsl(var(--primary))", animation: "pulse 1.2s ease-in-out infinite" }} />
         LIVE
       </span>
     </div>
   ) : (
     <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-      <span style={{ color: "rgba(255,255,255,0.8)", fontSize: 12, fontWeight: 500, fontVariantNumeric: "tabular-nums", whiteSpace: "nowrap" }}>{formatTime(progress)}</span>
+      <span style={{ color: "rgba(255,255,255,0.7)", fontSize: 11, fontWeight: 600, fontVariantNumeric: "tabular-nums", whiteSpace: "nowrap" }}>{formatTime(progress)}</span>
       <div style={{ flex: 1 }}>
         <Slider value={[progress]} max={duration || 100} step={1}
-          className="cursor-pointer [&>span:first-child]:bg-white/30 [&_[role=slider]]:bg-primary [&_[role=slider]]:border-primary [&_[role=slider]]:w-4 [&_[role=slider]]:h-4"
+          className="cursor-pointer [&>span:first-child]:bg-white/20 [&_[role=slider]]:bg-primary [&_[role=slider]]:border-primary [&_[role=slider]]:w-4 [&_[role=slider]]:h-4"
           onValueChange={handleSeek} />
       </div>
-      <span style={{ color: "rgba(255,255,255,0.8)", fontSize: 12, fontWeight: 500, fontVariantNumeric: "tabular-nums", whiteSpace: "nowrap" }}>{formatTime(duration)}</span>
+      <span style={{ color: "rgba(255,255,255,0.7)", fontSize: 11, fontWeight: 600, fontVariantNumeric: "tabular-nums", whiteSpace: "nowrap" }}>{formatTime(duration)}</span>
     </div>
   );
 
@@ -925,6 +930,16 @@ export default function PlayerPage() {
     @keyframes fadeIn { from { opacity: 0; transform: scale(0.92); } to { opacity: 1; transform: scale(1); } }
     @keyframes pulse { 0%,100% { opacity:1; } 50% { opacity:0.4; } }
     @keyframes spin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
+    @keyframes liveRing {
+      0% { box-shadow: 0 0 0 0 rgba(225,29,72,0.7), 0 0 22px rgba(225,29,72,0.55); }
+      70% { box-shadow: 0 0 0 10px rgba(225,29,72,0), 0 0 22px rgba(225,29,72,0.55); }
+      100% { box-shadow: 0 0 0 0 rgba(225,29,72,0), 0 0 22px rgba(225,29,72,0.55); }
+    }
+    @keyframes liveBarShimmer {
+      0% { background-position: -200% center; }
+      100% { background-position: 200% center; }
+    }
+    .ctrl-btn-press:active { transform: scale(0.88); }
   `;
 
   // ══════════════════════════════════════════════════════════════════════════
@@ -1001,37 +1016,39 @@ export default function PlayerPage() {
 
         {/* ── Controls + Channel List panel ────────────────────────────── */}
         <div style={{
-          flex: 1, background: "#111",
+          flex: 1,
+          background: "linear-gradient(180deg, #161616 0%, #111 100%)",
           display: "flex", flexDirection: "column",
           overflow: "hidden",
-          borderTop: "1px solid rgba(255,255,255,0.07)",
+          borderTop: "2px solid hsl(var(--primary))",
+          boxShadow: "0 -4px 24px rgba(225,29,72,0.15)",
         }}>
 
           {/* Seek bar + playback controls — fixed height */}
           <div style={{
             paddingLeft: safeSide, paddingRight: safeSide,
-            paddingTop: 12, paddingBottom: 12,
-            display: "flex", flexDirection: "column", gap: 12,
+            paddingTop: 14, paddingBottom: 14,
+            display: "flex", flexDirection: "column", gap: 14,
             flexShrink: 0,
-            borderBottom: "1px solid rgba(255,255,255,0.07)",
+            borderBottom: "1px solid rgba(255,255,255,0.06)",
           }}>
             {/* Seek bar */}
             {SeekBar}
 
-            {/* Inline volume row — slides in between seek bar and controls */}
+            {/* Inline volume row */}
             {showVolumeSlider && (
-              <div style={{ display: "flex", alignItems: "center", gap: 10 }}
+              <div style={{ display: "flex", alignItems: "center", gap: 10, padding: "8px 12px", borderRadius: 14, background: "rgba(255,255,255,0.05)", border: "1px solid rgba(255,255,255,0.09)" }}
                 onPointerDown={e => e.stopPropagation()}
                 onTouchStart={e => e.stopPropagation()}
               >
-                <button onClick={toggleMute} style={ctrlBtn(isMuted || volume === 0)} title="Mute">
-                  {isMuted || volume === 0 ? <VolumeX style={{ width: 16, height: 16 }} /> : <Volume2 style={{ width: 16, height: 16 }} />}
+                <button onClick={toggleMute} style={{ ...ctrlBtn(isMuted || volume === 0), width: 34, height: 34, flexShrink: 0 }} title="Mute">
+                  {isMuted || volume === 0 ? <VolumeX style={{ width: 15, height: 15 }} /> : <Volume2 style={{ width: 15, height: 15 }} />}
                 </button>
                 <div style={{ flex: 1 }}>
                   <Slider
                     value={[isMuted ? 0 : volume]}
                     max={1} step={0.01}
-                    className="cursor-pointer [&>span:first-child]:bg-white/20 [&_[role=slider]]:bg-primary [&_[role=slider]]:border-primary [&_[role=slider]]:w-4 [&_[role=slider]]:h-4"
+                    className="cursor-pointer [&>span:first-child]:bg-white/15 [&_[role=slider]]:bg-primary [&_[role=slider]]:border-primary [&_[role=slider]]:w-4 [&_[role=slider]]:h-4"
                     onValueChange={vals => {
                       const v = vals[0];
                       setVolume(v); setIsMuted(v === 0);
@@ -1040,47 +1057,72 @@ export default function PlayerPage() {
                     }}
                   />
                 </div>
-                <span style={{ color: "rgba(255,255,255,0.7)", fontSize: 11, fontWeight: 700, minWidth: 32, textAlign: "right" }}>
+                <span style={{ color: "rgba(255,255,255,0.65)", fontSize: 11, fontWeight: 700, minWidth: 34, textAlign: "right" }}>
                   {isMuted ? "0" : Math.round(volume * 100)}%
                 </span>
               </div>
             )}
 
-            {/* Main controls row */}
+            {/* Main controls row — 3 groups */}
             <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
+
+              {/* LEFT: Volume */}
               <button
+                className="ctrl-btn-press"
                 onClick={() => showVolumeSlider ? setShowVolumeSlider(false) : openVolumeSlider()}
-                style={ctrlBtn(showVolumeSlider)} title="Volume"
+                style={{ ...ctrlBtn(showVolumeSlider), transition: "all 0.15s" }} title="Volume"
               >
                 {isMuted || volume === 0 ? <VolumeX style={{ width: 18, height: 18 }} /> : <Volume2 style={{ width: 18, height: 18 }} />}
               </button>
-              <button style={navBtnStyle(!prevItem)} disabled={!prevItem}
-                onClick={() => prevItem && goToItem(prevItem, playlist!.currentIndex - 1)}
-                title={prevItem?.name ?? "No previous"}>
-                <SkipBack style={{ width: 18, height: 18 }} />
-              </button>
-              <button onClick={togglePlay}
-                style={{ width: 60, height: 60, borderRadius: "50%", display: "flex", alignItems: "center", justifyContent: "center", background: "hsl(var(--primary))", boxShadow: "0 0 22px rgba(225,29,72,0.55)", color: "white", cursor: "pointer", border: "none", flexShrink: 0 }}>
-                {isAutoplayBlocked || !isPlaying
-                  ? <Play style={{ width: 24, height: 24, marginLeft: 3 }} />
-                  : <Pause style={{ width: 24, height: 24 }} />}
-              </button>
-              <button style={navBtnStyle(!nextItem)} disabled={!nextItem}
-                onClick={() => nextItem && goToItem(nextItem, playlist!.currentIndex + 1)}
-                title={nextItem?.name ?? "No next"}>
-                <SkipForward style={{ width: 18, height: 18 }} />
-              </button>
-              {pipSupported && (
-                <button onClick={togglePiP} style={ctrlBtn(isPiP)} title={isPiP ? "Exit PiP" : "Picture-in-Picture"}>
-                  <PictureInPicture2 style={{ width: 18, height: 18 }} />
+
+              {/* CENTER: Prev / Play / Next — pill group */}
+              <div style={{ display: "flex", alignItems: "center", gap: 6, padding: "6px 10px", borderRadius: 999, background: "rgba(255,255,255,0.05)", border: "1px solid rgba(255,255,255,0.09)" }}>
+                <button
+                  className="ctrl-btn-press"
+                  style={{ width: 38, height: 38, borderRadius: "50%", display: "flex", alignItems: "center", justifyContent: "center", background: !prevItem ? "rgba(255,255,255,0.04)" : "rgba(255,255,255,0.1)", border: "1px solid rgba(255,255,255,0.12)", color: !prevItem ? "rgba(255,255,255,0.2)" : "white", cursor: !prevItem ? "not-allowed" : "pointer", flexShrink: 0, transition: "all 0.15s" }}
+                  disabled={!prevItem}
+                  onClick={() => prevItem && goToItem(prevItem, playlist!.currentIndex - 1)}
+                  title={prevItem?.name ?? "No previous"}
+                >
+                  <SkipBack style={{ width: 17, height: 17 }} />
                 </button>
-              )}
-              <button onClick={() => setSettingsOpen(true)} style={ctrlBtn()} title="Settings">
-                <Settings style={{ width: 18, height: 18 }} />
-              </button>
-              <button onClick={toggleFullscreen} style={ctrlBtn()} title="Fullscreen">
-                <Maximize style={{ width: 18, height: 18 }} />
-              </button>
+
+                <button
+                  className="ctrl-btn-press"
+                  onClick={togglePlay}
+                  style={{ width: 58, height: 58, borderRadius: "50%", display: "flex", alignItems: "center", justifyContent: "center", background: "hsl(var(--primary))", color: "white", cursor: "pointer", border: "none", flexShrink: 0, transition: "all 0.15s", animation: isLive ? "liveRing 2s ease-out infinite" : "none" }}
+                >
+                  {isAutoplayBlocked || !isPlaying
+                    ? <Play style={{ width: 24, height: 24, marginLeft: 3 }} />
+                    : <Pause style={{ width: 24, height: 24 }} />}
+                </button>
+
+                <button
+                  className="ctrl-btn-press"
+                  style={{ width: 38, height: 38, borderRadius: "50%", display: "flex", alignItems: "center", justifyContent: "center", background: !nextItem ? "rgba(255,255,255,0.04)" : "rgba(255,255,255,0.1)", border: "1px solid rgba(255,255,255,0.12)", color: !nextItem ? "rgba(255,255,255,0.2)" : "white", cursor: !nextItem ? "not-allowed" : "pointer", flexShrink: 0, transition: "all 0.15s" }}
+                  disabled={!nextItem}
+                  onClick={() => nextItem && goToItem(nextItem, playlist!.currentIndex + 1)}
+                  title={nextItem?.name ?? "No next"}
+                >
+                  <SkipForward style={{ width: 17, height: 17 }} />
+                </button>
+              </div>
+
+              {/* RIGHT: PiP + Settings + Fullscreen */}
+              <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+                {pipSupported && (
+                  <button className="ctrl-btn-press" onClick={togglePiP} style={{ ...ctrlBtn(isPiP), transition: "all 0.15s" }} title={isPiP ? "Exit PiP" : "PiP"}>
+                    <PictureInPicture2 style={{ width: 16, height: 16 }} />
+                  </button>
+                )}
+                <button className="ctrl-btn-press" onClick={() => setSettingsOpen(true)} style={{ ...ctrlBtn(), transition: "all 0.15s" }} title="Settings">
+                  <Settings style={{ width: 16, height: 16 }} />
+                </button>
+                <button className="ctrl-btn-press" onClick={toggleFullscreen} style={{ ...ctrlBtn(), transition: "all 0.15s" }} title="Fullscreen">
+                  <Maximize style={{ width: 16, height: 16 }} />
+                </button>
+              </div>
+
             </div>
           </div>
 
