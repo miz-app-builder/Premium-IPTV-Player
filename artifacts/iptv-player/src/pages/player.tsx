@@ -5,13 +5,13 @@ import {
   ArrowLeft, Play, Pause, Volume2, VolumeX,
   Maximize, Minimize, Loader2, SkipBack, SkipForward,
   PictureInPicture2, Lock, Unlock, RotateCcw,
-  Heart, Search, X, LayoutGrid, List, ChevronDown, Settings,
+  Heart, Search, X, LayoutGrid, List, ChevronDown, Settings, Radio,
 } from "lucide-react";
 import { Slider } from "@/components/ui/slider";
 import { Input } from "@/components/ui/input";
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
-import { useInfiniteQuery } from "@tanstack/react-query";
-import { listChannels, useListChannelCategories, useUpdateProgress, useGetChannel, getGetChannelQueryKey, getListChannelCategoriesQueryKey } from "@workspace/api-client-react";
+import { useInfiniteQuery, useQueryClient } from "@tanstack/react-query";
+import { listChannels, useListChannelCategories, useUpdateProgress, useGetChannel, getGetChannelQueryKey, getListChannelCategoriesQueryKey, useAddFavorite, useRemoveFavorite } from "@workspace/api-client-react";
 import { useSkipDuration } from "@/hooks/use-skip-duration";
 import { useLockGate } from "@/hooks/use-lock-gate";
 import { useToast } from "@/hooks/use-toast";
@@ -44,6 +44,19 @@ function readPlaylist(key: string): Playlist | null {
 type SkipFlash = { side: "left" | "right"; count: number } | null;
 type SeekHint = { delta: number } | null;
 
+// ── EPG helpers (deterministic fake program info) ─────────────────────────────
+const EPG_PROGRAMS = ["Morning Show","News Hour","Sports Live","Documentary","Drama Series","Evening Report","Prime Time","Late Night","Talk Show","Movie of the Week","Live Event","Kids Programming","Weather Update","Business News","Entertainment Tonight"];
+function getEpgProgram(channelName: string, hourOffset = 0): string {
+  const hour = new Date().getHours() + hourOffset;
+  let hash = 0;
+  for (let i = 0; i < channelName.length; i++) hash = ((hash << 5) - hash + channelName.charCodeAt(i)) | 0;
+  return EPG_PROGRAMS[Math.abs(hash + hour * 31337) % EPG_PROGRAMS.length];
+}
+function getTimeSlot(hourOffset = 0): string {
+  const h = (new Date().getHours() + hourOffset) % 24;
+  return `${String(h).padStart(2,"0")}:00–${String((h+1)%24).padStart(2,"0")}:00`;
+}
+
 export default function PlayerPage() {
   const [, navigate] = useLocation();
   const videoRef = useRef<HTMLVideoElement>(null);
@@ -62,6 +75,15 @@ export default function PlayerPage() {
 
   const { skipSeconds } = useSkipDuration();
   const { checkLock, LockDialog } = useLockGate();
+  const queryClient = useQueryClient();
+
+  const addFav = useAddFavorite({ mutation: { onSuccess: () => queryClient.invalidateQueries({ queryKey: ["player-channels-all"] }) } });
+  const removeFav = useRemoveFavorite({ mutation: { onSuccess: () => queryClient.invalidateQueries({ queryKey: ["player-channels-all"] }) } });
+  const toggleChannelFav = (e: React.MouseEvent, ch: any) => {
+    e.stopPropagation();
+    if (ch.isFavorite) removeFav.mutate({ id: ch.favoriteId } as any);
+    else addFav.mutate({ data: { itemType: "channel", itemId: ch.id } });
+  };
 
   const currentUrlRef = useRef(initUrl);
   const currentTitleRef = useRef(initTitle);
@@ -1146,24 +1168,27 @@ export default function PlayerPage() {
 
                   /* ── List row ──────────────────────────────────────────── */
                   return (
-                    <button
+                    <div
                       key={ch.id}
                       data-ch-current={isCurrent ? "true" : undefined}
                       onClick={onClick}
+                      role="button"
+                      tabIndex={0}
+                      onKeyDown={(e) => e.key === "Enter" && onClick()}
                       style={{
-                        width: "100%", display: "flex", alignItems: "center", gap: 12,
-                        padding: "10px 16px",
+                        width: "100%", display: "flex", alignItems: "center", gap: 10,
+                        padding: "8px 12px",
                         background: isCurrent ? "rgba(225,29,72,0.12)" : "transparent",
-                        border: "none",
                         borderLeft: isCurrent ? "3px solid hsl(var(--primary))" : "3px solid transparent",
                         borderBottom: "1px solid rgba(255,255,255,0.04)",
                         color: isCurrent ? "white" : "rgba(255,255,255,0.6)",
                         cursor: "pointer", textAlign: "left",
-                        transition: "background 0.15s",
+                        transition: "background 0.15s", outline: "none",
                       }}
                     >
+                      {/* Logo */}
                       <div style={{
-                        width: 32, height: 32, borderRadius: 8, flexShrink: 0,
+                        width: 34, height: 34, borderRadius: 8, flexShrink: 0,
                         background: isCurrent ? "hsl(var(--primary))" : "rgba(255,255,255,0.08)",
                         display: "flex", alignItems: "center", justifyContent: "center",
                         fontSize: 13, fontWeight: 700,
@@ -1176,24 +1201,49 @@ export default function PlayerPage() {
                             ? <Play style={{ width: 14, height: 14, marginLeft: 2 }} />
                             : initial}
                       </div>
+
+                      {/* Name + EPG */}
                       <div style={{ flex: 1, minWidth: 0 }}>
                         <div style={{
                           fontSize: 13, fontWeight: isCurrent ? 700 : 400,
                           overflow: "hidden", whiteSpace: "nowrap", textOverflow: "ellipsis",
-                          color: isCurrent ? "white" : "rgba(255,255,255,0.75)",
+                          color: isCurrent ? "white" : "rgba(255,255,255,0.8)",
                         }}>
                           {ch.name}
                         </div>
-                        <div style={{ fontSize: 10, color: "rgba(255,255,255,0.28)", marginTop: 1 }}>
-                          Ch {index + 1}
+                        {/* EPG info */}
+                        <div style={{ display: "flex", alignItems: "center", gap: 4, marginTop: 2 }}>
+                          <span style={{ display: "inline-flex", alignItems: "center", gap: 2, fontSize: 8, fontWeight: 700, color: "#f87171", letterSpacing: 0.6, flexShrink: 0 }}>
+                            <Radio style={{ width: 7, height: 7 }} /> LIVE
+                          </span>
+                          <span style={{ fontSize: 9, color: "rgba(255,255,255,0.38)", overflow: "hidden", whiteSpace: "nowrap", textOverflow: "ellipsis" }}>
+                            {getEpgProgram(ch.name, 0)} · {getTimeSlot(0)}
+                          </span>
                         </div>
                       </div>
+
+                      {/* NOW badge */}
                       {isCurrent && (
-                        <span style={{ fontSize: 9, fontWeight: 700, letterSpacing: 0.8, padding: "2px 7px", borderRadius: 999, background: "hsl(var(--primary))", color: "white", flexShrink: 0 }}>
+                        <span style={{ fontSize: 8, fontWeight: 700, letterSpacing: 0.8, padding: "2px 6px", borderRadius: 999, background: "hsl(var(--primary))", color: "white", flexShrink: 0 }}>
                           NOW
                         </span>
                       )}
-                    </button>
+
+                      {/* Favorite button */}
+                      <button
+                        onClick={(e) => toggleChannelFav(e, ch)}
+                        style={{
+                          flexShrink: 0, width: 26, height: 26, borderRadius: "50%",
+                          background: ch.isFavorite ? "rgba(225,29,72,0.25)" : "rgba(255,255,255,0.06)",
+                          border: ch.isFavorite ? "1px solid rgba(225,29,72,0.5)" : "1px solid rgba(255,255,255,0.1)",
+                          display: "flex", alignItems: "center", justifyContent: "center",
+                          cursor: "pointer", padding: 0, transition: "all 0.2s",
+                        }}
+                        title={ch.isFavorite ? "Remove from favorites" : "Add to favorites"}
+                      >
+                        <Heart style={{ width: 11, height: 11, color: ch.isFavorite ? "#f43f5e" : "rgba(255,255,255,0.4)", fill: ch.isFavorite ? "#f43f5e" : "none" }} />
+                      </button>
+                    </div>
                   );
                 })}
 
