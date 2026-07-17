@@ -791,7 +791,7 @@ export default function PlayerPage() {
                   flex: 1, overflowY: "auto", paddingBottom: safeBottom,
                   ...(chView === "grid" ? {
                     display: "grid",
-                    gridTemplateColumns: "repeat(3, 1fr)",
+                    gridTemplateColumns: "repeat(auto-fill, minmax(90px, 1fr))",
                     gap: 8,
                     padding: `8px ${safeSide}px ${safeBottom}px`,
                     alignContent: "start",
