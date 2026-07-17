@@ -973,20 +973,22 @@ export default function PlayerPage() {
               )}
             </div>
           </div>
-          <button onClick={activateMiniPlayer} style={ctrlBtn()} title="Mini Player">
-            <Minimize2 style={{ width: 16, height: 16 }} />
-          </button>
-          {pipSupported && (
-            <button onClick={togglePiP} style={ctrlBtn(isPiP)} title={isPiP ? "Exit PiP" : "PiP"}>
-              <PictureInPicture2 style={{ width: 16, height: 16 }} />
+          <div style={{ display: "flex", alignItems: "center", gap: 4 }}>
+            <button onClick={activateMiniPlayer} style={{ width: 30, height: 30, borderRadius: "50%", display: "flex", alignItems: "center", justifyContent: "center", background: "rgba(255,255,255,0.08)", border: "1px solid rgba(255,255,255,0.12)", color: "rgba(255,255,255,0.75)", cursor: "pointer" }} title="Mini Player">
+              <Minimize2 style={{ width: 13, height: 13 }} />
             </button>
-          )}
-          <button onClick={toggleLock} style={ctrlBtn(isLocked)} title={isLocked ? "Unlock" : "Lock"}>
-            {isLocked ? <Lock style={{ width: 16, height: 16 }} /> : <Unlock style={{ width: 16, height: 16 }} />}
-          </button>
-          <button onClick={() => setSettingsOpen(true)} style={ctrlBtn()} title="Settings">
-            <Settings style={{ width: 16, height: 16 }} />
-          </button>
+            {pipSupported && (
+              <button onClick={togglePiP} style={{ width: 30, height: 30, borderRadius: "50%", display: "flex", alignItems: "center", justifyContent: "center", background: isPiP ? "hsl(var(--primary))" : "rgba(255,255,255,0.08)", border: `1px solid ${isPiP ? "hsl(var(--primary))" : "rgba(255,255,255,0.12)"}`, color: "rgba(255,255,255,0.75)", cursor: "pointer" }} title={isPiP ? "Exit PiP" : "PiP"}>
+                <PictureInPicture2 style={{ width: 13, height: 13 }} />
+              </button>
+            )}
+            <button onClick={toggleLock} style={{ width: 30, height: 30, borderRadius: "50%", display: "flex", alignItems: "center", justifyContent: "center", background: isLocked ? "hsl(var(--primary))" : "rgba(255,255,255,0.08)", border: `1px solid ${isLocked ? "hsl(var(--primary))" : "rgba(255,255,255,0.12)"}`, color: "rgba(255,255,255,0.75)", cursor: "pointer" }} title={isLocked ? "Unlock" : "Lock"}>
+              {isLocked ? <Lock style={{ width: 13, height: 13 }} /> : <Unlock style={{ width: 13, height: 13 }} />}
+            </button>
+            <button onClick={() => setSettingsOpen(true)} style={{ width: 30, height: 30, borderRadius: "50%", display: "flex", alignItems: "center", justifyContent: "center", background: "rgba(255,255,255,0.08)", border: "1px solid rgba(255,255,255,0.12)", color: "rgba(255,255,255,0.75)", cursor: "pointer" }} title="Settings">
+              <Settings style={{ width: 13, height: 13 }} />
+            </button>
+          </div>
         </div>
 
         {/* ── Video area — fixed 16:9 ratio ─────────────────────────────── */}
@@ -1034,8 +1036,8 @@ export default function PlayerPage() {
           {/* Seek bar + playback controls — fixed height */}
           <div style={{
             paddingLeft: safeSide, paddingRight: safeSide,
-            paddingTop: 14, paddingBottom: 14,
-            display: "flex", flexDirection: "column", gap: 14,
+            paddingTop: 10, paddingBottom: 10,
+            display: "flex", flexDirection: "column", gap: 10,
             flexShrink: 0,
             borderBottom: "1px solid rgba(255,255,255,0.06)",
           }}>
@@ -1083,35 +1085,35 @@ export default function PlayerPage() {
               </button>
 
               {/* CENTER: Prev / Play / Next — pill group */}
-              <div style={{ display: "flex", alignItems: "center", gap: 6, padding: "6px 10px", borderRadius: 999, background: "rgba(255,255,255,0.05)", border: "1px solid rgba(255,255,255,0.09)" }}>
+              <div style={{ display: "flex", alignItems: "center", gap: 4, padding: "4px 8px", borderRadius: 999, background: "rgba(255,255,255,0.05)", border: "1px solid rgba(255,255,255,0.09)" }}>
                 <button
                   className="ctrl-btn-press"
-                  style={{ width: 38, height: 38, borderRadius: "50%", display: "flex", alignItems: "center", justifyContent: "center", background: !prevItem ? "rgba(255,255,255,0.04)" : "rgba(255,255,255,0.1)", border: "1px solid rgba(255,255,255,0.12)", color: !prevItem ? "rgba(255,255,255,0.2)" : "white", cursor: !prevItem ? "not-allowed" : "pointer", flexShrink: 0, transition: "all 0.15s" }}
+                  style={{ width: 32, height: 32, borderRadius: "50%", display: "flex", alignItems: "center", justifyContent: "center", background: !prevItem ? "rgba(255,255,255,0.04)" : "rgba(255,255,255,0.1)", border: "1px solid rgba(255,255,255,0.12)", color: !prevItem ? "rgba(255,255,255,0.2)" : "white", cursor: !prevItem ? "not-allowed" : "pointer", flexShrink: 0, transition: "all 0.15s" }}
                   disabled={!prevItem}
                   onClick={() => prevItem && goToItem(prevItem, playlist!.currentIndex - 1)}
                   title={prevItem?.name ?? "No previous"}
                 >
-                  <SkipBack style={{ width: 17, height: 17 }} />
+                  <SkipBack style={{ width: 14, height: 14 }} />
                 </button>
 
                 <button
                   className="ctrl-btn-press"
                   onClick={togglePlay}
-                  style={{ width: 58, height: 58, borderRadius: "50%", display: "flex", alignItems: "center", justifyContent: "center", background: "hsl(var(--primary))", color: "white", cursor: "pointer", border: "none", flexShrink: 0, transition: "all 0.15s", animation: isLive ? "liveRing 2s ease-out infinite" : "none" }}
+                  style={{ width: 50, height: 50, borderRadius: "50%", display: "flex", alignItems: "center", justifyContent: "center", background: "hsl(var(--primary))", color: "white", cursor: "pointer", border: "none", flexShrink: 0, transition: "all 0.15s", animation: isLive ? "liveRing 2s ease-out infinite" : "none" }}
                 >
                   {isAutoplayBlocked || !isPlaying
-                    ? <Play style={{ width: 24, height: 24, marginLeft: 3 }} />
-                    : <Pause style={{ width: 24, height: 24 }} />}
+                    ? <Play style={{ width: 20, height: 20, marginLeft: 2 }} />
+                    : <Pause style={{ width: 20, height: 20 }} />}
                 </button>
 
                 <button
                   className="ctrl-btn-press"
-                  style={{ width: 38, height: 38, borderRadius: "50%", display: "flex", alignItems: "center", justifyContent: "center", background: !nextItem ? "rgba(255,255,255,0.04)" : "rgba(255,255,255,0.1)", border: "1px solid rgba(255,255,255,0.12)", color: !nextItem ? "rgba(255,255,255,0.2)" : "white", cursor: !nextItem ? "not-allowed" : "pointer", flexShrink: 0, transition: "all 0.15s" }}
+                  style={{ width: 32, height: 32, borderRadius: "50%", display: "flex", alignItems: "center", justifyContent: "center", background: !nextItem ? "rgba(255,255,255,0.04)" : "rgba(255,255,255,0.1)", border: "1px solid rgba(255,255,255,0.12)", color: !nextItem ? "rgba(255,255,255,0.2)" : "white", cursor: !nextItem ? "not-allowed" : "pointer", flexShrink: 0, transition: "all 0.15s" }}
                   disabled={!nextItem}
                   onClick={() => nextItem && goToItem(nextItem, playlist!.currentIndex + 1)}
                   title={nextItem?.name ?? "No next"}
                 >
-                  <SkipForward style={{ width: 17, height: 17 }} />
+                  <SkipForward style={{ width: 14, height: 14 }} />
                 </button>
               </div>
 
