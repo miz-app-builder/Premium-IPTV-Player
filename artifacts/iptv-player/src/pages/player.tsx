@@ -5,7 +5,7 @@ import {
   ArrowLeft, Play, Pause, Volume2, VolumeX,
   Maximize, Minimize, Loader2, SkipBack, SkipForward,
   PictureInPicture2, Lock, Unlock, RotateCcw,
-  Heart, Search, X, LayoutGrid, List, ChevronDown, Settings, Radio, Minimize2,
+  Heart, Search, X, LayoutGrid, List, ChevronDown, Settings, Radio, Minimize2, Sparkles,
 } from "lucide-react";
 import { Slider } from "@/components/ui/slider";
 import { Input } from "@/components/ui/input";
@@ -167,6 +167,7 @@ export default function PlayerPage() {
   const [error, setError]                 = useState<string | null>(null);
   const [isPiP, setIsPiP]                 = useState(false);
   const [isLocked, setIsLocked]           = useState(false);
+  const [isAmbientMode, setIsAmbientMode] = useState(false);
   const [skipFlash, setSkipFlash]         = useState<SkipFlash>(null);
   const [seekHint, setSeekHint]           = useState<SeekHint>(null);
 
@@ -210,6 +211,8 @@ export default function PlayerPage() {
   const seekHintTimerRef      = useRef<ReturnType<typeof setTimeout> | null>(null);
   const bufferingTimeoutRef   = useRef<ReturnType<typeof setTimeout> | null>(null);
   const isPlayingRef          = useRef(isPlaying);
+  const ambientCanvasRef      = useRef<HTMLCanvasElement>(null);
+  const ambientAnimRef        = useRef<number | null>(null);
   const landscapeHintShownRef = useRef(false);
   const lastSavedProgressRef  = useRef(0);
   const lastTapRef = useRef<{ time: number; side: "left" | "right" } | null>(null);
@@ -462,6 +465,26 @@ export default function PlayerPage() {
 
   // ── Keep isPlayingRef in sync so timer callbacks always read the latest value ─
   useEffect(() => { isPlayingRef.current = isPlaying; }, [isPlaying]);
+
+  // ── Ambient mode — draw video frames to canvas at ~30 fps ─────────────────
+  useEffect(() => {
+    if (!isAmbientMode) {
+      if (ambientAnimRef.current) cancelAnimationFrame(ambientAnimRef.current);
+      ambientAnimRef.current = null;
+      return;
+    }
+    const draw = () => {
+      const canvas = ambientCanvasRef.current;
+      const video  = videoRef.current;
+      if (canvas && video && video.readyState >= 2) {
+        const ctx = canvas.getContext("2d");
+        if (ctx) ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+      }
+      ambientAnimRef.current = requestAnimationFrame(draw);
+    };
+    ambientAnimRef.current = requestAnimationFrame(draw);
+    return () => { if (ambientAnimRef.current) cancelAnimationFrame(ambientAnimRef.current); };
+  }, [isAmbientMode]);
 
   // ── Controls auto-hide ────────────────────────────────────────────────────
   const scheduleHide = useCallback(() => {
@@ -1014,6 +1037,9 @@ export default function PlayerPage() {
             <button onClick={toggleLock} style={{ width: 30, height: 30, borderRadius: "50%", display: "flex", alignItems: "center", justifyContent: "center", background: isLocked ? "hsl(var(--primary))" : "rgba(255,255,255,0.08)", border: `1px solid ${isLocked ? "hsl(var(--primary))" : "rgba(255,255,255,0.12)"}`, color: "rgba(255,255,255,0.75)", cursor: "pointer" }} title={isLocked ? "Unlock" : "Lock"}>
               {isLocked ? <Lock style={{ width: 13, height: 13 }} /> : <Unlock style={{ width: 13, height: 13 }} />}
             </button>
+            <button onClick={() => setIsAmbientMode(p => !p)} style={{ width: 30, height: 30, borderRadius: "50%", display: "flex", alignItems: "center", justifyContent: "center", background: isAmbientMode ? "hsl(var(--primary))" : "rgba(255,255,255,0.08)", border: `1px solid ${isAmbientMode ? "hsl(var(--primary))" : "rgba(255,255,255,0.12)"}`, color: isAmbientMode ? "white" : "rgba(255,255,255,0.75)", cursor: "pointer" }} title="Ambient Mode">
+              <Sparkles style={{ width: 13, height: 13 }} />
+            </button>
             <button onClick={() => setSettingsOpen(true)} style={{ width: 30, height: 30, borderRadius: "50%", display: "flex", alignItems: "center", justifyContent: "center", background: "rgba(255,255,255,0.08)", border: "1px solid rgba(255,255,255,0.12)", color: "rgba(255,255,255,0.75)", cursor: "pointer" }} title="Settings">
               <Settings style={{ width: 13, height: 13 }} />
             </button>
@@ -1022,9 +1048,19 @@ export default function PlayerPage() {
 
         {/* ── Video area — fixed 16:9 ratio ─────────────────────────────── */}
         <div style={{ width: "100%", aspectRatio: "16/9", position: "relative", flexShrink: 0, background: "#000" }}>
+          {/* Ambient canvas — behind video */}
+          <canvas
+            ref={ambientCanvasRef}
+            width={64} height={36}
+            style={{
+              display: isAmbientMode ? "block" : "none",
+              position: "absolute", inset: "-15%", width: "130%", height: "130%",
+              filter: "blur(35px)", opacity: 0.85, pointerEvents: "none", zIndex: 0,
+            }}
+          />
           <video
             ref={videoRef}
-            style={{ ...getVideoStyle(), display: "block" }}
+            style={{ ...getVideoStyle(), display: "block", position: "relative", zIndex: 1 }}
             autoPlay playsInline
             {...({ "webkit-playsinline": "", "x5-playsinline": "" } as any)}
           />
@@ -1473,10 +1509,21 @@ export default function PlayerPage() {
       <style>{styles}</style>
       {LockDialog}
 
+      {/* Ambient canvas — landscape, behind video */}
+      <canvas
+        ref={isAmbientMode && !(isMobile && isPortrait) ? ambientCanvasRef : undefined}
+        width={64} height={36}
+        style={{
+          display: isAmbientMode ? "block" : "none",
+          position: "absolute", inset: "-10%", width: "120%", height: "120%",
+          filter: "blur(50px)", opacity: 0.8, pointerEvents: "none", zIndex: 0,
+        }}
+      />
+
       {/* Video */}
       <video
         ref={videoRef}
-        style={{ ...getVideoStyle(), display: "block" }}
+        style={{ ...getVideoStyle(), display: "block", position: "relative", zIndex: 1 }}
         autoPlay playsInline
         {...({ "webkit-playsinline": "", "x5-playsinline": "" } as any)}
       />
@@ -1607,6 +1654,9 @@ export default function PlayerPage() {
               )}
               <button onClick={activateMiniPlayer} style={ctrlBtnDark()} title="Mini Player">
                 <Minimize2 style={{ width: 18, height: 18 }} />
+              </button>
+              <button onClick={() => setIsAmbientMode(p => !p)} style={ctrlBtnDark(isAmbientMode)} title="Ambient Mode">
+                <Sparkles style={{ width: 18, height: 18 }} />
               </button>
               <button onClick={() => setSettingsOpen(true)} style={ctrlBtnDark()} title="Settings">
                 <Settings style={{ width: 18, height: 18 }} />
