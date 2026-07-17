@@ -463,13 +463,35 @@ export default function PlayerPage() {
   // ── Keep isPlayingRef in sync so timer callbacks always read the latest value ─
   useEffect(() => { isPlayingRef.current = isPlaying; }, [isPlaying]);
 
-  // ── Controls auto-hide (landscape only) ──────────────────────────────────
+  // ── Controls auto-hide ────────────────────────────────────────────────────
+  const scheduleHide = useCallback(() => {
+    if (controlsTimeoutRef.current) clearTimeout(controlsTimeoutRef.current);
+    controlsTimeoutRef.current = setTimeout(() => setShowControls(false), 3000);
+  }, []);
+
   const resetControlsTimer = useCallback(() => {
     if (isLocked) return;
     setShowControls(true);
-    if (controlsTimeoutRef.current) clearTimeout(controlsTimeoutRef.current);
-    controlsTimeoutRef.current = setTimeout(() => { if (isPlayingRef.current) setShowControls(false); }, 3000);
-  }, [isLocked]);
+    scheduleHide();
+  }, [isLocked, scheduleHide]);
+
+  // Auto-hide on initial mount
+  useEffect(() => {
+    scheduleHide();
+    return () => { if (controlsTimeoutRef.current) clearTimeout(controlsTimeoutRef.current); };
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // When video pauses → show controls & cancel timer; when it plays → restart timer
+  useEffect(() => {
+    if (isLocked) return;
+    if (isPlaying) {
+      scheduleHide();
+    } else {
+      if (controlsTimeoutRef.current) clearTimeout(controlsTimeoutRef.current);
+      setShowControls(true);
+    }
+  }, [isPlaying, isLocked, scheduleHide]);
 
   // ── Skip ─────────────────────────────────────────────────────────────────
   const doSkip = useCallback((side: "left" | "right") => {
@@ -1437,7 +1459,7 @@ export default function PlayerPage() {
       ref={containerRef}
       style={{ position: "fixed", inset: 0, background: "#000", zIndex: 100, display: "flex", flexDirection: "column", userSelect: "none", overflow: "hidden" }}
       onMouseMove={resetControlsTimer}
-      onMouseLeave={() => isPlaying && !isLocked && setShowControls(false)}
+      onMouseLeave={() => isPlayingRef.current && !isLocked && setShowControls(false)}
     >
       <style>{styles}</style>
       {LockDialog}
