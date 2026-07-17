@@ -185,12 +185,16 @@ export default function PlayerPage() {
     });
   }, [checkLock, allChannels]);
 
-  // ── Auto-scroll channel list to current item ─────────────────────────────
+  // ── Auto-scroll channel list — center current item ───────────────────────
   useEffect(() => {
-    if (!channelListRef.current) return;
-    const el = channelListRef.current.querySelector("[data-ch-current='true']");
-    if (el) el.scrollIntoView({ block: "nearest", behavior: "smooth" });
-  }, [currentUrl]);
+    if (!channelListRef.current || allChannels.length === 0) return;
+    // Small delay so the list DOM has painted before we scroll
+    const t = setTimeout(() => {
+      const el = channelListRef.current?.querySelector("[data-ch-current='true']");
+      if (el) el.scrollIntoView({ block: "center", behavior: "smooth" });
+    }, 120);
+    return () => clearTimeout(t);
+  }, [currentUrl, allChannels.length]);
 
   // ── Landscape hint (once, 2s after first play) ────────────────────────────
   useEffect(() => {
