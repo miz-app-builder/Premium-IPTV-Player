@@ -114,6 +114,20 @@ router.get("/series/categories", async (req, res) => {
   );
 });
 
+// PATCH /series/:id — update name / category
+router.patch("/series/:id", async (req, res) => {
+  const id = Number(req.params.id);
+  if (isNaN(id)) { res.status(400).json({ error: "Invalid id" }); return; }
+  const { name, category } = req.body as Record<string, unknown>;
+  const updates: Partial<typeof seriesTable.$inferInsert> = {};
+  if (typeof name === "string" && name.trim()) updates.name = name.trim();
+  if (category !== undefined) updates.category = typeof category === "string" ? category : null;
+  if (Object.keys(updates).length === 0) { res.status(400).json({ error: "No fields to update" }); return; }
+  const [s] = await db.update(seriesTable).set(updates).where(eq(seriesTable.id, id)).returning();
+  if (!s) { res.status(404).json({ error: "Not found" }); return; }
+  res.json(s);
+});
+
 // DELETE /series/:id
 router.delete("/series/:id", async (req, res) => {
   const id = Number(req.params.id);

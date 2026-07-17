@@ -12,15 +12,19 @@ import {
 } from "@workspace/api-client-react";
 import {
   ArrowLeft, Search, Tv, Film, Clapperboard, Trash2,
-  ChevronDown, Loader2, X, Play,
+  ChevronDown, X, Play, Pencil,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { useToast } from "@/hooks/use-toast";
 import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent,
   AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
+import {
+  Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter,
+} from "@/components/ui/dialog";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 type Tab = "channels" | "movies" | "series";
@@ -33,6 +37,59 @@ interface Account {
   movieCount?: number;
   seriesCount?: number;
   lastSyncedAt?: string | null;
+}
+
+// ─── Edit hooks ───────────────────────────────────────────────────────────────
+function useEditChannel() {
+  const queryClient = useQueryClient();
+  const { toast } = useToast();
+  return useMutation({
+    mutationFn: ({ id, name, groupTitle }: { id: number; name: string; groupTitle: string }) =>
+      fetch(`/api/channels/${id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name, groupTitle: groupTitle || null }),
+      }).then(r => r.json()),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: getListChannelsQueryKey() });
+      toast({ title: "Channel updated" });
+    },
+    onError: () => toast({ title: "Failed to update", variant: "destructive" }),
+  });
+}
+function useEditMovie() {
+  const queryClient = useQueryClient();
+  const { toast } = useToast();
+  return useMutation({
+    mutationFn: ({ id, name, category }: { id: number; name: string; category: string }) =>
+      fetch(`/api/movies/${id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name, category: category || null }),
+      }).then(r => r.json()),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: getListMoviesQueryKey() });
+      toast({ title: "Movie updated" });
+    },
+    onError: () => toast({ title: "Failed to update", variant: "destructive" }),
+  });
+}
+function useEditSeries() {
+  const queryClient = useQueryClient();
+  const { toast } = useToast();
+  return useMutation({
+    mutationFn: ({ id, name, category }: { id: number; name: string; category: string }) =>
+      fetch(`/api/series/${id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name, category: category || null }),
+      }).then(r => r.json()),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: getListSeriesQueryKey() });
+      toast({ title: "Series updated" });
+    },
+    onError: () => toast({ title: "Failed to update", variant: "destructive" }),
+  });
 }
 
 // ─── Delete hooks (raw fetch — no OpenAPI spec for these yet) ─────────────────
@@ -79,12 +136,79 @@ function useDeleteSeries() {
   });
 }
 
+// ─── Edit Item Dialog ─────────────────────────────────────────────────────────
+interface EditItem { id: number; name: string; subtitle: string; }
+
+function EditItemDialog({
+  open, onOpenChange, item, categoryLabel, onSave, isPending,
+}: {
+  open: boolean; onOpenChange: (o: boolean) => void;
+  item: EditItem | null; categoryLabel: string;
+  onSave: (id: number, name: string, category: string) => void;
+  isPending: boolean;
+}) {
+  const [name, setName] = useState("");
+  const [category, setCategory] = useState("");
+
+  // Sync when item changes
+  useState(() => { if (item) { setName(item.name); setCategory(item.subtitle); } });
+  // Reset on open
+  const handleOpen = (o: boolean) => {
+    if (o && item) { setName(item.name); setCategory(item.subtitle); }
+    onOpenChange(o);
+  };
+
+  return (
+    <Dialog open={open} onOpenChange={handleOpen}>
+      <DialogContent className="sm:max-w-[420px]">
+        <DialogHeader>
+          <DialogTitle className="flex items-center gap-2">
+            <Pencil className="w-4 h-4 text-primary" /> Edit Item
+          </DialogTitle>
+        </DialogHeader>
+        <form
+          onSubmit={e => { e.preventDefault(); if (item && name.trim()) onSave(item.id, name.trim(), category.trim()); }}
+          className="space-y-4 mt-1"
+        >
+          <div className="space-y-2">
+            <Label>Name</Label>
+            <Input
+              className="h-11 bg-secondary/50"
+              value={name}
+              onChange={e => setName(e.target.value)}
+              placeholder="Enter name"
+              autoFocus
+            />
+          </div>
+          <div className="space-y-2">
+            <Label>{categoryLabel}</Label>
+            <Input
+              className="h-11 bg-secondary/50"
+              value={category}
+              onChange={e => setCategory(e.target.value)}
+              placeholder={`Enter ${categoryLabel.toLowerCase()}`}
+            />
+          </div>
+          <DialogFooter>
+            <Button type="button" variant="ghost" onClick={() => onOpenChange(false)}>Cancel</Button>
+            <Button type="submit" disabled={!name.trim() || isPending}>
+              {isPending ? "Saving…" : "Save Changes"}
+            </Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
 // ─── Item Row ─────────────────────────────────────────────────────────────────
 function ItemRow({
-  id, name, subtitle, imageUrl, onDelete, onPlay,
+  id, name, subtitle, imageUrl, onEdit, onDelete, onPlay,
 }: {
   id: number; name: string; subtitle?: string; imageUrl?: string | null;
-  onDelete: (id: number) => void; onPlay?: () => void;
+  onEdit: (item: EditItem) => void;
+  onDelete: (id: number) => void;
+  onPlay?: () => void;
 }) {
   return (
     <div className="flex items-center gap-3 px-4 py-3 hover:bg-secondary/40 rounded-xl transition-colors group">
@@ -113,6 +237,14 @@ function ItemRow({
         <Button
           size="icon"
           variant="ghost"
+          className="h-7 w-7 text-muted-foreground hover:text-blue-400 hover:bg-blue-400/10"
+          onClick={() => onEdit({ id, name, subtitle: subtitle ?? "" })}
+        >
+          <Pencil className="w-3.5 h-3.5" />
+        </Button>
+        <Button
+          size="icon"
+          variant="ghost"
           className="h-7 w-7 text-muted-foreground hover:text-destructive hover:bg-destructive/10"
           onClick={() => onDelete(id)}
         >
@@ -130,8 +262,10 @@ function ChannelsTab({ accountId }: { accountId: number }) {
   const [search, setSearch] = useState("");
   const [limit, setLimit] = useState(PAGE_SIZE);
   const [deleteId, setDeleteId] = useState<number | null>(null);
+  const [editItem, setEditItem] = useState<EditItem | null>(null);
   const [, navigate] = useLocation();
   const deleteChannel = useDeleteChannel();
+  const editChannel = useEditChannel();
 
   const { data, isLoading } = useListChannels({
     accountId, search: search || undefined, limit, offset: 0,
@@ -154,19 +288,26 @@ function ChannelsTab({ accountId }: { accountId: number }) {
               name={ch.name}
               subtitle={ch.groupTitle ?? undefined}
               imageUrl={ch.logoUrl}
+              onEdit={setEditItem}
               onDelete={setDeleteId}
               onPlay={() => navigate(`/player?channelId=${ch.id}`)}
             />
           ))}
           {items.length < total && (
-            <LoadMore
-              shown={items.length}
-              total={total}
-              onLoad={() => setLimit(l => l + PAGE_SIZE)}
-            />
+            <LoadMore shown={items.length} total={total} onLoad={() => setLimit(l => l + PAGE_SIZE)} />
           )}
         </div>
       )}
+      <EditItemDialog
+        open={!!editItem}
+        onOpenChange={o => { if (!o) setEditItem(null); }}
+        item={editItem}
+        categoryLabel="Group / Category"
+        onSave={(id, name, category) => {
+          editChannel.mutate({ id, name, groupTitle: category }, { onSuccess: () => setEditItem(null) });
+        }}
+        isPending={editChannel.isPending}
+      />
       <ConfirmDelete
         open={deleteId !== null}
         onCancel={() => setDeleteId(null)}
@@ -181,8 +322,10 @@ function MoviesTab({ accountId }: { accountId: number }) {
   const [search, setSearch] = useState("");
   const [limit, setLimit] = useState(PAGE_SIZE);
   const [deleteId, setDeleteId] = useState<number | null>(null);
+  const [editItem, setEditItem] = useState<EditItem | null>(null);
   const [, navigate] = useLocation();
   const deleteMovie = useDeleteMovie();
+  const editMovie = useEditMovie();
 
   const { data, isLoading } = useListMovies({
     accountId, search: search || undefined, limit, offset: 0,
@@ -205,19 +348,26 @@ function MoviesTab({ accountId }: { accountId: number }) {
               name={m.name}
               subtitle={m.category ?? undefined}
               imageUrl={m.posterUrl}
+              onEdit={setEditItem}
               onDelete={setDeleteId}
               onPlay={() => navigate(`/player?movieId=${m.id}`)}
             />
           ))}
           {items.length < total && (
-            <LoadMore
-              shown={items.length}
-              total={total}
-              onLoad={() => setLimit(l => l + PAGE_SIZE)}
-            />
+            <LoadMore shown={items.length} total={total} onLoad={() => setLimit(l => l + PAGE_SIZE)} />
           )}
         </div>
       )}
+      <EditItemDialog
+        open={!!editItem}
+        onOpenChange={o => { if (!o) setEditItem(null); }}
+        item={editItem}
+        categoryLabel="Category"
+        onSave={(id, name, category) => {
+          editMovie.mutate({ id, name, category }, { onSuccess: () => setEditItem(null) });
+        }}
+        isPending={editMovie.isPending}
+      />
       <ConfirmDelete
         open={deleteId !== null}
         onCancel={() => setDeleteId(null)}
@@ -232,8 +382,10 @@ function SeriesTab({ accountId }: { accountId: number }) {
   const [search, setSearch] = useState("");
   const [limit, setLimit] = useState(PAGE_SIZE);
   const [deleteId, setDeleteId] = useState<number | null>(null);
+  const [editItem, setEditItem] = useState<EditItem | null>(null);
   const [, navigate] = useLocation();
   const deleteSeries = useDeleteSeries();
+  const editSeries = useEditSeries();
 
   const { data, isLoading } = useListSeries({
     accountId, search: search || undefined, limit, offset: 0,
@@ -254,21 +406,28 @@ function SeriesTab({ accountId }: { accountId: number }) {
               key={s.id}
               id={s.id}
               name={s.name}
-              subtitle={s.category ? `${s.category}${s.seasonCount ? ` · ${s.seasonCount} season${s.seasonCount !== 1 ? "s" : ""}` : ""}` : s.seasonCount ? `${s.seasonCount} season${s.seasonCount !== 1 ? "s" : ""}` : undefined}
+              subtitle={s.category ?? undefined}
               imageUrl={s.posterUrl}
+              onEdit={setEditItem}
               onDelete={setDeleteId}
               onPlay={() => navigate(`/series/${s.id}`)}
             />
           ))}
           {items.length < total && (
-            <LoadMore
-              shown={items.length}
-              total={total}
-              onLoad={() => setLimit(l => l + PAGE_SIZE)}
-            />
+            <LoadMore shown={items.length} total={total} onLoad={() => setLimit(l => l + PAGE_SIZE)} />
           )}
         </div>
       )}
+      <EditItemDialog
+        open={!!editItem}
+        onOpenChange={o => { if (!o) setEditItem(null); }}
+        item={editItem}
+        categoryLabel="Category"
+        onSave={(id, name, category) => {
+          editSeries.mutate({ id, name, category }, { onSuccess: () => setEditItem(null) });
+        }}
+        isPending={editSeries.isPending}
+      />
       <ConfirmDelete
         open={deleteId !== null}
         onCancel={() => setDeleteId(null)}
