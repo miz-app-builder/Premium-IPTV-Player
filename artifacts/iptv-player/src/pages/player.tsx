@@ -225,13 +225,16 @@ export default function PlayerPage() {
     });
   }, [checkLock, allChannels]);
 
-  // ── Auto-scroll channel list — center current item ───────────────────────
+  // ── Auto-scroll channel list — bring current item to top of container ───
   useEffect(() => {
     if (!channelListRef.current || allChannels.length === 0) return;
-    // Small delay so the list DOM has painted before we scroll
     const t = setTimeout(() => {
-      const el = channelListRef.current?.querySelector("[data-ch-current='true']");
-      if (el) el.scrollIntoView({ block: "nearest", behavior: "smooth" });
+      const container = channelListRef.current;
+      const el = container?.querySelector("[data-ch-current='true']") as HTMLElement | null;
+      if (el && container) {
+        // Scroll so the current channel sits at the very top of the list container
+        container.scrollTop = el.offsetTop - container.offsetTop;
+      }
     }, 120);
     return () => clearTimeout(t);
   }, [currentUrl, allChannels.length]);
@@ -807,38 +810,8 @@ export default function PlayerPage() {
                   } : {}),
                 }}
               >
-                {/* Current channel pinned at top — same look as active item, no badge */}
-                {currentChannelData && (() => {
-                  const ch = currentChannelData as any;
-                  const initial = ch.name.charAt(0).toUpperCase();
-                  if (chView === "grid") {
-                    return (
-                      <button key={`pinned-${ch.id}`} data-ch-current="true" onClick={() => {}}
-                        style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 6, padding: "10px 6px", background: "rgba(225,29,72,0.15)", border: "1.5px solid hsl(var(--primary))", borderRadius: 12, cursor: "default", width: "100%", transition: "background 0.15s" }}>
-                        <div style={{ width: 48, height: 48, borderRadius: 10, flexShrink: 0, background: "hsl(var(--primary))", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 16, fontWeight: 700, color: "white", overflow: "hidden" }}>
-                          {ch.logoUrl ? <img src={ch.logoUrl} alt="" style={{ width: "100%", height: "100%", objectFit: "cover" }} onError={(e) => { (e.target as HTMLImageElement).style.display = "none"; }} /> : <Play style={{ width: 18, height: 18, marginLeft: 2 }} />}
-                        </div>
-                        <div style={{ fontSize: 10, fontWeight: 700, textAlign: "center", overflow: "hidden", display: "-webkit-box", WebkitLineClamp: 2, WebkitBoxOrient: "vertical", color: "white", lineHeight: 1.3, width: "100%" }}>{ch.name}</div>
-                      </button>
-                    );
-                  }
-                  return (
-                    <button key={`pinned-${ch.id}`} data-ch-current="true" onClick={() => {}}
-                      style={{ width: "100%", display: "flex", alignItems: "center", gap: 12, padding: "10px 16px", background: "rgba(225,29,72,0.12)", border: "none", borderLeft: "3px solid hsl(var(--primary))", borderBottom: "1px solid rgba(255,255,255,0.04)", color: "white", cursor: "default", textAlign: "left" }}>
-                      <div style={{ width: 32, height: 32, borderRadius: 8, flexShrink: 0, background: "hsl(var(--primary))", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 13, fontWeight: 700, color: "white", overflow: "hidden" }}>
-                        {ch.logoUrl ? <img src={ch.logoUrl} alt="" style={{ width: "100%", height: "100%", objectFit: "cover" }} onError={(e) => { (e.target as HTMLImageElement).style.display = "none"; }} /> : <Play style={{ width: 14, height: 14, marginLeft: 2 }} />}
-                      </div>
-                      <div style={{ flex: 1, minWidth: 0 }}>
-                        <div style={{ fontSize: 13, fontWeight: 700, overflow: "hidden", whiteSpace: "nowrap", textOverflow: "ellipsis", color: "white" }}>{ch.name}</div>
-                        <div style={{ fontSize: 10, color: "rgba(255,255,255,0.28)", marginTop: 1 }}>{ch.groupTitle || ""}</div>
-                      </div>
-                    </button>
-                  );
-                })()}
                 {allChannels.map((ch: any, index: number) => {
                   const isCurrent = ch.streamUrl === currentUrl;
-                  // skip current — it's already pinned at the top
-                  if (isCurrent) return null;
                   const initial = ch.name.charAt(0).toUpperCase();
                   const onClick = () => switchChannel({ id: ch.id, name: ch.name, streamUrl: ch.streamUrl, accountId: ch.accountId });
 
