@@ -1,4 +1,4 @@
-import { useState, useMemo } from "react";
+import { useState, useEffect, useMemo } from "react";
 import { useParams, useSearch, useLocation } from "wouter";
 import { useQueryClient, useMutation, useQuery } from "@tanstack/react-query";
 import {
@@ -150,16 +150,15 @@ function EditItemDialog({
   const [name, setName] = useState("");
   const [category, setCategory] = useState("");
 
-  // Sync when item changes
-  useState(() => { if (item) { setName(item.name); setCategory(item.subtitle); } });
-  // Reset on open
-  const handleOpen = (o: boolean) => {
-    if (o && item) { setName(item.name); setCategory(item.subtitle); }
-    onOpenChange(o);
-  };
+  useEffect(() => {
+    if (open && item) {
+      setName(item.name);
+      setCategory(item.subtitle);
+    }
+  }, [open, item]);
 
   return (
-    <Dialog open={open} onOpenChange={handleOpen}>
+    <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-[420px]">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
