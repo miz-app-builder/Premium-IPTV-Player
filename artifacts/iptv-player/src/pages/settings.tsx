@@ -6,7 +6,7 @@ import {
   Monitor, Moon, Sun, PlayCircle, HardDrive, Settings2, SkipForward,
   Shield, Lock, EyeOff, KeyRound, CheckCircle2, Trash2, Eye,
   LinkIcon, Server, RefreshCw, Database, Info, Type, Palette,
-  Tag, Plus, X, Tv, Film, Clapperboard, LayoutGrid,
+  Tag, Plus, X, Tv, Film, Clapperboard, LayoutGrid, ChevronDown,
 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Label } from "@/components/ui/label";
@@ -185,6 +185,54 @@ function SetPinDialog({
   );
 }
 
+// ─── Collapsible Section ─────────────────────────────────────────────────────
+function SettingSection({
+  id, openSection, onToggle, icon, iconColor, title, subtitle, children,
+}: {
+  id: string;
+  openSection: string | null;
+  onToggle: (id: string) => void;
+  icon: React.ReactNode;
+  iconColor?: string;
+  title: string;
+  subtitle?: string;
+  children: React.ReactNode;
+}) {
+  const isOpen = openSection === id;
+  const contentRef = useRef<HTMLDivElement>(null);
+
+  return (
+    <div className="bg-card border border-border/50 rounded-2xl overflow-hidden shadow-sm">
+      <button
+        type="button"
+        className="w-full px-4 py-4 md:px-6 flex items-center gap-3 bg-secondary/20 hover:bg-secondary/40 transition-colors duration-150 text-left"
+        onClick={() => onToggle(id)}
+        aria-expanded={isOpen}
+      >
+        <span className={iconColor}>{icon}</span>
+        <div className="flex-1 min-w-0">
+          <h2 className="text-base font-bold md:text-lg leading-tight">{title}</h2>
+          {subtitle && <p className="text-xs text-muted-foreground mt-0.5 leading-snug">{subtitle}</p>}
+        </div>
+        <ChevronDown
+          className={`w-4 h-4 text-muted-foreground shrink-0 transition-transform duration-300 ${isOpen ? "rotate-180" : ""}`}
+        />
+      </button>
+      <div
+        ref={contentRef}
+        className="grid transition-all duration-300 ease-in-out"
+        style={{ gridTemplateRows: isOpen ? "1fr" : "0fr" }}
+      >
+        <div className="overflow-hidden">
+          <div className="px-4 py-4 md:px-6 md:py-6 space-y-4 border-t border-border/50">
+            {children}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 // ─── Main Settings Page ───────────────────────────────────────────────────────
 export default function SettingsPage() {
   const { data: settings, isLoading } = useGetSettings();
@@ -194,6 +242,9 @@ export default function SettingsPage() {
   const { toast } = useToast();
   const { setTheme } = useTheme();
   const { skipSeconds, updateSkipSeconds } = useSkipDuration();
+
+  const [openSection, setOpenSection] = useState<string | null>(null);
+  const toggleSection = (id: string) => setOpenSection(prev => prev === id ? null : id);
 
   const [lockPinOpen, setLockPinOpen] = useState(false);
   const [hidePinOpen, setHidePinOpen] = useState(false);
@@ -387,12 +438,8 @@ export default function SettingsPage() {
       </div>
 
       {/* Appearance */}
-      <div className="bg-card border border-border/50 rounded-2xl overflow-hidden shadow-sm">
-        <div className="px-4 py-4 md:px-6 border-b border-border/50 flex items-center gap-3 bg-secondary/20">
-          <Monitor className="w-5 h-5 text-primary shrink-0" />
-          <h2 className="text-base font-bold md:text-lg">Appearance</h2>
-        </div>
-        <div className="px-4 py-4 md:px-6 md:py-6 space-y-4">
+      <SettingSection id="appearance" openSection={openSection} onToggle={toggleSection} icon={<Monitor className="w-5 h-5 shrink-0" />} iconColor="text-primary" title="Appearance" subtitle="Theme, subtitles, and display preferences.">
+        <div className="space-y-4">
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <div className="space-y-0.5">
               <Label className="text-sm font-semibold md:text-base">Theme</Label>
@@ -492,15 +539,11 @@ export default function SettingsPage() {
             </Select>
           </div>
         </div>
-      </div>
+      </SettingSection>
 
       {/* Playback */}
-      <div className="bg-card border border-border/50 rounded-2xl overflow-hidden shadow-sm">
-        <div className="px-4 py-4 md:px-6 border-b border-border/50 flex items-center gap-3 bg-secondary/20">
-          <PlayCircle className="w-5 h-5 text-purple-500 shrink-0" />
-          <h2 className="text-base font-bold md:text-lg">Playback</h2>
-        </div>
-        <div className="px-4 py-4 md:px-6 md:py-6 space-y-4">
+      <SettingSection id="playback" openSection={openSection} onToggle={toggleSection} icon={<PlayCircle className="w-5 h-5 shrink-0" />} iconColor="text-purple-500" title="Playback" subtitle="Auto-play, quality, skip duration, and buffer settings.">
+        <div className="space-y-4">
           <div className="flex items-center justify-between gap-4">
             <div className="space-y-0.5 flex-1 min-w-0">
               <Label className="text-sm font-semibold md:text-base">Auto-play Next Episode</Label>
@@ -600,15 +643,11 @@ export default function SettingsPage() {
             </Select>
           </div>
         </div>
-      </div>
+      </SettingSection>
 
       {/* Security */}
-      <div className="bg-card border border-border/50 rounded-2xl overflow-hidden shadow-sm">
-        <div className="px-4 py-4 md:px-6 border-b border-border/50 flex items-center gap-3 bg-secondary/20">
-          <Shield className="w-5 h-5 text-green-500 shrink-0" />
-          <h2 className="text-base font-bold md:text-lg">Security</h2>
-        </div>
-        <div className="px-4 py-4 md:px-6 md:py-6 space-y-5">
+      <SettingSection id="security" openSection={openSection} onToggle={toggleSection} icon={<Shield className="w-5 h-5 shrink-0" />} iconColor="text-green-500" title="Security" subtitle="Lock PIN, Hide PIN, and hidden playlist management.">
+        <div className="space-y-5">
 
           {/* Lock PIN */}
           <div className="flex items-start justify-between gap-4">
@@ -750,18 +789,11 @@ export default function SettingsPage() {
             </div>
           )}
         </div>
-      </div>
+      </SettingSection>
 
       {/* Categories */}
-      <div className="bg-card border border-border/50 rounded-2xl overflow-hidden shadow-sm">
-        <div className="px-4 py-4 md:px-6 border-b border-border/50 flex items-center gap-3 bg-secondary/20">
-          <Tag className="w-5 h-5 text-cyan-500 shrink-0" />
-          <div className="flex-1 min-w-0">
-            <h2 className="text-base font-bold md:text-lg">Categories</h2>
-            <p className="text-xs text-muted-foreground mt-0.5">Manage custom categories for channels, movies, and series.</p>
-          </div>
-        </div>
-        <div className="px-4 py-4 md:px-6 md:py-6 space-y-4">
+      <SettingSection id="categories" openSection={openSection} onToggle={toggleSection} icon={<Tag className="w-5 h-5 shrink-0" />} iconColor="text-cyan-500" title="Categories" subtitle="Manage custom categories for channels, movies, and series.">
+        <div className="space-y-4">
           {/* Tab switcher */}
           <div className="flex gap-1 p-1 bg-secondary/40 rounded-xl w-full">
             {(["channel", "movie", "series"] as const).map(t => {
@@ -837,15 +869,11 @@ export default function SettingsPage() {
           </form>
           <p className="text-xs text-muted-foreground">Default categories are pre-filled and cannot be restored once deleted.</p>
         </div>
-      </div>
+      </SettingSection>
 
       {/* Advanced */}
-      <div className="bg-card border border-border/50 rounded-2xl overflow-hidden shadow-sm">
-        <div className="px-4 py-4 md:px-6 border-b border-border/50 flex items-center gap-3 bg-secondary/20">
-          <Settings2 className="w-5 h-5 text-amber-500 shrink-0" />
-          <h2 className="text-base font-bold md:text-lg">Advanced</h2>
-        </div>
-        <div className="px-4 py-4 md:px-6 md:py-6 space-y-4">
+      <SettingSection id="advanced" openSection={openSection} onToggle={toggleSection} icon={<Settings2 className="w-5 h-5 shrink-0" />} iconColor="text-amber-500" title="Advanced" subtitle="Streaming buffer size and server-side quality settings.">
+        <div className="space-y-4">
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <div className="space-y-0.5">
               <Label className="text-sm font-semibold md:text-base">Streaming Buffer Size</Label>
@@ -863,15 +891,11 @@ export default function SettingsPage() {
             </Select>
           </div>
         </div>
-      </div>
+      </SettingSection>
 
-      {/* TASK-26: Storage & Cache */}
-      <div className="bg-card border border-border/50 rounded-2xl overflow-hidden shadow-sm">
-        <div className="px-4 py-4 md:px-6 border-b border-border/50 flex items-center gap-3 bg-secondary/20">
-          <Database className="w-5 h-5 text-blue-500 shrink-0" />
-          <h2 className="text-base font-bold md:text-lg">Storage &amp; Cache</h2>
-        </div>
-        <div className="px-4 py-4 md:px-6 md:py-6 space-y-4">
+      {/* Storage & Cache */}
+      <SettingSection id="storage" openSection={openSection} onToggle={toggleSection} icon={<Database className="w-5 h-5 shrink-0" />} iconColor="text-blue-500" title="Storage & Cache" subtitle="Clear cached images, history, and local data.">
+        <div className="space-y-4">
           {/* Clear Image Cache */}
           <div className="flex items-center justify-between gap-4">
             <div className="space-y-0.5 flex-1 min-w-0">
@@ -965,7 +989,7 @@ export default function SettingsPage() {
             </Button>
           </div>
         </div>
-      </div>
+      </SettingSection>
 
       <div className="flex justify-end pt-2">
         <Button variant="outline" className="w-full sm:w-auto text-muted-foreground" onClick={() => {
