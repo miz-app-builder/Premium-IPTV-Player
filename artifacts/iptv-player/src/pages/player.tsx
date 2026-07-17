@@ -209,6 +209,7 @@ export default function PlayerPage() {
   const skipFlashTimerRef     = useRef<ReturnType<typeof setTimeout> | null>(null);
   const seekHintTimerRef      = useRef<ReturnType<typeof setTimeout> | null>(null);
   const bufferingTimeoutRef   = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const isPlayingRef          = useRef(isPlaying);
   const landscapeHintShownRef = useRef(false);
   const lastSavedProgressRef  = useRef(0);
   const lastTapRef = useRef<{ time: number; side: "left" | "right" } | null>(null);
@@ -459,13 +460,16 @@ export default function PlayerPage() {
 
   const isLive = type === "channel" || duration === Infinity || isNaN(duration) || duration === 0;
 
+  // ── Keep isPlayingRef in sync so timer callbacks always read the latest value ─
+  useEffect(() => { isPlayingRef.current = isPlaying; }, [isPlaying]);
+
   // ── Controls auto-hide (landscape only) ──────────────────────────────────
   const resetControlsTimer = useCallback(() => {
     if (isLocked) return;
     setShowControls(true);
     if (controlsTimeoutRef.current) clearTimeout(controlsTimeoutRef.current);
-    controlsTimeoutRef.current = setTimeout(() => { if (isPlaying) setShowControls(false); }, 3000);
-  }, [isPlaying, isLocked]);
+    controlsTimeoutRef.current = setTimeout(() => { if (isPlayingRef.current) setShowControls(false); }, 3000);
+  }, [isLocked]);
 
   // ── Skip ─────────────────────────────────────────────────────────────────
   const doSkip = useCallback((side: "left" | "right") => {
