@@ -774,27 +774,49 @@ export default function PlayerPage() {
         {/* Aspect Ratio */}
         <div style={settingRowStyle}>
           <div style={settingLabelStyle}>Aspect Ratio</div>
-          <div style={{ display: "flex", gap: 6, flexWrap: "wrap", justifyContent: "flex-end" }}>
+          <select
+            value={aspectRatio}
+            onChange={e => setAspectRatio(e.target.value as typeof aspectRatio)}
+            style={{
+              background: "rgba(255,255,255,0.08)", border: "1px solid rgba(255,255,255,0.15)",
+              borderRadius: 10, color: "white", fontSize: 13, fontWeight: 600,
+              padding: "7px 32px 7px 12px", cursor: "pointer", outline: "none",
+              appearance: "none", WebkitAppearance: "none",
+              backgroundImage: `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='rgba(255,255,255,0.5)' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='6 9 12 15 18 9'/%3E%3C/svg%3E")`,
+              backgroundRepeat: "no-repeat", backgroundPosition: "right 10px center",
+            }}
+          >
             {aspectOptions.map(opt => (
-              <button key={opt.value} style={optBtnStyle(aspectRatio === opt.value)} onClick={() => setAspectRatio(opt.value)}>
+              <option key={opt.value} value={opt.value} style={{ background: "#1a1a1a", color: "white" }}>
                 {opt.label}
-              </button>
+              </option>
             ))}
-          </div>
+          </select>
         </div>
 
         {/* Quality (HLS only) */}
         {hlsLevels.length > 0 && (
           <div style={settingRowStyle}>
             <div style={settingLabelStyle}>Quality</div>
-            <div style={{ display: "flex", gap: 6, flexWrap: "wrap", justifyContent: "flex-end" }}>
-              <button style={optBtnStyle(selectedQuality === -1)} onClick={() => applyQuality(-1)}>Auto</button>
+            <select
+              value={selectedQuality}
+              onChange={e => applyQuality(Number(e.target.value))}
+              style={{
+                background: "rgba(255,255,255,0.08)", border: "1px solid rgba(255,255,255,0.15)",
+                borderRadius: 10, color: "white", fontSize: 13, fontWeight: 600,
+                padding: "7px 32px 7px 12px", cursor: "pointer", outline: "none",
+                appearance: "none", WebkitAppearance: "none",
+                backgroundImage: `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='rgba(255,255,255,0.5)' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='6 9 12 15 18 9'/%3E%3C/svg%3E")`,
+                backgroundRepeat: "no-repeat", backgroundPosition: "right 10px center",
+              }}
+            >
+              <option value={-1} style={{ background: "#1a1a1a", color: "white" }}>Auto</option>
               {hlsLevels.map(lvl => (
-                <button key={lvl.index} style={optBtnStyle(selectedQuality === lvl.index)} onClick={() => applyQuality(lvl.index)}>
+                <option key={lvl.index} value={lvl.index} style={{ background: "#1a1a1a", color: "white" }}>
                   {lvl.height > 0 ? `${lvl.height}p` : `Level ${lvl.index + 1}`}
-                </button>
+                </option>
               ))}
-            </div>
+            </select>
           </div>
         )}
 
