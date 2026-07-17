@@ -975,6 +975,8 @@ export default function PlayerPage() {
       <div
         ref={containerRef}
         style={{ position: "fixed", inset: 0, background: "#0a0a0a", zIndex: 100, display: "flex", flexDirection: "column", userSelect: "none", overflow: "hidden" }}
+        onMouseMove={resetControlsTimer}
+        onMouseLeave={() => isPlayingRef.current && !isLocked && setShowControls(false)}
       >
         <style>{styles}</style>
         {LockDialog}
