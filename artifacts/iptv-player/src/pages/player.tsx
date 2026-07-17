@@ -24,7 +24,6 @@ interface Playlist {
   currentIndex: number;
 }
 
-// ── Helpers ───────────────────────────────────────────────────────────────────
 function readPlaylist(key: string): Playlist | null {
   try {
     const raw = sessionStorage.getItem(key);
@@ -60,11 +59,9 @@ export default function PlayerPage() {
 
   // ── Playlist ──────────────────────────────────────────────────────────────
   const [playlist, setPlaylist] = useState<Playlist | null>(null);
-
   useEffect(() => {
     const key = type === "channel" ? "channelPlaylist" : "vodPlaylist";
-    const pl = readPlaylist(key);
-    setPlaylist(pl);
+    setPlaylist(readPlaylist(key));
   }, [type]);
 
   const prevItem = playlist && playlist.currentIndex > 0
@@ -99,25 +96,25 @@ export default function PlayerPage() {
   const [skipFlash, setSkipFlash]         = useState<SkipFlash>(null);
   const [seekHint, setSeekHint]           = useState<SeekHint>(null);
 
-  // ── Mobile-specific state ─────────────────────────────────────────────────
-  const [isMobile, setIsMobile]             = useState(() => window.innerWidth < 640);
-  const [isPortrait, setIsPortrait]         = useState(() => window.innerHeight > window.innerWidth);
+  // ── Mobile/orientation state ──────────────────────────────────────────────
+  const [isMobile, setIsMobile]               = useState(() => window.innerWidth < 640);
+  const [isPortrait, setIsPortrait]           = useState(() => window.innerHeight > window.innerWidth);
   const [isAutoplayBlocked, setIsAutoplayBlocked] = useState(false);
-  const [showRetry, setShowRetry]           = useState(false);
+  const [showRetry, setShowRetry]             = useState(false);
   const [showLandscapeHint, setShowLandscapeHint] = useState(false);
 
   const controlsTimeoutRef    = useRef<ReturnType<typeof setTimeout> | null>(null);
   const skipFlashTimerRef     = useRef<ReturnType<typeof setTimeout> | null>(null);
   const seekHintTimerRef      = useRef<ReturnType<typeof setTimeout> | null>(null);
   const bufferingTimeoutRef   = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const landscapeHintTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const landscapeHintShownRef = useRef(false);
   const lastSavedProgressRef  = useRef(0);
   const lastTapRef = useRef<{ time: number; side: "left" | "right" } | null>(null);
   const touchStartRef = useRef<{ x: number; y: number } | null>(null);
 
   const updateProgressMutation = useUpdateProgress();
 
-  // ── Mobile / orientation detection ────────────────────────────────────────
+  // ── Orientation / resize ──────────────────────────────────────────────────
   useEffect(() => {
     const update = () => {
       setIsMobile(window.innerWidth < 640);
@@ -131,28 +128,23 @@ export default function PlayerPage() {
     };
   }, []);
 
-  // ── Landscape hint (show once when mobile + portrait + playing) ───────────
+  // ── Landscape hint (once, 2s after first play) ────────────────────────────
   useEffect(() => {
-    if (!isMobile || !isPortrait || !isPlaying || isFullscreen) return;
-    if (landscapeHintTimerRef.current) return; // already shown
+    if (!isMobile || !isPortrait || !isPlaying || isFullscreen || landscapeHintShownRef.current) return;
+    landscapeHintShownRef.current = true;
     const t = setTimeout(() => {
       setShowLandscapeHint(true);
-      landscapeHintTimerRef.current = setTimeout(() => setShowLandscapeHint(false), 4000);
+      setTimeout(() => setShowLandscapeHint(false), 4000);
     }, 2000);
     return () => clearTimeout(t);
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isPlaying]); // only trigger when playback starts
+  }, [isPlaying]);
 
-  // ── Retry playback ────────────────────────────────────────────────────────
+  // ── Retry ─────────────────────────────────────────────────────────────────
   const retryPlayback = useCallback(() => {
-    setShowRetry(false);
-    setError(null);
-    setIsBuffering(true);
-    setIsAutoplayBlocked(false);
-    // Force re-trigger HLS effect by toggling URL
+    setShowRetry(false); setError(null); setIsBuffering(true); setIsAutoplayBlocked(false);
     const url = currentUrl;
-    setCurrentUrl("");
-    setTimeout(() => setCurrentUrl(url), 50);
+    setCurrentUrl(""); setTimeout(() => setCurrentUrl(url), 50);
   }, [currentUrl]);
 
   // ── HLS / native ─────────────────────────────────────────────────────────
@@ -160,148 +152,88 @@ export default function PlayerPage() {
     if (!currentUrl || !videoRef.current) return;
     const video = videoRef.current;
     let hls: Hls | null = null;
-    setIsBuffering(true);
-    setError(null);
-    setProgress(0);
-    setDuration(0);
-    setShowRetry(false);
-    setIsAutoplayBlocked(false);
+    setIsBuffering(true); setError(null); setProgress(0); setDuration(0);
+    setShowRetry(false); setIsAutoplayBlocked(false);
 
     const tryPlay = () => {
       video.play().catch((err: Error) => {
-        if (err.name === "NotAllowedError") {
-          // Autoplay blocked — show tap-to-play
-          setIsAutoplayBlocked(true);
-          setIsBuffering(false);
-        }
+        if (err.name === "NotAllowedError") { setIsAutoplayBlocked(true); setIsBuffering(false); }
       });
     };
 
     if (Hls.isSupported() && (currentUrl.includes(".m3u8") || currentUrl.includes("/hls/"))) {
       hls = new Hls({
-        enableWorker: true,
-        lowLatencyMode: true,
-        backBufferLength: 30,
-        maxBufferLength: 20,         // smaller buffer for mobile
-        maxMaxBufferLength: 40,
+        enableWorker: true, lowLatencyMode: true,
+        backBufferLength: 30, maxBufferLength: 20, maxMaxBufferLength: 40,
         maxBufferSize: 20 * 1000 * 1000,
-        fragLoadingMaxRetry: 4,
-        manifestLoadingMaxRetry: 3,
-        levelLoadingMaxRetry: 3,
+        fragLoadingMaxRetry: 4, manifestLoadingMaxRetry: 3, levelLoadingMaxRetry: 3,
       });
       hls.loadSource(currentUrl);
       hls.attachMedia(video);
       hls.on(Hls.Events.MANIFEST_PARSED, tryPlay);
       hls.on(Hls.Events.ERROR, (_, data) => {
         if (data.fatal) {
-          if (data.type === Hls.ErrorTypes.NETWORK_ERROR) {
-            hls?.startLoad();
-          } else if (data.type === Hls.ErrorTypes.MEDIA_ERROR) {
-            hls?.recoverMediaError();
-          } else {
-            // Fatal — try native <video src> fallback
-            hls?.destroy();
-            hls = null;
-            video.src = currentUrl;
-            video.load();
-            const onMeta = () => tryPlay();
-            video.addEventListener("loadedmetadata", onMeta, { once: true });
+          if (data.type === Hls.ErrorTypes.NETWORK_ERROR) hls?.startLoad();
+          else if (data.type === Hls.ErrorTypes.MEDIA_ERROR) hls?.recoverMediaError();
+          else {
+            hls?.destroy(); hls = null;
+            video.src = currentUrl; video.load();
+            video.addEventListener("loadedmetadata", tryPlay, { once: true });
             video.addEventListener("error", () => setError("Failed to load stream."), { once: true });
           }
         }
       });
-    } else if (
-      video.canPlayType("application/vnd.apple.mpegurl") ||
-      currentUrl.includes(".mp4") ||
-      currentUrl.includes(".mkv")
-    ) {
-      // Native HLS (iOS Safari) or direct video file
-      video.src = currentUrl;
-      video.load();
+    } else if (video.canPlayType("application/vnd.apple.mpegurl") || currentUrl.includes(".mp4") || currentUrl.includes(".mkv")) {
+      video.src = currentUrl; video.load();
       video.addEventListener("loadedmetadata", tryPlay, { once: true });
     } else {
       setError("Video format not supported in this browser.");
     }
-
-    return () => {
-      hls?.destroy();
-      video.removeAttribute("src");
-      video.load();
-    };
+    return () => { hls?.destroy(); video.removeAttribute("src"); video.load(); };
   }, [currentUrl]);
 
   // ── Video events ──────────────────────────────────────────────────────────
   useEffect(() => {
-    const video = videoRef.current;
-    if (!video) return;
-
-    const clearBufTimeout = () => {
-      if (bufferingTimeoutRef.current) {
-        clearTimeout(bufferingTimeoutRef.current);
-        bufferingTimeoutRef.current = null;
-      }
-    };
-
+    const video = videoRef.current; if (!video) return;
+    const clearBuf = () => { if (bufferingTimeoutRef.current) { clearTimeout(bufferingTimeoutRef.current); bufferingTimeoutRef.current = null; } };
     const onPlay      = () => { setIsPlaying(true); setIsAutoplayBlocked(false); };
     const onPause     = () => setIsPlaying(false);
     const onTimeUpdate = () => {
       setProgress(video.currentTime);
       if (itemId && type !== "channel" && video.currentTime - lastSavedProgressRef.current > 10) {
         lastSavedProgressRef.current = video.currentTime;
-        updateProgressMutation.mutate({
-          itemType: type, itemId,
-          data: { positionSeconds: Math.floor(video.currentTime), durationSeconds: Math.floor(video.duration || 0) },
-        });
+        updateProgressMutation.mutate({ itemType: type, itemId, data: { positionSeconds: Math.floor(video.currentTime), durationSeconds: Math.floor(video.duration || 0) } });
       }
     };
     const onDuration  = () => setDuration(video.duration);
     const onWaiting   = () => {
-      setIsBuffering(true);
-      clearBufTimeout();
-      // Show retry button after 15 seconds of continuous buffering
+      setIsBuffering(true); clearBuf();
       bufferingTimeoutRef.current = setTimeout(() => setShowRetry(true), 15000);
     };
-    const onPlaying   = () => {
-      setIsBuffering(false);
-      setShowRetry(false);
-      setIsAutoplayBlocked(false);
-      clearBufTimeout();
-    };
-    const onError     = () => { setError("Failed to load media stream."); clearBufTimeout(); };
+    const onPlaying   = () => { setIsBuffering(false); setShowRetry(false); setIsAutoplayBlocked(false); clearBuf(); };
+    const onError     = () => { setError("Failed to load media stream."); clearBuf(); };
     const onEnterPiP  = () => setIsPiP(true);
     const onLeavePiP  = () => setIsPiP(false);
 
-    video.addEventListener("play", onPlay);
-    video.addEventListener("pause", onPause);
-    video.addEventListener("timeupdate", onTimeUpdate);
-    video.addEventListener("durationchange", onDuration);
-    video.addEventListener("waiting", onWaiting);
-    video.addEventListener("playing", onPlaying);
+    video.addEventListener("play", onPlay); video.addEventListener("pause", onPause);
+    video.addEventListener("timeupdate", onTimeUpdate); video.addEventListener("durationchange", onDuration);
+    video.addEventListener("waiting", onWaiting); video.addEventListener("playing", onPlaying);
     video.addEventListener("error", onError);
-    video.addEventListener("enterpictureinpicture", onEnterPiP);
-    video.addEventListener("leavepictureinpicture", onLeavePiP);
+    video.addEventListener("enterpictureinpicture", onEnterPiP); video.addEventListener("leavepictureinpicture", onLeavePiP);
     return () => {
-      clearBufTimeout();
-      video.removeEventListener("play", onPlay);
-      video.removeEventListener("pause", onPause);
-      video.removeEventListener("timeupdate", onTimeUpdate);
-      video.removeEventListener("durationchange", onDuration);
-      video.removeEventListener("waiting", onWaiting);
-      video.removeEventListener("playing", onPlaying);
+      clearBuf();
+      video.removeEventListener("play", onPlay); video.removeEventListener("pause", onPause);
+      video.removeEventListener("timeupdate", onTimeUpdate); video.removeEventListener("durationchange", onDuration);
+      video.removeEventListener("waiting", onWaiting); video.removeEventListener("playing", onPlaying);
       video.removeEventListener("error", onError);
-      video.removeEventListener("enterpictureinpicture", onEnterPiP);
-      video.removeEventListener("leavepictureinpicture", onLeavePiP);
+      video.removeEventListener("enterpictureinpicture", onEnterPiP); video.removeEventListener("leavepictureinpicture", onLeavePiP);
     };
   }, [itemId, type]);
 
-  // ── Save on unmount ───────────────────────────────────────────────────────
   useEffect(() => () => {
     const video = videoRef.current;
     if (itemId && type !== "channel" && video && video.currentTime > 0)
-      updateProgressMutation.mutate({
-        itemType: type, itemId,
-        data: { positionSeconds: Math.floor(video.currentTime), durationSeconds: Math.floor(video.duration || 0) },
-      });
+      updateProgressMutation.mutate({ itemType: type, itemId, data: { positionSeconds: Math.floor(video.currentTime), durationSeconds: Math.floor(video.duration || 0) } });
   }, [itemId, type]);
 
   // ── Fullscreen ────────────────────────────────────────────────────────────
@@ -313,7 +245,7 @@ export default function PlayerPage() {
 
   const isLive = type === "channel" || duration === Infinity || isNaN(duration) || duration === 0;
 
-  // ── Controls auto-hide ────────────────────────────────────────────────────
+  // ── Controls auto-hide (landscape only) ──────────────────────────────────
   const resetControlsTimer = useCallback(() => {
     if (isLocked) return;
     setShowControls(true);
@@ -321,10 +253,9 @@ export default function PlayerPage() {
     controlsTimeoutRef.current = setTimeout(() => { if (isPlaying) setShowControls(false); }, 3000);
   }, [isPlaying, isLocked]);
 
-  // ── Skip (double-tap) ─────────────────────────────────────────────────────
+  // ── Skip ─────────────────────────────────────────────────────────────────
   const doSkip = useCallback((side: "left" | "right") => {
-    const video = videoRef.current;
-    if (!video || isLive) return;
+    const video = videoRef.current; if (!video || isLive) return;
     video.currentTime = Math.max(0, Math.min(video.currentTime + (side === "right" ? skipSeconds : -skipSeconds), video.duration || 0));
     if (skipFlashTimerRef.current) clearTimeout(skipFlashTimerRef.current);
     setSkipFlash(prev => ({ side, count: prev?.side === side ? (prev.count + 1) : 1 }));
@@ -348,14 +279,9 @@ export default function PlayerPage() {
 
   // ── Actions ───────────────────────────────────────────────────────────────
   const togglePlay = () => {
-    const v = videoRef.current;
-    if (!v) return;
-    if (isAutoplayBlocked || (!isPlaying && v.paused)) {
-      v.play().catch(() => {});
-      setIsAutoplayBlocked(false);
-    } else {
-      v.pause();
-    }
+    const v = videoRef.current; if (!v) return;
+    if (isAutoplayBlocked || (!isPlaying && v.paused)) { v.play().catch(() => {}); setIsAutoplayBlocked(false); }
+    else v.pause();
   };
   const handleSeek = (value: number[]) => {
     if (videoRef.current) { videoRef.current.currentTime = value[0]; setProgress(value[0]); }
@@ -370,10 +296,7 @@ export default function PlayerPage() {
   const toggleFullscreen = async () => {
     if (!document.fullscreenElement) {
       await (containerRef.current || document.documentElement).requestFullscreen();
-      // On mobile, try to lock landscape
-      try {
-        await (screen.orientation as any).lock?.("landscape");
-      } catch {}
+      try { await (screen.orientation as any).lock?.("landscape"); } catch {}
     } else {
       await document.exitFullscreen();
       try { screen.orientation.unlock?.(); } catch {}
@@ -381,14 +304,11 @@ export default function PlayerPage() {
   };
   const togglePiP = async () => {
     const v = videoRef.current; if (!v) return;
-    try {
-      if (document.pictureInPictureElement) await document.exitPictureInPicture();
-      else await v.requestPictureInPicture();
-    } catch {}
+    try { if (document.pictureInPictureElement) await document.exitPictureInPicture(); else await v.requestPictureInPicture(); } catch {}
   };
   const toggleLock = () => {
     setIsLocked(prev => {
-      if (!prev) { setShowControls(false); }
+      if (!prev) setShowControls(false);
       else { setShowControls(true); controlsTimeoutRef.current = setTimeout(() => setShowControls(false), 3000); }
       return !prev;
     });
@@ -397,42 +317,34 @@ export default function PlayerPage() {
   // ── Tap handler ───────────────────────────────────────────────────────────
   const handleScreenTap = useCallback((e: React.MouseEvent | React.TouchEvent) => {
     if (isLocked) return;
-    // If autoplay blocked, first tap plays
-    if (isAutoplayBlocked) {
-      videoRef.current?.play().catch(() => {});
-      setIsAutoplayBlocked(false);
-      return;
-    }
-    const container = containerRef.current;
-    if (!container) return;
+    if (isAutoplayBlocked) { videoRef.current?.play().catch(() => {}); setIsAutoplayBlocked(false); return; }
+    const container = containerRef.current; if (!container) return;
     const rect = container.getBoundingClientRect();
     const clientX = "touches" in e
       ? (e as React.TouchEvent).changedTouches[0]?.clientX ?? rect.left + rect.width / 2
       : (e as React.MouseEvent).clientX;
     const side: "left" | "right" = clientX < rect.left + rect.width / 2 ? "left" : "right";
-    const now = Date.now();
-    const last = lastTapRef.current;
-
+    const now = Date.now(); const last = lastTapRef.current;
     if (last && now - last.time < 300 && last.side === side) {
-      lastTapRef.current = null;
-      doSkip(side);
+      lastTapRef.current = null; doSkip(side);
     } else {
       lastTapRef.current = { time: now, side };
       setTimeout(() => {
         if (lastTapRef.current && lastTapRef.current.time === now) {
           lastTapRef.current = null;
-          if (showControls) setShowControls(false);
+          // Portrait: single tap = play/pause. Landscape: toggle controls
+          if (isMobile && isPortrait) togglePlay();
+          else if (showControls) setShowControls(false);
           else resetControlsTimer();
         }
       }, 300);
     }
-  }, [isLocked, isAutoplayBlocked, doSkip, showControls, resetControlsTimer]);
+  }, [isLocked, isAutoplayBlocked, doSkip, isMobile, isPortrait, showControls, resetControlsTimer]);
 
-  // ── Swipe-to-seek (VOD only) ──────────────────────────────────────────────
+  // ── Swipe-to-seek ─────────────────────────────────────────────────────────
   const handleTouchStart = useCallback((e: React.TouchEvent) => {
     if (isLocked) return;
-    const t = e.touches[0];
-    touchStartRef.current = { x: t.clientX, y: t.clientY };
+    const t = e.touches[0]; touchStartRef.current = { x: t.clientX, y: t.clientY };
   }, [isLocked]);
 
   const handleTouchEnd = useCallback((e: React.TouchEvent) => {
@@ -442,13 +354,11 @@ export default function PlayerPage() {
     const dy = t.clientY - touchStartRef.current.y;
     touchStartRef.current = null;
     if (Math.abs(dx) < 50 || Math.abs(dx) <= Math.abs(dy)) return;
-    const video = videoRef.current;
-    if (!video || !duration || !isFinite(duration)) return;
+    const video = videoRef.current; if (!video || !duration || !isFinite(duration)) return;
     const containerW = containerRef.current?.offsetWidth || 400;
     const seekDelta = (dx / containerW) * (duration / 4);
     const newTime = Math.max(0, Math.min(video.currentTime + seekDelta, duration));
-    video.currentTime = newTime;
-    setProgress(newTime);
+    video.currentTime = newTime; setProgress(newTime);
     if (seekHintTimerRef.current) clearTimeout(seekHintTimerRef.current);
     setSeekHint({ delta: seekDelta });
     seekHintTimerRef.current = setTimeout(() => setSeekHint(null), 700);
@@ -462,39 +372,295 @@ export default function PlayerPage() {
   };
 
   const pipSupported = typeof document !== "undefined" && "pictureInPictureEnabled" in document && (document as any).pictureInPictureEnabled;
+  const safeTop    = "max(16px, env(safe-area-inset-top))";
+  const safeBottom = "max(16px, env(safe-area-inset-bottom))";
+  const safeSide   = "max(16px, env(safe-area-inset-left))";
 
-  // ── Style helpers ─────────────────────────────────────────────────────────
+  // ── Shared style helpers ──────────────────────────────────────────────────
+  const btnSize = isMobile ? 40 : 44;
   const ctrlBtn = (active = false): React.CSSProperties => ({
-    width: isMobile ? 40 : 44, height: isMobile ? 40 : 44,
-    borderRadius: "50%", display: "flex", alignItems: "center", justifyContent: "center",
-    background: active ? "hsl(var(--primary))" : "rgba(0,0,0,0.45)", backdropFilter: "blur(8px)",
-    border: `1px solid ${active ? "hsl(var(--primary))" : "rgba(255,255,255,0.15)"}`,
+    width: btnSize, height: btnSize, borderRadius: "50%",
+    display: "flex", alignItems: "center", justifyContent: "center",
+    background: active ? "hsl(var(--primary))" : "rgba(255,255,255,0.1)", backdropFilter: "blur(8px)",
+    border: `1px solid ${active ? "hsl(var(--primary))" : "rgba(255,255,255,0.18)"}`,
     color: "white", cursor: "pointer", transition: "all 0.2s", flexShrink: 0,
   });
+  const ctrlBtnDark = (active = false): React.CSSProperties => ({
+    ...ctrlBtn(active),
+    background: active ? "hsl(var(--primary))" : "rgba(0,0,0,0.45)",
+  });
+  const navBtnStyle = (disabled: boolean): React.CSSProperties => ({
+    width: btnSize, height: btnSize, borderRadius: "50%",
+    display: "flex", alignItems: "center", justifyContent: "center",
+    background: disabled ? "rgba(255,255,255,0.05)" : "rgba(255,255,255,0.12)",
+    border: "1px solid rgba(255,255,255,0.15)",
+    color: disabled ? "rgba(255,255,255,0.25)" : "white",
+    cursor: disabled ? "not-allowed" : "pointer",
+    transition: "all 0.2s", flexShrink: 0,
+  });
+  const navBtnDark = (disabled: boolean): React.CSSProperties => ({
+    ...navBtnStyle(disabled),
+    background: disabled ? "rgba(0,0,0,0.25)" : "rgba(0,0,0,0.55)",
+  });
 
-  // On mobile for Live, prev/next shows ONLY icon (no channel name text)
+  // ── Shared overlays (buffering, autoplay, error) used in both layouts ─────
+  const BufferingOverlay = isBuffering && !error && !isAutoplayBlocked ? (
+    <div style={{ position: "absolute", inset: 0, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", pointerEvents: showRetry ? "auto" : "none", zIndex: 20, gap: 20 }}>
+      <Loader2 style={{ width: 52, height: 52, color: "hsl(var(--primary))", animation: "spin 1s linear infinite" }} />
+      {showRetry && (
+        <button onClick={retryPlayback} style={{ display: "flex", alignItems: "center", gap: 8, padding: "10px 24px", borderRadius: 10, background: "rgba(0,0,0,0.7)", border: "1px solid rgba(255,255,255,0.25)", color: "white", cursor: "pointer", fontSize: 14, fontWeight: 600, backdropFilter: "blur(8px)" }}>
+          <RotateCcw style={{ width: 16, height: 16 }} /> Retry
+        </button>
+      )}
+    </div>
+  ) : null;
+
+  const AutoplayOverlay = isAutoplayBlocked && !error ? (
+    <div style={{ position: "absolute", inset: 0, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", zIndex: 20, gap: 14, cursor: "pointer" }}
+      onClick={() => { videoRef.current?.play().catch(() => {}); setIsAutoplayBlocked(false); }}>
+      <div style={{ width: 72, height: 72, borderRadius: "50%", background: "hsl(var(--primary))", boxShadow: "0 0 40px rgba(225,29,72,0.7)", display: "flex", alignItems: "center", justifyContent: "center", animation: "pulse 1.5s ease-in-out infinite" }}>
+        <Play style={{ width: 32, height: 32, color: "white", marginLeft: 4 }} />
+      </div>
+      <span style={{ color: "rgba(255,255,255,0.9)", fontSize: 14, fontWeight: 600, textShadow: "0 2px 8px rgba(0,0,0,0.8)" }}>Tap to Play</span>
+    </div>
+  ) : null;
+
+  const ErrorOverlay = error ? (
+    <div style={{ position: "absolute", inset: 0, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", background: "rgba(0,0,0,0.85)", zIndex: 50 }}>
+      <div style={{ padding: 24, borderRadius: 16, background: "rgba(220,38,38,0.15)", border: "1px solid rgba(220,38,38,0.4)", textAlign: "center", maxWidth: 320, margin: "0 16px" }}>
+        <h3 style={{ fontSize: 18, fontWeight: 700, color: "white", marginBottom: 8 }}>Playback Error</h3>
+        <p style={{ color: "#ccc", marginBottom: 20, fontSize: 13 }}>{error}</p>
+        <div style={{ display: "flex", gap: 10, justifyContent: "center", flexWrap: "wrap" }}>
+          <button onClick={retryPlayback} style={{ display: "inline-flex", alignItems: "center", gap: 6, padding: "9px 18px", borderRadius: 10, background: "hsl(var(--primary))", border: "none", color: "white", cursor: "pointer", fontSize: 13, fontWeight: 600 }}>
+            <RotateCcw style={{ width: 14, height: 14 }} /> Retry
+          </button>
+          <button onClick={() => navigate(fromPage)} style={{ display: "inline-flex", alignItems: "center", gap: 6, padding: "9px 18px", borderRadius: 10, background: "rgba(255,255,255,0.1)", border: "1px solid rgba(255,255,255,0.2)", color: "white", cursor: "pointer", fontSize: 13, fontWeight: 600 }}>
+            <ArrowLeft style={{ width: 14, height: 14 }} /> Go Back
+          </button>
+        </div>
+      </div>
+    </div>
+  ) : null;
+
+  const SkipFlashOverlay = skipFlash ? (
+    <div style={{ position: "absolute", top: 0, bottom: 0, [skipFlash.side === "left" ? "left" : "right"]: 0, width: "40%", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 8, background: "rgba(255,255,255,0.08)", borderRadius: skipFlash.side === "left" ? "0 999px 999px 0" : "999px 0 0 999px", zIndex: 15, pointerEvents: "none", animation: "fadeIn 0.15s ease" }}>
+      {skipFlash.side === "left" ? <SkipBack style={{ width: 38, height: 38, color: "white" }} /> : <SkipForward style={{ width: 38, height: 38, color: "white" }} />}
+      <span style={{ color: "white", fontSize: 17, fontWeight: 700, textShadow: "0 2px 8px rgba(0,0,0,0.8)" }}>
+        {skipFlash.side === "left" ? "-" : "+"}{skipSeconds * skipFlash.count}s
+      </span>
+    </div>
+  ) : null;
+
+  const SeekHintOverlay = seekHint ? (
+    <div style={{ position: "absolute", top: "50%", left: "50%", transform: "translate(-50%,-50%)", padding: "10px 20px", borderRadius: 12, background: "rgba(0,0,0,0.7)", backdropFilter: "blur(8px)", border: "1px solid rgba(255,255,255,0.2)", zIndex: 16, pointerEvents: "none", animation: "fadeIn 0.15s ease" }}>
+      <span style={{ color: "white", fontSize: 15, fontWeight: 700 }}>{seekHint.delta >= 0 ? "▶" : "◀"} {formatTime(progress)}</span>
+    </div>
+  ) : null;
+
+  // Live badge
+  const LiveBadge = (
+    <span style={{ display: "inline-flex", alignItems: "center", gap: 4, padding: "2px 8px", borderRadius: 4, background: "hsl(var(--primary))", color: "white", fontSize: 11, fontWeight: 700, letterSpacing: 0.5, boxShadow: "0 0 10px rgba(225,29,72,0.7)" }}>
+      <span style={{ width: 6, height: 6, borderRadius: "50%", background: "white", display: "inline-block" }} />
+      LIVE
+    </span>
+  );
+
+  const SeekBar = isLive ? (
+    <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+      <div style={{ flex: 1, height: 4, background: "rgba(255,255,255,0.15)", borderRadius: 2, overflow: "hidden", position: "relative" }}>
+        <div style={{ position: "absolute", inset: 0, background: "hsl(var(--primary))", borderRadius: 2 }} />
+      </div>
+      <span style={{ display: "inline-flex", alignItems: "center", gap: 4, color: "white", fontSize: 11, fontWeight: 700, whiteSpace: "nowrap" }}>
+        <span style={{ width: 6, height: 6, borderRadius: "50%", background: "hsl(var(--primary))", display: "inline-block", boxShadow: "0 0 6px hsl(var(--primary))", animation: "pulse 1.5s ease-in-out infinite" }} />
+        LIVE
+      </span>
+    </div>
+  ) : (
+    <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+      <span style={{ color: "rgba(255,255,255,0.8)", fontSize: 12, fontWeight: 500, fontVariantNumeric: "tabular-nums", whiteSpace: "nowrap" }}>{formatTime(progress)}</span>
+      <div style={{ flex: 1 }}>
+        <Slider value={[progress]} max={duration || 100} step={1}
+          className="cursor-pointer [&>span:first-child]:bg-white/30 [&_[role=slider]]:bg-primary [&_[role=slider]]:border-primary [&_[role=slider]]:w-4 [&_[role=slider]]:h-4"
+          onValueChange={handleSeek} />
+      </div>
+      <span style={{ color: "rgba(255,255,255,0.8)", fontSize: 12, fontWeight: 500, fontVariantNumeric: "tabular-nums", whiteSpace: "nowrap" }}>{formatTime(duration)}</span>
+    </div>
+  );
+
+  const styles = `
+    @keyframes fadeIn { from { opacity: 0; transform: scale(0.92); } to { opacity: 1; transform: scale(1); } }
+    @keyframes pulse { 0%,100% { opacity:1; } 50% { opacity:0.4; } }
+    @keyframes spin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
+  `;
+
+  // ══════════════════════════════════════════════════════════════════════════
+  // PORTRAIT MOBILE LAYOUT — 2-panel (video top + controls bottom)
+  // ══════════════════════════════════════════════════════════════════════════
+  if (isMobile && isPortrait && !isFullscreen) {
+    return (
+      <div
+        ref={containerRef}
+        style={{ position: "fixed", inset: 0, background: "#0a0a0a", zIndex: 100, display: "flex", flexDirection: "column", userSelect: "none", overflow: "hidden" }}
+      >
+        <style>{styles}</style>
+        {LockDialog}
+
+        {/* ── Header bar (always visible) ──────────────────────────────── */}
+        <div style={{
+          paddingTop: safeTop, paddingLeft: safeSide, paddingRight: safeSide, paddingBottom: 12,
+          background: "rgba(10,10,10,0.98)",
+          display: "flex", alignItems: "center", gap: 12, flexShrink: 0,
+          borderBottom: "1px solid rgba(255,255,255,0.06)",
+        }}>
+          <button onClick={() => navigate(fromPage)} style={ctrlBtn()}>
+            <ArrowLeft style={{ width: 18, height: 18 }} />
+          </button>
+          <div style={{ flex: 1, minWidth: 0 }}>
+            <h2 style={{ color: "white", fontWeight: 700, fontSize: 15, overflow: "hidden", whiteSpace: "nowrap", textOverflow: "ellipsis", margin: 0, textShadow: "0 1px 4px rgba(0,0,0,0.6)" }}>{currentTitle}</h2>
+            <div style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 4 }}>
+              {isLive && LiveBadge}
+              {playlist && <span style={{ color: "rgba(255,255,255,0.45)", fontSize: 11 }}>{playlist.currentIndex + 1} / {playlist.items.length}</span>}
+            </div>
+          </div>
+          <button onClick={toggleLock} style={ctrlBtn(isLocked)} title={isLocked ? "Unlock" : "Lock"}>
+            {isLocked ? <Lock style={{ width: 16, height: 16 }} /> : <Unlock style={{ width: 16, height: 16 }} />}
+          </button>
+        </div>
+
+        {/* ── Video area — fixed 16:9 ratio ─────────────────────────────── */}
+        <div style={{ width: "100%", aspectRatio: "16/9", position: "relative", flexShrink: 0, background: "#000" }}>
+          <video
+            ref={videoRef}
+            style={{ width: "100%", height: "100%", objectFit: "contain", display: "block" }}
+            autoPlay playsInline
+            {...({ "webkit-playsinline": "", "x5-playsinline": "" } as any)}
+          />
+
+          {/* Gesture overlay */}
+          <div
+            style={{ position: "absolute", inset: 0, zIndex: 10 }}
+            onClick={handleScreenTap}
+            onTouchStart={handleTouchStart}
+            onTouchEnd={handleTouchEnd}
+          />
+
+          {SkipFlashOverlay}
+          {SeekHintOverlay}
+          {BufferingOverlay}
+          {AutoplayOverlay}
+          {ErrorOverlay}
+
+          {/* Lock indicator on video */}
+          {isLocked && (
+            <div style={{ position: "absolute", bottom: 10, left: "50%", transform: "translateX(-50%)", display: "flex", alignItems: "center", gap: 6, padding: "6px 14px", borderRadius: 999, background: "rgba(0,0,0,0.7)", backdropFilter: "blur(8px)", border: "1px solid rgba(255,255,255,0.15)", cursor: "pointer", zIndex: 110 }}
+              onClick={toggleLock}>
+              <Lock style={{ width: 12, height: 12, color: "hsl(var(--primary))" }} />
+              <span style={{ color: "white", fontSize: 11, fontWeight: 600 }}>Locked — Tap to unlock</span>
+            </div>
+          )}
+        </div>
+
+        {/* ── Controls panel (always visible below video) ───────────────── */}
+        <div style={{
+          flex: 1, background: "#111",
+          display: "flex", flexDirection: "column", justifyContent: "center",
+          paddingLeft: safeSide, paddingRight: safeSide, paddingBottom: safeBottom,
+          gap: 16, overflow: "hidden",
+          borderTop: "1px solid rgba(255,255,255,0.07)",
+        }}>
+
+          {/* Seek bar */}
+          <div style={{ paddingTop: 4 }}>
+            {SeekBar}
+          </div>
+
+          {/* Main controls row */}
+          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
+
+            {/* Mute */}
+            <button onClick={toggleMute} style={ctrlBtn()} title="Mute">
+              {isMuted || volume === 0 ? <VolumeX style={{ width: 18, height: 18 }} /> : <Volume2 style={{ width: 18, height: 18 }} />}
+            </button>
+
+            {/* Prev */}
+            <button
+              style={navBtnStyle(!prevItem)}
+              disabled={!prevItem}
+              onClick={() => prevItem && goToItem(prevItem, playlist!.currentIndex - 1)}
+              title={prevItem?.name ?? "No previous"}
+            >
+              <SkipBack style={{ width: 18, height: 18 }} />
+            </button>
+
+            {/* Play / Pause — large */}
+            <button
+              onClick={togglePlay}
+              style={{ width: 64, height: 64, borderRadius: "50%", display: "flex", alignItems: "center", justifyContent: "center", background: "hsl(var(--primary))", boxShadow: "0 0 24px rgba(225,29,72,0.55)", color: "white", cursor: "pointer", border: "none", flexShrink: 0 }}
+            >
+              {isAutoplayBlocked || !isPlaying
+                ? <Play style={{ width: 26, height: 26, marginLeft: 3 }} />
+                : <Pause style={{ width: 26, height: 26 }} />}
+            </button>
+
+            {/* Next */}
+            <button
+              style={navBtnStyle(!nextItem)}
+              disabled={!nextItem}
+              onClick={() => nextItem && goToItem(nextItem, playlist!.currentIndex + 1)}
+              title={nextItem?.name ?? "No next"}
+            >
+              <SkipForward style={{ width: 18, height: 18 }} />
+            </button>
+
+            {/* Fullscreen (landscape) */}
+            <button onClick={toggleFullscreen} style={ctrlBtn()} title="Fullscreen">
+              <Maximize style={{ width: 18, height: 18 }} />
+            </button>
+          </div>
+
+          {/* Prev/Next channel names (small hint row) */}
+          {(prevItem || nextItem) && (
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", paddingBottom: 4 }}>
+              <span style={{ color: "rgba(255,255,255,0.3)", fontSize: 11, maxWidth: "40%", overflow: "hidden", whiteSpace: "nowrap", textOverflow: "ellipsis" }}>
+                {prevItem ? `◀ ${prevItem.name}` : ""}
+              </span>
+              <span style={{ color: "rgba(255,255,255,0.3)", fontSize: 11, maxWidth: "40%", overflow: "hidden", whiteSpace: "nowrap", textOverflow: "ellipsis", textAlign: "right" }}>
+                {nextItem ? `${nextItem.name} ▶` : ""}
+              </span>
+            </div>
+          )}
+        </div>
+
+        {/* Landscape hint */}
+        {showLandscapeHint && (
+          <div style={{ position: "absolute", top: "50%", left: "50%", transform: "translate(-50%,-50%)", display: "flex", alignItems: "center", gap: 8, padding: "10px 20px", borderRadius: 999, background: "rgba(0,0,0,0.8)", backdropFilter: "blur(10px)", border: "1px solid rgba(255,255,255,0.15)", zIndex: 200, pointerEvents: "none", animation: "fadeIn 0.3s ease", whiteSpace: "nowrap" }}>
+            <span style={{ fontSize: 18 }}>📱</span>
+            <span style={{ color: "white", fontSize: 13, fontWeight: 600 }}>Tap <Maximize style={{ width: 12, height: 12, display: "inline", verticalAlign: "middle" }} /> for fullscreen</span>
+          </div>
+        )}
+
+        {/* Locked touch-blocker */}
+        {isLocked && <div style={{ position: "absolute", inset: 0, zIndex: 105 }} onClick={e => e.stopPropagation()} />}
+      </div>
+    );
+  }
+
+  // ══════════════════════════════════════════════════════════════════════════
+  // LANDSCAPE / DESKTOP / FULLSCREEN — full immersive overlay layout
+  // ══════════════════════════════════════════════════════════════════════════
   const showNavLabel = isLive && !isMobile;
-
-  const navBtn = (disabled: boolean, showName = false, _name = ""): React.CSSProperties => ({
+  const navBtnLandscape = (disabled: boolean, showName = false): React.CSSProperties => ({
     display: "flex", alignItems: "center", gap: showName ? 8 : 0,
     padding: showName ? "6px 14px 6px 8px" : "0",
     borderRadius: showName ? 999 : "50%",
-    width: showName ? "auto" : (isMobile ? 40 : 44),
-    height: showName ? "auto" : (isMobile ? 40 : 44),
-    minHeight: isMobile ? 40 : 44,
+    width: showName ? "auto" : btnSize, height: showName ? "auto" : btnSize, minHeight: btnSize,
     background: disabled ? "rgba(0,0,0,0.25)" : "rgba(0,0,0,0.55)",
     backdropFilter: "blur(10px)",
     border: "1px solid rgba(255,255,255,0.15)",
     color: disabled ? "rgba(255,255,255,0.3)" : "white",
     cursor: disabled ? "not-allowed" : "pointer",
-    transition: "all 0.2s", flexShrink: 0, maxWidth: 180,
-    justifyContent: "center",
+    transition: "all 0.2s", flexShrink: 0, maxWidth: 180, justifyContent: "center",
   });
-
-  // Safe-area-aware padding
-  const safeTop    = "max(20px, env(safe-area-inset-top))";
-  const safeBottom = "max(20px, env(safe-area-inset-bottom))";
-  const safeSide   = "max(16px, env(safe-area-inset-left))";
 
   return (
     <div
@@ -503,17 +669,15 @@ export default function PlayerPage() {
       onMouseMove={resetControlsTimer}
       onMouseLeave={() => isPlaying && !isLocked && setShowControls(false)}
     >
-      {/* Lock dialog */}
+      <style>{styles}</style>
       {LockDialog}
 
       {/* Video */}
       <video
         ref={videoRef}
         style={{ width: "100%", height: "100%", objectFit: "contain" }}
-        autoPlay
-        playsInline
-        webkit-playsinline=""
-        x5-playsinline=""
+        autoPlay playsInline
+        {...({ "webkit-playsinline": "", "x5-playsinline": "" } as any)}
       />
 
       {/* Gesture overlay */}
@@ -524,80 +688,29 @@ export default function PlayerPage() {
         onTouchEnd={handleTouchEnd}
       />
 
-      {/* Skip flash */}
-      {skipFlash && (
-        <div style={{
-          position: "absolute", top: 0, bottom: 0,
-          [skipFlash.side === "left" ? "left" : "right"]: 0, width: "40%",
-          display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 8,
-          background: "rgba(255,255,255,0.08)",
-          borderRadius: skipFlash.side === "left" ? "0 999px 999px 0" : "999px 0 0 999px",
-          zIndex: 15, pointerEvents: "none",
-          animation: "fadeIn 0.15s ease",
-        }}>
-          {skipFlash.side === "left"
-            ? <SkipBack style={{ width: 40, height: 40, color: "white" }} />
-            : <SkipForward style={{ width: 40, height: 40, color: "white" }} />}
-          <span style={{ color: "white", fontSize: 18, fontWeight: 700, textShadow: "0 2px 8px rgba(0,0,0,0.8)" }}>
-            {skipFlash.side === "left" ? "-" : "+"}{skipSeconds * skipFlash.count}s
-          </span>
-        </div>
-      )}
+      {SkipFlashOverlay}
+      {SeekHintOverlay}
 
-      {/* Seek hint */}
-      {seekHint && (
-        <div style={{
-          position: "absolute", top: "50%", left: "50%", transform: "translate(-50%,-50%)",
-          padding: "10px 20px", borderRadius: 12,
-          background: "rgba(0,0,0,0.7)", backdropFilter: "blur(8px)",
-          border: "1px solid rgba(255,255,255,0.2)",
-          zIndex: 16, pointerEvents: "none", animation: "fadeIn 0.15s ease",
-        }}>
-          <span style={{ color: "white", fontSize: 16, fontWeight: 700 }}>
-            {seekHint.delta >= 0 ? "▶" : "◀"} {formatTime(progress)}
-          </span>
-        </div>
-      )}
-
-      {/* Buffering spinner + optional retry */}
+      {/* Buffering */}
       {isBuffering && !error && !isAutoplayBlocked && (
         <div style={{ position: "absolute", inset: 0, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", pointerEvents: showRetry ? "auto" : "none", zIndex: 20, gap: 20 }}>
           <Loader2 style={{ width: 56, height: 56, color: "hsl(var(--primary))", animation: "spin 1s linear infinite" }} />
           {showRetry && (
-            <button
-              onClick={retryPlayback}
-              style={{
-                display: "flex", alignItems: "center", gap: 8,
-                padding: "10px 24px", borderRadius: 10,
-                background: "rgba(255,255,255,0.12)", border: "1px solid rgba(255,255,255,0.25)",
-                color: "white", cursor: "pointer", fontSize: 14, fontWeight: 600,
-                backdropFilter: "blur(8px)",
-              }}
-            >
-              <RotateCcw style={{ width: 16, height: 16 }} />
-              Retry
+            <button onClick={retryPlayback} style={{ display: "flex", alignItems: "center", gap: 8, padding: "10px 24px", borderRadius: 10, background: "rgba(0,0,0,0.7)", border: "1px solid rgba(255,255,255,0.25)", color: "white", cursor: "pointer", fontSize: 14, fontWeight: 600, backdropFilter: "blur(8px)" }}>
+              <RotateCcw style={{ width: 16, height: 16 }} /> Retry
             </button>
           )}
         </div>
       )}
 
-      {/* Autoplay blocked — tap to play */}
+      {/* Autoplay blocked */}
       {isAutoplayBlocked && !error && (
-        <div
-          style={{ position: "absolute", inset: 0, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", zIndex: 20, gap: 16, cursor: "pointer" }}
-          onClick={() => { videoRef.current?.play().catch(() => {}); setIsAutoplayBlocked(false); }}
-        >
-          <div style={{
-            width: 80, height: 80, borderRadius: "50%",
-            background: "hsl(var(--primary))", boxShadow: "0 0 40px rgba(225,29,72,0.7)",
-            display: "flex", alignItems: "center", justifyContent: "center",
-            animation: "pulse 1.5s ease-in-out infinite",
-          }}>
+        <div style={{ position: "absolute", inset: 0, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", zIndex: 20, gap: 16, cursor: "pointer" }}
+          onClick={() => { videoRef.current?.play().catch(() => {}); setIsAutoplayBlocked(false); }}>
+          <div style={{ width: 80, height: 80, borderRadius: "50%", background: "hsl(var(--primary))", boxShadow: "0 0 40px rgba(225,29,72,0.7)", display: "flex", alignItems: "center", justifyContent: "center", animation: "pulse 1.5s ease-in-out infinite" }}>
             <Play style={{ width: 36, height: 36, color: "white", marginLeft: 4 }} />
           </div>
-          <span style={{ color: "rgba(255,255,255,0.85)", fontSize: 15, fontWeight: 600, textShadow: "0 2px 8px rgba(0,0,0,0.8)" }}>
-            Tap to Play
-          </span>
+          <span style={{ color: "rgba(255,255,255,0.85)", fontSize: 15, fontWeight: 600, textShadow: "0 2px 8px rgba(0,0,0,0.8)" }}>Tap to Play</span>
         </div>
       )}
 
@@ -619,27 +732,9 @@ export default function PlayerPage() {
         </div>
       )}
 
-      {/* Landscape hint toast (mobile portrait only) */}
-      {showLandscapeHint && isMobile && isPortrait && (
-        <div style={{
-          position: "absolute", bottom: 100, left: "50%", transform: "translateX(-50%)",
-          display: "flex", alignItems: "center", gap: 8,
-          padding: "10px 18px", borderRadius: 999,
-          background: "rgba(0,0,0,0.75)", backdropFilter: "blur(10px)",
-          border: "1px solid rgba(255,255,255,0.15)",
-          zIndex: 25, pointerEvents: "none",
-          animation: "fadeIn 0.3s ease",
-          whiteSpace: "nowrap",
-        }}>
-          <span style={{ fontSize: 18 }}>📱</span>
-          <span style={{ color: "white", fontSize: 13, fontWeight: 600 }}>Rotate for better view</span>
-        </div>
-      )}
-
       {/* Lock pill */}
       {isLocked && (
-        <div style={{ position: "absolute", top: 20, left: "50%", transform: "translateX(-50%)", display: "flex", alignItems: "center", gap: 8, padding: "8px 16px", borderRadius: 999, background: "rgba(0,0,0,0.6)", backdropFilter: "blur(8px)", border: "1px solid rgba(255,255,255,0.15)", cursor: "pointer", zIndex: 110 }}
-          onClick={toggleLock}>
+        <div style={{ position: "absolute", top: 20, left: "50%", transform: "translateX(-50%)", display: "flex", alignItems: "center", gap: 8, padding: "8px 16px", borderRadius: 999, background: "rgba(0,0,0,0.6)", backdropFilter: "blur(8px)", border: "1px solid rgba(255,255,255,0.15)", cursor: "pointer", zIndex: 110 }} onClick={toggleLock}>
           <Lock style={{ width: 14, height: 14, color: "hsl(var(--primary))" }} />
           <span style={{ color: "white", fontSize: 12, fontWeight: 600 }}>Screen Locked — Tap to unlock</span>
         </div>
@@ -647,148 +742,69 @@ export default function PlayerPage() {
 
       {/* Controls overlay */}
       <div
-        style={{
-          position: "absolute", inset: 0,
-          background: "linear-gradient(to top, rgba(0,0,0,0.9) 0%, transparent 45%, rgba(0,0,0,0.5) 100%)",
-          display: "flex", flexDirection: "column", justifyContent: "space-between",
-          paddingTop: safeTop,
-          paddingBottom: safeBottom,
-          paddingLeft: safeSide,
-          paddingRight: safeSide,
-          opacity: showControls ? 1 : 0,
-          pointerEvents: showControls ? "auto" : "none",
-          transition: "opacity 0.3s ease",
-          zIndex: 30,
-        }}
+        style={{ position: "absolute", inset: 0, background: "linear-gradient(to top, rgba(0,0,0,0.9) 0%, transparent 45%, rgba(0,0,0,0.5) 100%)", display: "flex", flexDirection: "column", justifyContent: "space-between", paddingTop: safeTop, paddingBottom: safeBottom, paddingLeft: safeSide, paddingRight: safeSide, opacity: showControls ? 1 : 0, pointerEvents: showControls ? "auto" : "none", transition: "opacity 0.3s ease", zIndex: 30 }}
         onClick={e => e.stopPropagation()}
       >
         {/* Header */}
         <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
-          <button onClick={() => navigate(fromPage)} style={ctrlBtn()}>
-            <ArrowLeft style={{ width: isMobile ? 18 : 20, height: isMobile ? 18 : 20 }} />
+          <button onClick={() => navigate(fromPage)} style={ctrlBtnDark()}>
+            <ArrowLeft style={{ width: 20, height: 20 }} />
           </button>
           <div style={{ flex: 1, minWidth: 0 }}>
             <h2 style={{ color: "white", fontWeight: 700, fontSize: isMobile ? 15 : 18, overflow: "hidden", whiteSpace: "nowrap", textOverflow: "ellipsis", textShadow: "0 2px 8px rgba(0,0,0,0.8)", margin: 0 }}>{currentTitle}</h2>
             <div style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 4 }}>
-              {isLive && (
-                <span style={{ display: "inline-flex", alignItems: "center", gap: 4, padding: "2px 8px", borderRadius: 4, background: "hsl(var(--primary))", color: "white", fontSize: 11, fontWeight: 700, letterSpacing: 1, boxShadow: "0 0 10px rgba(225,29,72,0.8)" }}>
-                  <span style={{ width: 6, height: 6, borderRadius: "50%", background: "white", display: "inline-block" }} />
-                  LIVE
-                </span>
-              )}
-              {playlist && (
-                <span style={{ color: "rgba(255,255,255,0.5)", fontSize: 11, fontWeight: 500 }}>
-                  {playlist.currentIndex + 1} / {playlist.items.length}
-                </span>
-              )}
+              {isLive && LiveBadge}
+              {playlist && <span style={{ color: "rgba(255,255,255,0.5)", fontSize: 11, fontWeight: 500 }}>{playlist.currentIndex + 1} / {playlist.items.length}</span>}
             </div>
           </div>
-          <button onClick={toggleLock} style={ctrlBtn(isLocked)} title={isLocked ? "Unlock" : "Lock screen"}>
+          <button onClick={toggleLock} style={ctrlBtnDark(isLocked)} title={isLocked ? "Unlock" : "Lock screen"}>
             {isLocked ? <Lock style={{ width: 18, height: 18 }} /> : <Unlock style={{ width: 18, height: 18 }} />}
           </button>
         </div>
 
-        {/* Bottom area */}
+        {/* Bottom */}
         <div style={{ display: "flex", flexDirection: "column", gap: isMobile ? 8 : 10 }}>
+          {SeekBar}
 
-          {/* Seek bar */}
-          {isLive ? (
-            <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-              <div style={{ flex: 1, height: 4, background: "rgba(255,255,255,0.15)", borderRadius: 2, overflow: "hidden", position: "relative" }}>
-                <div style={{ position: "absolute", inset: 0, background: "hsl(var(--primary))", borderRadius: 2 }} />
-              </div>
-              <span style={{ display: "inline-flex", alignItems: "center", gap: 4, color: "white", fontSize: 11, fontWeight: 700, whiteSpace: "nowrap" }}>
-                <span style={{ width: 6, height: 6, borderRadius: "50%", background: "hsl(var(--primary))", display: "inline-block", boxShadow: "0 0 6px hsl(var(--primary))", animation: "pulse 1.5s ease-in-out infinite" }} />
-                LIVE
-              </span>
-            </div>
-          ) : (
-            <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-              <span style={{ color: "rgba(255,255,255,0.8)", fontSize: 12, fontWeight: 500, fontVariantNumeric: "tabular-nums", whiteSpace: "nowrap" }}>{formatTime(progress)}</span>
-              <div style={{ flex: 1 }}>
-                <Slider
-                  value={[progress]} max={duration || 100} step={1}
-                  className="cursor-pointer [&>span:first-child]:bg-white/30 [&_[role=slider]]:bg-primary [&_[role=slider]]:border-primary [&_[role=slider]]:w-4 [&_[role=slider]]:h-4"
-                  onValueChange={handleSeek}
-                />
-              </div>
-              <span style={{ color: "rgba(255,255,255,0.8)", fontSize: 12, fontWeight: 500, fontVariantNumeric: "tabular-nums", whiteSpace: "nowrap" }}>{formatTime(duration)}</span>
-            </div>
-          )}
-
-          {/* Main controls row */}
+          {/* Controls row */}
           <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
-
-            {/* Left: volume (hide slider on mobile) */}
+            {/* Volume */}
             <div style={{ display: "flex", alignItems: "center", gap: 8, flex: 1 }}>
-              <button onClick={toggleMute} style={ctrlBtn()}>
+              <button onClick={toggleMute} style={ctrlBtnDark()}>
                 {isMuted || volume === 0 ? <VolumeX style={{ width: 18, height: 18 }} /> : <Volume2 style={{ width: 18, height: 18 }} />}
               </button>
-              {/* Volume slider — hidden on mobile (use hardware buttons) */}
               {!isMobile && (
                 <div style={{ width: 72 }}>
                   <Slider value={[isMuted ? 0 : volume]} max={1} step={0.01}
                     className="cursor-pointer [&>span:first-child]:bg-white/30 [&_[role=slider]]:bg-white [&_[role=slider]]:border-white [&_[role=slider]]:w-3 [&_[role=slider]]:h-3"
-                    onValueChange={handleVolume}
-                  />
+                    onValueChange={handleVolume} />
                 </div>
               )}
             </div>
 
-            {/* Center: prev / play-pause / next */}
+            {/* Center */}
             <div style={{ display: "flex", alignItems: "center", gap: isMobile ? 8 : 12 }}>
-              {/* ◀ Prev */}
-              <button
-                style={navBtn(!prevItem, showNavLabel, prevItem?.name ?? "")}
-                disabled={!prevItem}
-                onClick={() => prevItem && goToItem(prevItem, playlist!.currentIndex - 1)}
-                title={prevItem ? prevItem.name : "No previous"}
-              >
+              <button style={navBtnLandscape(!prevItem, showNavLabel)} disabled={!prevItem} onClick={() => prevItem && goToItem(prevItem, playlist!.currentIndex - 1)} title={prevItem?.name ?? "No previous"}>
                 <SkipBack style={{ width: 18, height: 18, flexShrink: 0 }} />
-                {showNavLabel && prevItem && (
-                  <span style={{ fontSize: 11, fontWeight: 600, overflow: "hidden", whiteSpace: "nowrap", textOverflow: "ellipsis", maxWidth: 80 }}>
-                    {prevItem.name}
-                  </span>
-                )}
+                {showNavLabel && prevItem && <span style={{ fontSize: 11, fontWeight: 600, overflow: "hidden", whiteSpace: "nowrap", textOverflow: "ellipsis", maxWidth: 80 }}>{prevItem.name}</span>}
               </button>
-
-              {/* ⏸ Play/Pause */}
-              <button
-                onClick={togglePlay}
-                style={{ width: isMobile ? 52 : 60, height: isMobile ? 52 : 60, borderRadius: "50%", display: "flex", alignItems: "center", justifyContent: "center", background: "hsl(var(--primary))", boxShadow: "0 0 20px rgba(225,29,72,0.6)", color: "white", cursor: "pointer", border: "none", flexShrink: 0 }}
-              >
-                {isAutoplayBlocked
-                  ? <Play style={{ width: isMobile ? 22 : 26, height: isMobile ? 22 : 26, marginLeft: 3 }} />
-                  : isPlaying
-                    ? <Pause style={{ width: isMobile ? 22 : 26, height: isMobile ? 22 : 26 }} />
-                    : <Play style={{ width: isMobile ? 22 : 26, height: isMobile ? 22 : 26, marginLeft: 3 }} />
-                }
+              <button onClick={togglePlay} style={{ width: isMobile ? 52 : 60, height: isMobile ? 52 : 60, borderRadius: "50%", display: "flex", alignItems: "center", justifyContent: "center", background: "hsl(var(--primary))", boxShadow: "0 0 20px rgba(225,29,72,0.6)", color: "white", cursor: "pointer", border: "none", flexShrink: 0 }}>
+                {isAutoplayBlocked || !isPlaying ? <Play style={{ width: isMobile ? 22 : 26, height: isMobile ? 22 : 26, marginLeft: 3 }} /> : <Pause style={{ width: isMobile ? 22 : 26, height: isMobile ? 22 : 26 }} />}
               </button>
-
-              {/* ▶ Next */}
-              <button
-                style={navBtn(!nextItem, showNavLabel, nextItem?.name ?? "")}
-                disabled={!nextItem}
-                onClick={() => nextItem && goToItem(nextItem, playlist!.currentIndex + 1)}
-                title={nextItem ? nextItem.name : "No next"}
-              >
-                {showNavLabel && nextItem && (
-                  <span style={{ fontSize: 11, fontWeight: 600, overflow: "hidden", whiteSpace: "nowrap", textOverflow: "ellipsis", maxWidth: 80 }}>
-                    {nextItem.name}
-                  </span>
-                )}
+              <button style={navBtnLandscape(!nextItem, showNavLabel)} disabled={!nextItem} onClick={() => nextItem && goToItem(nextItem, playlist!.currentIndex + 1)} title={nextItem?.name ?? "No next"}>
+                {showNavLabel && nextItem && <span style={{ fontSize: 11, fontWeight: 600, overflow: "hidden", whiteSpace: "nowrap", textOverflow: "ellipsis", maxWidth: 80 }}>{nextItem.name}</span>}
                 <SkipForward style={{ width: 18, height: 18, flexShrink: 0 }} />
               </button>
             </div>
 
-            {/* Right: PiP + fullscreen */}
+            {/* Right */}
             <div style={{ display: "flex", alignItems: "center", gap: 8, flex: 1, justifyContent: "flex-end" }}>
               {pipSupported && !isMobile && (
-                <button onClick={togglePiP} style={ctrlBtn(isPiP)} title={isPiP ? "Exit PiP" : "Picture-in-Picture"}>
+                <button onClick={togglePiP} style={ctrlBtnDark(isPiP)} title={isPiP ? "Exit PiP" : "Picture-in-Picture"}>
                   <PictureInPicture2 style={{ width: 18, height: 18 }} />
                 </button>
               )}
-              <button onClick={toggleFullscreen} style={ctrlBtn()}>
+              <button onClick={toggleFullscreen} style={ctrlBtnDark()}>
                 {isFullscreen ? <Minimize style={{ width: 18, height: 18 }} /> : <Maximize style={{ width: 18, height: 18 }} />}
               </button>
             </div>
@@ -796,14 +812,8 @@ export default function PlayerPage() {
         </div>
       </div>
 
-      {/* Locked touch-blocker */}
+      {/* Locked blocker */}
       {isLocked && <div style={{ position: "absolute", inset: 0, zIndex: 105 }} onClick={e => e.stopPropagation()} />}
-
-      <style>{`
-        @keyframes fadeIn { from { opacity: 0; transform: scale(0.92); } to { opacity: 1; transform: scale(1); } }
-        @keyframes pulse { 0%,100% { opacity:1; } 50% { opacity:0.4; } }
-        @keyframes spin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
-      `}</style>
     </div>
   );
 }
