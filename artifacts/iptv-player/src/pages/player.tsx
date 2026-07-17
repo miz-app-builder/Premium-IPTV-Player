@@ -5,7 +5,7 @@ import {
   ArrowLeft, Play, Pause, Volume2, VolumeX,
   Maximize, Minimize, Loader2, SkipBack, SkipForward,
   PictureInPicture2, Lock, Unlock, RotateCcw,
-  Heart, Search, X, LayoutGrid, List, ChevronDown, Settings, Radio,
+  Heart, Search, X, LayoutGrid, List, ChevronDown, Settings, Radio, Minimize2,
 } from "lucide-react";
 import { Slider } from "@/components/ui/slider";
 import { Input } from "@/components/ui/input";
@@ -103,6 +103,20 @@ export default function PlayerPage() {
       }
     };
   }, []);
+
+  // Activate floating mini player and navigate away
+  const activateMiniPlayer = useCallback(() => {
+    if (currentUrlRef.current) {
+      setMiniPlayer({
+        url: currentUrlRef.current,
+        title: currentTitleRef.current,
+        type,
+        id: currentChannelIdRef.current ?? undefined,
+        fromPage,
+      });
+    }
+    navigate(fromPage);
+  }, [type, fromPage, navigate, setMiniPlayer]);
 
   const [currentUrl, setCurrentUrl]         = useState(initUrl);
   const [currentTitle, setCurrentTitle]     = useState(initTitle);
@@ -933,6 +947,9 @@ export default function PlayerPage() {
               )}
             </div>
           </div>
+          <button onClick={activateMiniPlayer} style={ctrlBtn()} title="Mini Player">
+            <Minimize2 style={{ width: 16, height: 16 }} />
+          </button>
           <button onClick={toggleLock} style={ctrlBtn(isLocked)} title={isLocked ? "Unlock" : "Lock"}>
             {isLocked ? <Lock style={{ width: 16, height: 16 }} /> : <Unlock style={{ width: 16, height: 16 }} />}
           </button>
@@ -1463,6 +1480,9 @@ export default function PlayerPage() {
                   <PictureInPicture2 style={{ width: 18, height: 18 }} />
                 </button>
               )}
+              <button onClick={activateMiniPlayer} style={ctrlBtnDark()} title="Mini Player">
+                <Minimize2 style={{ width: 18, height: 18 }} />
+              </button>
               <button onClick={() => setSettingsOpen(true)} style={ctrlBtnDark()} title="Settings">
                 <Settings style={{ width: 18, height: 18 }} />
               </button>
