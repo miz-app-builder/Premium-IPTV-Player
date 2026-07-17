@@ -111,6 +111,7 @@ export default function PlayerPage() {
   const lastSavedProgressRef  = useRef(0);
   const lastTapRef = useRef<{ time: number; side: "left" | "right" } | null>(null);
   const touchStartRef = useRef<{ x: number; y: number } | null>(null);
+  const channelListRef = useRef<HTMLDivElement>(null);
 
   const updateProgressMutation = useUpdateProgress();
 
@@ -127,6 +128,13 @@ export default function PlayerPage() {
       window.removeEventListener("orientationchange", update);
     };
   }, []);
+
+  // ── Auto-scroll channel list to current item ─────────────────────────────
+  useEffect(() => {
+    if (!playlist || !channelListRef.current) return;
+    const el = channelListRef.current.querySelector(`[data-ch-index="${playlist.currentIndex}"]`);
+    if (el) el.scrollIntoView({ block: "nearest", behavior: "smooth" });
+  }, [playlist?.currentIndex]);
 
   // ── Landscape hint (once, 2s after first play) ────────────────────────────
   useEffect(() => {
@@ -560,73 +568,139 @@ export default function PlayerPage() {
           )}
         </div>
 
-        {/* ── Controls panel (always visible below video) ───────────────── */}
+        {/* ── Controls + Channel List panel ────────────────────────────── */}
         <div style={{
           flex: 1, background: "#111",
-          display: "flex", flexDirection: "column", justifyContent: "center",
-          paddingLeft: safeSide, paddingRight: safeSide, paddingBottom: safeBottom,
-          gap: 16, overflow: "hidden",
+          display: "flex", flexDirection: "column",
+          overflow: "hidden",
           borderTop: "1px solid rgba(255,255,255,0.07)",
         }}>
 
-          {/* Seek bar */}
-          <div style={{ paddingTop: 4 }}>
+          {/* Seek bar + playback controls — fixed height */}
+          <div style={{
+            paddingLeft: safeSide, paddingRight: safeSide,
+            paddingTop: 12, paddingBottom: 12,
+            display: "flex", flexDirection: "column", gap: 12,
+            flexShrink: 0,
+            borderBottom: "1px solid rgba(255,255,255,0.07)",
+          }}>
+            {/* Seek bar */}
             {SeekBar}
+
+            {/* Main controls row */}
+            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
+              <button onClick={toggleMute} style={ctrlBtn()} title="Mute">
+                {isMuted || volume === 0 ? <VolumeX style={{ width: 18, height: 18 }} /> : <Volume2 style={{ width: 18, height: 18 }} />}
+              </button>
+              <button style={navBtnStyle(!prevItem)} disabled={!prevItem}
+                onClick={() => prevItem && goToItem(prevItem, playlist!.currentIndex - 1)}
+                title={prevItem?.name ?? "No previous"}>
+                <SkipBack style={{ width: 18, height: 18 }} />
+              </button>
+              <button onClick={togglePlay}
+                style={{ width: 60, height: 60, borderRadius: "50%", display: "flex", alignItems: "center", justifyContent: "center", background: "hsl(var(--primary))", boxShadow: "0 0 22px rgba(225,29,72,0.55)", color: "white", cursor: "pointer", border: "none", flexShrink: 0 }}>
+                {isAutoplayBlocked || !isPlaying
+                  ? <Play style={{ width: 24, height: 24, marginLeft: 3 }} />
+                  : <Pause style={{ width: 24, height: 24 }} />}
+              </button>
+              <button style={navBtnStyle(!nextItem)} disabled={!nextItem}
+                onClick={() => nextItem && goToItem(nextItem, playlist!.currentIndex + 1)}
+                title={nextItem?.name ?? "No next"}>
+                <SkipForward style={{ width: 18, height: 18 }} />
+              </button>
+              <button onClick={toggleFullscreen} style={ctrlBtn()} title="Fullscreen">
+                <Maximize style={{ width: 18, height: 18 }} />
+              </button>
+            </div>
           </div>
 
-          {/* Main controls row */}
-          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
+          {/* ── Channel list — scrollable ─────────────────────────────────── */}
+          {playlist && playlist.items.length > 0 && (
+            <div style={{ flex: 1, display: "flex", flexDirection: "column", overflow: "hidden" }}>
+              {/* Section header */}
+              <div style={{
+                paddingLeft: safeSide, paddingRight: safeSide,
+                paddingTop: 10, paddingBottom: 8,
+                background: "#0d0d0d",
+                display: "flex", alignItems: "center", justifyContent: "space-between",
+                flexShrink: 0,
+              }}>
+                <span style={{ color: "rgba(255,255,255,0.35)", fontSize: 10, fontWeight: 700, letterSpacing: 1.2, textTransform: "uppercase" }}>
+                  Channels
+                </span>
+                <span style={{ color: "rgba(255,255,255,0.25)", fontSize: 10 }}>
+                  {playlist.currentIndex + 1} / {playlist.items.length}
+                </span>
+              </div>
 
-            {/* Mute */}
-            <button onClick={toggleMute} style={ctrlBtn()} title="Mute">
-              {isMuted || volume === 0 ? <VolumeX style={{ width: 18, height: 18 }} /> : <Volume2 style={{ width: 18, height: 18 }} />}
-            </button>
+              {/* Scrollable list */}
+              <div
+                ref={channelListRef}
+                style={{ flex: 1, overflowY: "auto", paddingBottom: safeBottom }}
+              >
+                {playlist.items.map((item, index) => {
+                  const isCurrent = index === playlist.currentIndex;
+                  const initial = item.name.charAt(0).toUpperCase();
+                  return (
+                    <button
+                      key={item.id}
+                      data-ch-index={index}
+                      onClick={() => goToItem(item, index)}
+                      style={{
+                        width: "100%", display: "flex", alignItems: "center", gap: 12,
+                        padding: "10px 16px",
+                        background: isCurrent ? "rgba(225,29,72,0.12)" : "transparent",
+                        border: "none",
+                        borderLeft: isCurrent
+                          ? "3px solid hsl(var(--primary))"
+                          : "3px solid transparent",
+                        borderBottom: "1px solid rgba(255,255,255,0.04)",
+                        color: isCurrent ? "white" : "rgba(255,255,255,0.6)",
+                        cursor: "pointer", textAlign: "left",
+                        transition: "background 0.15s",
+                      }}
+                    >
+                      {/* Avatar / initial */}
+                      <div style={{
+                        width: 32, height: 32, borderRadius: 8, flexShrink: 0,
+                        background: isCurrent ? "hsl(var(--primary))" : "rgba(255,255,255,0.08)",
+                        display: "flex", alignItems: "center", justifyContent: "center",
+                        fontSize: 13, fontWeight: 700, color: isCurrent ? "white" : "rgba(255,255,255,0.5)",
+                      }}>
+                        {isCurrent
+                          ? <Play style={{ width: 14, height: 14, marginLeft: 2 }} />
+                          : initial}
+                      </div>
 
-            {/* Prev */}
-            <button
-              style={navBtnStyle(!prevItem)}
-              disabled={!prevItem}
-              onClick={() => prevItem && goToItem(prevItem, playlist!.currentIndex - 1)}
-              title={prevItem?.name ?? "No previous"}
-            >
-              <SkipBack style={{ width: 18, height: 18 }} />
-            </button>
+                      {/* Channel number + name */}
+                      <div style={{ flex: 1, minWidth: 0 }}>
+                        <div style={{
+                          fontSize: 13, fontWeight: isCurrent ? 700 : 400,
+                          overflow: "hidden", whiteSpace: "nowrap", textOverflow: "ellipsis",
+                          color: isCurrent ? "white" : "rgba(255,255,255,0.7)",
+                        }}>
+                          {item.name}
+                        </div>
+                        <div style={{ fontSize: 10, color: "rgba(255,255,255,0.3)", marginTop: 1 }}>
+                          Ch {index + 1}
+                        </div>
+                      </div>
 
-            {/* Play / Pause — large */}
-            <button
-              onClick={togglePlay}
-              style={{ width: 64, height: 64, borderRadius: "50%", display: "flex", alignItems: "center", justifyContent: "center", background: "hsl(var(--primary))", boxShadow: "0 0 24px rgba(225,29,72,0.55)", color: "white", cursor: "pointer", border: "none", flexShrink: 0 }}
-            >
-              {isAutoplayBlocked || !isPlaying
-                ? <Play style={{ width: 26, height: 26, marginLeft: 3 }} />
-                : <Pause style={{ width: 26, height: 26 }} />}
-            </button>
-
-            {/* Next */}
-            <button
-              style={navBtnStyle(!nextItem)}
-              disabled={!nextItem}
-              onClick={() => nextItem && goToItem(nextItem, playlist!.currentIndex + 1)}
-              title={nextItem?.name ?? "No next"}
-            >
-              <SkipForward style={{ width: 18, height: 18 }} />
-            </button>
-
-            {/* Fullscreen (landscape) */}
-            <button onClick={toggleFullscreen} style={ctrlBtn()} title="Fullscreen">
-              <Maximize style={{ width: 18, height: 18 }} />
-            </button>
-          </div>
-
-          {/* Prev/Next channel names (small hint row) */}
-          {(prevItem || nextItem) && (
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", paddingBottom: 4 }}>
-              <span style={{ color: "rgba(255,255,255,0.3)", fontSize: 11, maxWidth: "40%", overflow: "hidden", whiteSpace: "nowrap", textOverflow: "ellipsis" }}>
-                {prevItem ? `◀ ${prevItem.name}` : ""}
-              </span>
-              <span style={{ color: "rgba(255,255,255,0.3)", fontSize: 11, maxWidth: "40%", overflow: "hidden", whiteSpace: "nowrap", textOverflow: "ellipsis", textAlign: "right" }}>
-                {nextItem ? `${nextItem.name} ▶` : ""}
-              </span>
+                      {/* Now playing pill */}
+                      {isCurrent && (
+                        <span style={{
+                          fontSize: 9, fontWeight: 700, letterSpacing: 0.8,
+                          padding: "2px 7px", borderRadius: 999,
+                          background: "hsl(var(--primary))", color: "white",
+                          flexShrink: 0,
+                        }}>
+                          NOW
+                        </span>
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
             </div>
           )}
         </div>
