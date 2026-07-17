@@ -1011,6 +1011,103 @@ export default function PlayerPage() {
           {AutoplayOverlay}
           {ErrorOverlay}
 
+          {/* ── Controls overlay — shown on tap, auto-hides ──────────── */}
+          {!isLocked && (
+            <div style={{
+              position: "absolute", bottom: 0, left: 0, right: 0, zIndex: 20,
+              opacity: showControls ? 1 : 0,
+              pointerEvents: showControls ? "auto" : "none",
+              transition: "opacity 0.25s ease",
+            }}>
+              {/* Gradient scrim */}
+              <div style={{ position: "absolute", inset: 0, background: "linear-gradient(to top, rgba(0,0,0,0.88) 0%, rgba(0,0,0,0.4) 70%, transparent 100%)", pointerEvents: "none" }} />
+
+              <div style={{ position: "relative", paddingLeft: safeSide, paddingRight: safeSide, paddingBottom: 10, paddingTop: 8, display: "flex", flexDirection: "column", gap: 8 }}>
+
+                {/* Inline volume row */}
+                {showVolumeSlider && (
+                  <div style={{ display: "flex", alignItems: "center", gap: 10, padding: "7px 12px", borderRadius: 14, background: "rgba(0,0,0,0.5)", backdropFilter: "blur(8px)", border: "1px solid rgba(255,255,255,0.12)" }}
+                    onPointerDown={e => e.stopPropagation()}
+                    onTouchStart={e => e.stopPropagation()}
+                  >
+                    <button onClick={toggleMute} style={{ ...ctrlBtnDark(isMuted || volume === 0), width: 32, height: 32, flexShrink: 0 }} title="Mute">
+                      {isMuted || volume === 0 ? <VolumeX style={{ width: 14, height: 14 }} /> : <Volume2 style={{ width: 14, height: 14 }} />}
+                    </button>
+                    <div style={{ flex: 1 }}>
+                      <Slider
+                        value={[isMuted ? 0 : volume]}
+                        max={1} step={0.01}
+                        className="cursor-pointer [&>span:first-child]:bg-white/20 [&_[role=slider]]:bg-primary [&_[role=slider]]:border-primary [&_[role=slider]]:w-4 [&_[role=slider]]:h-4"
+                        onValueChange={vals => {
+                          const v = vals[0];
+                          setVolume(v); setIsMuted(v === 0);
+                          if (videoRef.current) videoRef.current.volume = v;
+                          keepVolumeSliderOpen();
+                        }}
+                      />
+                    </div>
+                    <span style={{ color: "rgba(255,255,255,0.7)", fontSize: 11, fontWeight: 700, minWidth: 32, textAlign: "right" }}>
+                      {isMuted ? "0" : Math.round(volume * 100)}%
+                    </span>
+                  </div>
+                )}
+
+                {/* Seek bar */}
+                {SeekBar}
+
+                {/* Main controls row — 3 groups */}
+                <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
+
+                  {/* LEFT: Volume */}
+                  <button
+                    className="ctrl-btn-press"
+                    onClick={() => { showVolumeSlider ? setShowVolumeSlider(false) : openVolumeSlider(); }}
+                    style={{ ...ctrlBtnDark(showVolumeSlider), transition: "all 0.15s" }} title="Volume"
+                  >
+                    {isMuted || volume === 0 ? <VolumeX style={{ width: 18, height: 18 }} /> : <Volume2 style={{ width: 18, height: 18 }} />}
+                  </button>
+
+                  {/* CENTER: Prev / Play / Next — pill group */}
+                  <div style={{ display: "flex", alignItems: "center", gap: 4, padding: "4px 8px", borderRadius: 999, background: "rgba(0,0,0,0.4)", border: "1px solid rgba(255,255,255,0.12)" }}>
+                    <button
+                      className="ctrl-btn-press"
+                      style={{ width: 32, height: 32, borderRadius: "50%", display: "flex", alignItems: "center", justifyContent: "center", background: !prevItem ? "rgba(255,255,255,0.04)" : "rgba(255,255,255,0.12)", border: "1px solid rgba(255,255,255,0.15)", color: !prevItem ? "rgba(255,255,255,0.2)" : "white", cursor: !prevItem ? "not-allowed" : "pointer", flexShrink: 0, transition: "all 0.15s" }}
+                      disabled={!prevItem}
+                      onClick={() => prevItem && goToItem(prevItem, playlist!.currentIndex - 1)}
+                      title={prevItem?.name ?? "No previous"}
+                    >
+                      <SkipBack style={{ width: 14, height: 14 }} />
+                    </button>
+                    <button
+                      className="ctrl-btn-press"
+                      onClick={togglePlay}
+                      style={{ width: 50, height: 50, borderRadius: "50%", display: "flex", alignItems: "center", justifyContent: "center", background: "hsl(var(--primary))", color: "white", cursor: "pointer", border: "none", flexShrink: 0, transition: "all 0.15s", animation: isLive ? "liveRing 2s ease-out infinite" : "none" }}
+                    >
+                      {isAutoplayBlocked || !isPlaying
+                        ? <Play style={{ width: 20, height: 20, marginLeft: 2 }} />
+                        : <Pause style={{ width: 20, height: 20 }} />}
+                    </button>
+                    <button
+                      className="ctrl-btn-press"
+                      style={{ width: 32, height: 32, borderRadius: "50%", display: "flex", alignItems: "center", justifyContent: "center", background: !nextItem ? "rgba(255,255,255,0.04)" : "rgba(255,255,255,0.12)", border: "1px solid rgba(255,255,255,0.15)", color: !nextItem ? "rgba(255,255,255,0.2)" : "white", cursor: !nextItem ? "not-allowed" : "pointer", flexShrink: 0, transition: "all 0.15s" }}
+                      disabled={!nextItem}
+                      onClick={() => nextItem && goToItem(nextItem, playlist!.currentIndex + 1)}
+                      title={nextItem?.name ?? "No next"}
+                    >
+                      <SkipForward style={{ width: 14, height: 14 }} />
+                    </button>
+                  </div>
+
+                  {/* RIGHT: Fullscreen */}
+                  <button className="ctrl-btn-press" onClick={toggleFullscreen} style={{ ...ctrlBtnDark(), transition: "all 0.15s" }} title="Fullscreen">
+                    <Maximize style={{ width: 18, height: 18 }} />
+                  </button>
+
+                </div>
+              </div>
+            </div>
+          )}
+
           {/* Lock indicator on video */}
           {isLocked && (
             <div style={{ position: "absolute", bottom: 10, left: "50%", transform: "translateX(-50%)", display: "flex", alignItems: "center", gap: 6, padding: "6px 14px", borderRadius: 999, background: "rgba(0,0,0,0.7)", backdropFilter: "blur(8px)", border: "1px solid rgba(255,255,255,0.15)", cursor: "pointer", zIndex: 110 }}
@@ -1021,106 +1118,14 @@ export default function PlayerPage() {
           )}
         </div>
 
-        {/* ── Controls + Channel List panel ────────────────────────────── */}
+        {/* ── Channel List panel ────────────────────────────── */}
         <div style={{
           flex: 1,
-          background: "linear-gradient(180deg, #161616 0%, #111 100%)",
+          background: "#111",
           display: "flex", flexDirection: "column",
           overflow: "hidden",
           borderTop: "1px solid rgba(255,255,255,0.07)",
         }}>
-
-          {/* Seek bar + playback controls — fixed height */}
-          <div style={{
-            paddingLeft: safeSide, paddingRight: safeSide,
-            paddingTop: 10, paddingBottom: 10,
-            display: "flex", flexDirection: "column", gap: 10,
-            flexShrink: 0,
-            borderBottom: "1px solid rgba(255,255,255,0.06)",
-          }}>
-            {/* Seek bar */}
-            {SeekBar}
-
-            {/* Inline volume row */}
-            {showVolumeSlider && (
-              <div style={{ display: "flex", alignItems: "center", gap: 10, padding: "8px 12px", borderRadius: 14, background: "rgba(255,255,255,0.05)", border: "1px solid rgba(255,255,255,0.09)" }}
-                onPointerDown={e => e.stopPropagation()}
-                onTouchStart={e => e.stopPropagation()}
-              >
-                <button onClick={toggleMute} style={{ ...ctrlBtn(isMuted || volume === 0), width: 34, height: 34, flexShrink: 0 }} title="Mute">
-                  {isMuted || volume === 0 ? <VolumeX style={{ width: 15, height: 15 }} /> : <Volume2 style={{ width: 15, height: 15 }} />}
-                </button>
-                <div style={{ flex: 1 }}>
-                  <Slider
-                    value={[isMuted ? 0 : volume]}
-                    max={1} step={0.01}
-                    className="cursor-pointer [&>span:first-child]:bg-white/15 [&_[role=slider]]:bg-primary [&_[role=slider]]:border-primary [&_[role=slider]]:w-4 [&_[role=slider]]:h-4"
-                    onValueChange={vals => {
-                      const v = vals[0];
-                      setVolume(v); setIsMuted(v === 0);
-                      if (videoRef.current) videoRef.current.volume = v;
-                      keepVolumeSliderOpen();
-                    }}
-                  />
-                </div>
-                <span style={{ color: "rgba(255,255,255,0.65)", fontSize: 11, fontWeight: 700, minWidth: 34, textAlign: "right" }}>
-                  {isMuted ? "0" : Math.round(volume * 100)}%
-                </span>
-              </div>
-            )}
-
-            {/* Main controls row — 3 groups */}
-            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
-
-              {/* LEFT: Volume */}
-              <button
-                className="ctrl-btn-press"
-                onClick={() => showVolumeSlider ? setShowVolumeSlider(false) : openVolumeSlider()}
-                style={{ ...ctrlBtn(showVolumeSlider), transition: "all 0.15s" }} title="Volume"
-              >
-                {isMuted || volume === 0 ? <VolumeX style={{ width: 18, height: 18 }} /> : <Volume2 style={{ width: 18, height: 18 }} />}
-              </button>
-
-              {/* CENTER: Prev / Play / Next — pill group */}
-              <div style={{ display: "flex", alignItems: "center", gap: 4, padding: "4px 8px", borderRadius: 999, background: "rgba(255,255,255,0.05)", border: "1px solid rgba(255,255,255,0.09)" }}>
-                <button
-                  className="ctrl-btn-press"
-                  style={{ width: 32, height: 32, borderRadius: "50%", display: "flex", alignItems: "center", justifyContent: "center", background: !prevItem ? "rgba(255,255,255,0.04)" : "rgba(255,255,255,0.1)", border: "1px solid rgba(255,255,255,0.12)", color: !prevItem ? "rgba(255,255,255,0.2)" : "white", cursor: !prevItem ? "not-allowed" : "pointer", flexShrink: 0, transition: "all 0.15s" }}
-                  disabled={!prevItem}
-                  onClick={() => prevItem && goToItem(prevItem, playlist!.currentIndex - 1)}
-                  title={prevItem?.name ?? "No previous"}
-                >
-                  <SkipBack style={{ width: 14, height: 14 }} />
-                </button>
-
-                <button
-                  className="ctrl-btn-press"
-                  onClick={togglePlay}
-                  style={{ width: 50, height: 50, borderRadius: "50%", display: "flex", alignItems: "center", justifyContent: "center", background: "hsl(var(--primary))", color: "white", cursor: "pointer", border: "none", flexShrink: 0, transition: "all 0.15s", animation: isLive ? "liveRing 2s ease-out infinite" : "none" }}
-                >
-                  {isAutoplayBlocked || !isPlaying
-                    ? <Play style={{ width: 20, height: 20, marginLeft: 2 }} />
-                    : <Pause style={{ width: 20, height: 20 }} />}
-                </button>
-
-                <button
-                  className="ctrl-btn-press"
-                  style={{ width: 32, height: 32, borderRadius: "50%", display: "flex", alignItems: "center", justifyContent: "center", background: !nextItem ? "rgba(255,255,255,0.04)" : "rgba(255,255,255,0.1)", border: "1px solid rgba(255,255,255,0.12)", color: !nextItem ? "rgba(255,255,255,0.2)" : "white", cursor: !nextItem ? "not-allowed" : "pointer", flexShrink: 0, transition: "all 0.15s" }}
-                  disabled={!nextItem}
-                  onClick={() => nextItem && goToItem(nextItem, playlist!.currentIndex + 1)}
-                  title={nextItem?.name ?? "No next"}
-                >
-                  <SkipForward style={{ width: 14, height: 14 }} />
-                </button>
-              </div>
-
-              {/* RIGHT: Fullscreen only — mirrors Volume on left */}
-              <button className="ctrl-btn-press" onClick={toggleFullscreen} style={{ ...ctrlBtn(), transition: "all 0.15s" }} title="Fullscreen">
-                <Maximize style={{ width: 18, height: 18 }} />
-              </button>
-
-            </div>
-          </div>
 
           {/* ── Channel list — full API data with infinite scroll ──────────── */}
           {type === "channel" && (
