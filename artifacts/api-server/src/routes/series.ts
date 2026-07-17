@@ -114,6 +114,14 @@ router.get("/series/categories", async (req, res) => {
   );
 });
 
+// DELETE /series/:id
+router.delete("/series/:id", async (req, res) => {
+  const id = Number(req.params.id);
+  if (isNaN(id)) { res.status(400).json({ error: "Invalid id" }); return; }
+  await db.delete(seriesTable).where(eq(seriesTable.id, id));
+  res.status(204).end();
+});
+
 // GET /series/:id
 router.get("/series/:id", async (req, res) => {
   const parsed = GetSeriesByIdParams.safeParse({ id: Number(req.params.id) });

@@ -14,8 +14,9 @@ import {
 import {
   Plus, ListVideo, Server, HardDrive, RefreshCw, Trash2,
   Link as LinkIcon, Lock, Unlock, EyeOff, User, MoreVertical,
-  Pencil, ShieldCheck, FileText, Upload, Info,
+  Pencil, ShieldCheck, FileText, Upload, Info, Tv, Film, Clapperboard,
 } from "lucide-react";
+import { useLocation } from "wouter";
 import { Button } from "@/components/ui/button";
 import { useMobileHeaderAction } from "@/components/layout/mobile-header-action";
 import { Input } from "@/components/ui/input";
@@ -205,6 +206,31 @@ function EditDialog({ open, onOpenChange, account }: { open: boolean; onOpenChan
   );
 }
 
+// ─── Stat Boxes ───────────────────────────────────────────────────────────────
+function StatBoxes({ account }: { account: Account }) {
+  const [, navigate] = useLocation();
+  const stats = [
+    { tab: "channels", label: "Channels", count: account.channelCount ?? 0, icon: <Tv className="w-4 h-4" />, color: "text-blue-500" },
+    { tab: "movies",   label: "Movies",   count: account.movieCount ?? 0,   icon: <Film className="w-4 h-4" />, color: "text-purple-500" },
+    { tab: "series",   label: "Series",   count: account.seriesCount ?? 0,  icon: <Clapperboard className="w-4 h-4" />, color: "text-amber-500" },
+  ];
+  return (
+    <div className="grid grid-cols-3 gap-2 p-4 rounded-xl bg-secondary/30 border border-border/50">
+      {stats.map((s, i) => (
+        <button
+          key={s.tab}
+          onClick={() => navigate(`/playlists/${account.id}?tab=${s.tab}`)}
+          className={`flex flex-col items-center gap-1 py-2 rounded-lg transition-all hover:bg-primary/10 hover:scale-105 active:scale-95 ${i === 1 ? "border-x border-border/50" : ""}`}
+        >
+          <div className={`${s.color} opacity-60`}>{s.icon}</div>
+          <div className={`text-2xl font-bold ${s.color}`}>{s.count.toLocaleString()}</div>
+          <div className="text-[10px] text-muted-foreground uppercase font-semibold">{s.label}</div>
+        </button>
+      ))}
+    </div>
+  );
+}
+
 // ─── Playlist Card ────────────────────────────────────────────────────────────
 function PlaylistCard({
   account,
@@ -289,20 +315,7 @@ function PlaylistCard({
           </DropdownMenu>
         </div>
 
-        <div className="grid grid-cols-3 gap-4 p-4 rounded-xl bg-secondary/30 border border-border/50">
-          <div className="text-center">
-            <div className="text-2xl font-bold text-blue-500">{account.channelCount || 0}</div>
-            <div className="text-xs text-muted-foreground uppercase font-semibold mt-1">Channels</div>
-          </div>
-          <div className="text-center border-x border-border/50">
-            <div className="text-2xl font-bold text-purple-500">{account.movieCount || 0}</div>
-            <div className="text-xs text-muted-foreground uppercase font-semibold mt-1">Movies</div>
-          </div>
-          <div className="text-center">
-            <div className="text-2xl font-bold text-amber-500">{account.seriesCount || 0}</div>
-            <div className="text-xs text-muted-foreground uppercase font-semibold mt-1">Series</div>
-          </div>
-        </div>
+        <StatBoxes account={account} />
       </div>
 
     </div>

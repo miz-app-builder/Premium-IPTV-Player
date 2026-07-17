@@ -140,6 +140,14 @@ router.get("/channels/recent", async (req, res) => {
   res.json(result);
 });
 
+// DELETE /channels/:id
+router.delete("/channels/:id", async (req, res) => {
+  const id = Number(req.params.id);
+  if (isNaN(id)) { res.status(400).json({ error: "Invalid id" }); return; }
+  await db.delete(channelsTable).where(eq(channelsTable.id, id));
+  res.status(204).end();
+});
+
 // GET /channels/:id
 router.get("/channels/:id", async (req, res) => {
   const parsed = GetChannelParams.safeParse({ id: Number(req.params.id) });

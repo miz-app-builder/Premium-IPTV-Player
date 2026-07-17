@@ -115,6 +115,14 @@ router.get("/movies/recent", async (req, res) => {
   res.json(recent.map((r) => movieMap.get(r.itemId)).filter(Boolean));
 });
 
+// DELETE /movies/:id
+router.delete("/movies/:id", async (req, res) => {
+  const id = Number(req.params.id);
+  if (isNaN(id)) { res.status(400).json({ error: "Invalid id" }); return; }
+  await db.delete(moviesTable).where(eq(moviesTable.id, id));
+  res.status(204).end();
+});
+
 // GET /movies/:id
 router.get("/movies/:id", async (req, res) => {
   const parsed = GetMovieParams.safeParse({ id: Number(req.params.id) });

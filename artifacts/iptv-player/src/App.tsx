@@ -9,6 +9,7 @@ import { SidebarShell } from '@/components/layout/sidebar-shell';
 import { MiniPlayerProvider } from '@/contexts/mini-player-context';
 import Home from '@/pages/home';
 import PlaylistsPage from '@/pages/playlists';
+import PlaylistDetailPage from '@/pages/playlist-detail';
 import LivePage from '@/pages/live';
 import MoviesPage from '@/pages/movies';
 import SeriesPage from '@/pages/series';
@@ -34,6 +35,7 @@ function Router() {
       <Switch>
         <Route path="/" component={Home} />
         <Route path="/playlists" component={PlaylistsPage} />
+        <Route path="/playlists/:id" component={PlaylistDetailPage} />
         <Route path="/live" component={LivePage} />
         <Route path="/movies" component={MoviesPage} />
         <Route path="/series" component={SeriesPage} />
