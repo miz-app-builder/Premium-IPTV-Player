@@ -191,7 +191,7 @@ export default function PlayerPage() {
     // Small delay so the list DOM has painted before we scroll
     const t = setTimeout(() => {
       const el = channelListRef.current?.querySelector("[data-ch-current='true']");
-      if (el) el.scrollIntoView({ block: "center", behavior: "smooth" });
+      if (el) el.scrollIntoView({ block: "start", behavior: "smooth" });
     }, 120);
     return () => clearTimeout(t);
   }, [currentUrl, allChannels.length]);
