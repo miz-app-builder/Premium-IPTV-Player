@@ -966,7 +966,6 @@ export default function PlayerPage() {
           </button>
           <div style={{ flex: 1, minWidth: 0, display: "flex", alignItems: "center", gap: 7 }}>
             <span style={{ color: "white", fontWeight: 700, fontSize: 13, overflow: "hidden", whiteSpace: "nowrap", textOverflow: "ellipsis" }}>{currentTitle}</span>
-            {isLive && LiveBadge}
             {type === "channel" && chCurrentIndex >= 0 && (
               <span style={{ color: "rgba(255,255,255,0.4)", fontSize: 10, whiteSpace: "nowrap", flexShrink: 0 }}>Ch {chCurrentIndex + 1}</span>
             )}
