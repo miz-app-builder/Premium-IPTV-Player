@@ -5,10 +5,12 @@ import {
   ArrowLeft, Play, Pause, Volume2, VolumeX,
   Maximize, Minimize, Loader2, SkipBack, SkipForward,
   PictureInPicture2, Lock, Unlock, RotateCcw,
+  Heart, Search, X, LayoutGrid, List, ChevronDown,
 } from "lucide-react";
 import { Slider } from "@/components/ui/slider";
+import { Input } from "@/components/ui/input";
 import { useInfiniteQuery } from "@tanstack/react-query";
-import { listChannels, useUpdateProgress } from "@workspace/api-client-react";
+import { listChannels, useListChannelCategories, useUpdateProgress } from "@workspace/api-client-react";
 import { useSkipDuration } from "@/hooks/use-skip-duration";
 import { useLockGate } from "@/hooks/use-lock-gate";
 
@@ -97,6 +99,20 @@ export default function PlayerPage() {
   const [skipFlash, setSkipFlash]         = useState<SkipFlash>(null);
   const [seekHint, setSeekHint]           = useState<SeekHint>(null);
 
+  // ── Channel list filter state ─────────────────────────────────────────────
+  const [chCategory,     setChCategory]     = useState<string | undefined>(undefined);
+  const [chSearch,       setChSearch]       = useState("");
+  const [chDebSearch,    setChDebSearch]    = useState("");
+  const [chFavOnly,      setChFavOnly]      = useState(false);
+  const [chSearchOpen,   setChSearchOpen]   = useState(false);
+  const [chView,         setChView]         = useState<"list" | "grid">("list");
+
+  // Debounce channel search
+  useEffect(() => {
+    const t = setTimeout(() => setChDebSearch(chSearch), 300);
+    return () => clearTimeout(t);
+  }, [chSearch]);
+
   // ── Mobile/orientation state ──────────────────────────────────────────────
   const [isMobile, setIsMobile]               = useState(() => window.innerWidth < 640);
   const [isPortrait, setIsPortrait]           = useState(() => window.innerHeight > window.innerWidth);
@@ -131,20 +147,29 @@ export default function PlayerPage() {
     };
   }, []);
 
-  // ── All-channels query (portrait list — full 12k+) ────────────────────────
+  // ── Categories for filter dropdown ───────────────────────────────────────
+  const { data: chCategories } = useListChannelCategories({ query: { enabled: type === "channel" } });
+
+  // ── All-channels query (portrait list — filterable, full 12k+) ────────────
   const {
     data: chInfinite,
     fetchNextPage: chFetchNext,
     hasNextPage: chHasNext,
     isFetchingNextPage: chFetching,
   } = useInfiniteQuery({
-    queryKey: ["player-channels-all"],
-    queryFn: ({ pageParam = 1 }) =>
-      listChannels({ page: pageParam as number, limit: 200 }),
-    initialPageParam: 1,
+    queryKey: ["player-channels-all", chCategory, chDebSearch, chFavOnly],
+    queryFn: ({ pageParam = 0 }) =>
+      listChannels({
+        category: chCategory,
+        search: chDebSearch || undefined,
+        favoritesOnly: chFavOnly || undefined,
+        limit: 200,
+        offset: pageParam as number,
+      }),
+    initialPageParam: 0,
     getNextPageParam: (last: any, pages) => {
       const loaded = pages.flatMap((p: any) => p.items).length;
-      return loaded < (last.total ?? 0) ? pages.length + 1 : undefined;
+      return loaded < (last.total ?? 0) ? loaded : undefined;
     },
     enabled: type === "channel",
     staleTime: 5 * 60 * 1000,
@@ -155,6 +180,12 @@ export default function PlayerPage() {
     [chInfinite],
   );
   const chTotal: number = (chInfinite?.pages[0] as any)?.total ?? 0;
+
+  // Index of currently playing channel in the full (unfiltered) list
+  const chCurrentIndex = useMemo(
+    () => allChannels.findIndex((c: any) => c.streamUrl === currentUrl),
+    [allChannels, currentUrl],
+  );
 
   // ── Sentinel observer — load more channels in the list ────────────────────
   useEffect(() => {
@@ -587,7 +618,9 @@ export default function PlayerPage() {
             <h2 style={{ color: "white", fontWeight: 700, fontSize: 15, overflow: "hidden", whiteSpace: "nowrap", textOverflow: "ellipsis", margin: 0, textShadow: "0 1px 4px rgba(0,0,0,0.6)" }}>{currentTitle}</h2>
             <div style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 4 }}>
               {isLive && LiveBadge}
-              {playlist && <span style={{ color: "rgba(255,255,255,0.45)", fontSize: 11 }}>{playlist.currentIndex + 1} / {playlist.items.length}</span>}
+              {type === "channel" && chCurrentIndex >= 0 && (
+                <span style={{ color: "rgba(255,255,255,0.45)", fontSize: 11 }}>Ch {chCurrentIndex + 1}</span>
+              )}
             </div>
           </div>
           <button onClick={toggleLock} style={ctrlBtn(isLocked)} title={isLocked ? "Unlock" : "Lock"}>
@@ -677,20 +710,78 @@ export default function PlayerPage() {
           {/* ── Channel list — full API data with infinite scroll ──────────── */}
           {type === "channel" && (
             <div style={{ flex: 1, display: "flex", flexDirection: "column", overflow: "hidden" }}>
-              {/* Section header */}
+              {/* ── Filter bar (like live page) ──────────────────────────── */}
               <div style={{
                 paddingLeft: safeSide, paddingRight: safeSide,
-                paddingTop: 10, paddingBottom: 8,
+                paddingTop: 10, paddingBottom: 10,
                 background: "#0d0d0d",
-                display: "flex", alignItems: "center", justifyContent: "space-between",
+                borderBottom: "1px solid rgba(255,255,255,0.06)",
                 flexShrink: 0,
               }}>
-                <span style={{ color: "rgba(255,255,255,0.35)", fontSize: 10, fontWeight: 700, letterSpacing: 1.2, textTransform: "uppercase" }}>
-                  Channels
-                </span>
-                <span style={{ color: "rgba(255,255,255,0.25)", fontSize: 10 }}>
-                  {allChannels.length > 0 ? `${allChannels.length.toLocaleString()} / ${chTotal.toLocaleString()}` : "Loading…"}
-                </span>
+                {/* Row 1: category dropdown + icons */}
+                <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                  {/* Category dropdown */}
+                  <div style={{ position: "relative", flex: 1, minWidth: 0 }}>
+                    <select
+                      value={chCategory ?? ""}
+                      onChange={(e) => { setChCategory(e.target.value || undefined); setChFavOnly(false); }}
+                      style={{
+                        width: "100%", height: 38, borderRadius: 10,
+                        border: "1px solid rgba(255,255,255,0.12)",
+                        background: "rgba(255,255,255,0.07)", color: "white",
+                        fontSize: 13, paddingLeft: 10, paddingRight: 28,
+                        appearance: "none", cursor: "pointer", outline: "none",
+                      }}
+                    >
+                      <option value="">All Channels</option>
+                      {(chCategories as any[])?.map((cat: any) => (
+                        <option key={cat.name} value={cat.name}>{cat.name || "Other"}</option>
+                      ))}
+                    </select>
+                    <ChevronDown style={{ position: "absolute", right: 8, top: "50%", transform: "translateY(-50%)", width: 14, height: 14, pointerEvents: "none", color: "rgba(255,255,255,0.4)" }} />
+                  </div>
+
+                  {/* Favorites */}
+                  <button
+                    onClick={() => { setChFavOnly(p => !p); setChCategory(undefined); }}
+                    style={{ width: 38, height: 38, borderRadius: 10, border: "1px solid rgba(255,255,255,0.12)", background: chFavOnly ? "hsl(var(--primary))" : "rgba(255,255,255,0.07)", color: chFavOnly ? "white" : "rgba(255,255,255,0.6)", display: "flex", alignItems: "center", justifyContent: "center", cursor: "pointer", flexShrink: 0 }}
+                    title="Favorites"
+                  >
+                    <Heart style={{ width: 15, height: 15, fill: chFavOnly ? "currentColor" : "none" }} />
+                  </button>
+
+                  {/* Search toggle */}
+                  <button
+                    onClick={() => { if (chSearchOpen) setChSearch(""); setChSearchOpen(p => !p); }}
+                    style={{ width: 38, height: 38, borderRadius: 10, border: "1px solid rgba(255,255,255,0.12)", background: chSearchOpen ? "hsl(var(--primary))" : "rgba(255,255,255,0.07)", color: chSearchOpen ? "white" : "rgba(255,255,255,0.6)", display: "flex", alignItems: "center", justifyContent: "center", cursor: "pointer", flexShrink: 0 }}
+                    title="Search"
+                  >
+                    {chSearchOpen ? <X style={{ width: 15, height: 15 }} /> : <Search style={{ width: 15, height: 15 }} />}
+                  </button>
+
+                  {/* List / Grid toggle */}
+                  <button
+                    onClick={() => setChView(v => v === "grid" ? "list" : "grid")}
+                    style={{ width: 38, height: 38, borderRadius: 10, border: "1px solid rgba(255,255,255,0.12)", background: "rgba(255,255,255,0.07)", color: "rgba(255,255,255,0.6)", display: "flex", alignItems: "center", justifyContent: "center", cursor: "pointer", flexShrink: 0 }}
+                    title={chView === "grid" ? "List view" : "Grid view"}
+                  >
+                    {chView === "grid" ? <List style={{ width: 15, height: 15 }} /> : <LayoutGrid style={{ width: 15, height: 15 }} />}
+                  </button>
+                </div>
+
+                {/* Row 2: search input (if open) */}
+                {chSearchOpen && (
+                  <div style={{ position: "relative", marginTop: 8 }}>
+                    <Search style={{ position: "absolute", left: 10, top: "50%", transform: "translateY(-50%)", width: 14, height: 14, color: "rgba(255,255,255,0.35)", pointerEvents: "none" }} />
+                    <Input
+                      placeholder="Search channels…"
+                      value={chSearch}
+                      onChange={(e) => setChSearch(e.target.value)}
+                      autoFocus
+                      style={{ width: "100%", height: 38, paddingLeft: 34, paddingRight: 12, borderRadius: 10, fontSize: 13, background: "rgba(255,255,255,0.07)", border: "1px solid rgba(255,255,255,0.12)", color: "white" }}
+                    />
+                  </div>
+                )}
               </div>
 
               {/* Scrollable list */}
