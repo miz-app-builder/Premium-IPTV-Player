@@ -1018,62 +1018,42 @@ export default function PlayerPage() {
             {/* Seek bar */}
             {SeekBar}
 
+            {/* Inline volume row — slides in between seek bar and controls */}
+            {showVolumeSlider && (
+              <div style={{ display: "flex", alignItems: "center", gap: 10 }}
+                onPointerDown={e => e.stopPropagation()}
+                onTouchStart={e => e.stopPropagation()}
+              >
+                <button onClick={toggleMute} style={ctrlBtn(isMuted || volume === 0)} title="Mute">
+                  {isMuted || volume === 0 ? <VolumeX style={{ width: 16, height: 16 }} /> : <Volume2 style={{ width: 16, height: 16 }} />}
+                </button>
+                <div style={{ flex: 1 }}>
+                  <Slider
+                    value={[isMuted ? 0 : volume]}
+                    max={1} step={0.01}
+                    className="cursor-pointer [&>span:first-child]:bg-white/20 [&_[role=slider]]:bg-primary [&_[role=slider]]:border-primary [&_[role=slider]]:w-4 [&_[role=slider]]:h-4"
+                    onValueChange={vals => {
+                      const v = vals[0];
+                      setVolume(v); setIsMuted(v === 0);
+                      if (videoRef.current) videoRef.current.volume = v;
+                      keepVolumeSliderOpen();
+                    }}
+                  />
+                </div>
+                <span style={{ color: "rgba(255,255,255,0.7)", fontSize: 11, fontWeight: 700, minWidth: 32, textAlign: "right" }}>
+                  {isMuted ? "0" : Math.round(volume * 100)}%
+                </span>
+              </div>
+            )}
+
             {/* Main controls row */}
             <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
-              {/* Volume button + popup slider */}
-              <div style={{ position: "relative" }}>
-                {showVolumeSlider && (
-                  <div
-                    style={{
-                      position: "absolute", bottom: "calc(100% + 10px)", left: "50%", transform: "translateX(-50%)",
-                      background: "rgba(20,20,20,0.95)", backdropFilter: "blur(12px)",
-                      border: "1px solid rgba(255,255,255,0.15)", borderRadius: 14,
-                      padding: "14px 10px", display: "flex", flexDirection: "column", alignItems: "center", gap: 8,
-                      zIndex: 50, width: 44,
-                    }}
-                    onPointerDown={e => e.stopPropagation()}
-                    onTouchStart={e => e.stopPropagation()}
-                  >
-                    {/* Volume percentage label */}
-                    <span style={{ color: "white", fontSize: 10, fontWeight: 700 }}>
-                      {isMuted ? "0" : Math.round(volume * 100)}%
-                    </span>
-                    {/* Vertical slider — rendered as rotated horizontal */}
-                    <div style={{ height: 90, display: "flex", alignItems: "center", justifyContent: "center" }}
-                      onChange={keepVolumeSliderOpen}>
-                      <input
-                        type="range" min={0} max={100} step={1}
-                        value={isMuted ? 0 : Math.round(volume * 100)}
-                        onChange={e => {
-                          const v = Number(e.target.value) / 100;
-                          setVolume(v); setIsMuted(v === 0);
-                          if (videoRef.current) videoRef.current.volume = v;
-                          keepVolumeSliderOpen();
-                        }}
-                        style={{
-                          writingMode: "vertical-lr" as any,
-                          direction: "rtl",
-                          width: 24, height: 80,
-                          accentColor: "hsl(var(--primary))",
-                          cursor: "pointer",
-                          background: "transparent",
-                        }}
-                      />
-                    </div>
-                    {/* Volume icon at bottom */}
-                    {isMuted || volume === 0
-                      ? <VolumeX style={{ width: 14, height: 14, color: "rgba(255,255,255,0.5)" }} />
-                      : <Volume2 style={{ width: 14, height: 14, color: "rgba(255,255,255,0.5)" }} />
-                    }
-                  </div>
-                )}
-                <button
-                  onClick={() => showVolumeSlider ? toggleMute() : openVolumeSlider()}
-                  style={ctrlBtn()} title="Volume"
-                >
-                  {isMuted || volume === 0 ? <VolumeX style={{ width: 18, height: 18 }} /> : <Volume2 style={{ width: 18, height: 18 }} />}
-                </button>
-              </div>
+              <button
+                onClick={() => showVolumeSlider ? setShowVolumeSlider(false) : openVolumeSlider()}
+                style={ctrlBtn(showVolumeSlider)} title="Volume"
+              >
+                {isMuted || volume === 0 ? <VolumeX style={{ width: 18, height: 18 }} /> : <Volume2 style={{ width: 18, height: 18 }} />}
+              </button>
               <button style={navBtnStyle(!prevItem)} disabled={!prevItem}
                 onClick={() => prevItem && goToItem(prevItem, playlist!.currentIndex - 1)}
                 title={prevItem?.name ?? "No previous"}>
