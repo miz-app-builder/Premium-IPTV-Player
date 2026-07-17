@@ -976,6 +976,14 @@ export default function PlayerPage() {
           <button onClick={activateMiniPlayer} style={ctrlBtn()} title="Mini Player">
             <Minimize2 style={{ width: 16, height: 16 }} />
           </button>
+          {pipSupported && (
+            <button onClick={togglePiP} style={ctrlBtn(isPiP)} title={isPiP ? "Exit PiP" : "PiP"}>
+              <PictureInPicture2 style={{ width: 16, height: 16 }} />
+            </button>
+          )}
+          <button onClick={() => setSettingsOpen(true)} style={ctrlBtn()} title="Settings">
+            <Settings style={{ width: 16, height: 16 }} />
+          </button>
           <button onClick={toggleLock} style={ctrlBtn(isLocked)} title={isLocked ? "Unlock" : "Lock"}>
             {isLocked ? <Lock style={{ width: 16, height: 16 }} /> : <Unlock style={{ width: 16, height: 16 }} />}
           </button>
@@ -1108,20 +1116,10 @@ export default function PlayerPage() {
                 </button>
               </div>
 
-              {/* RIGHT: PiP + Settings + Fullscreen */}
-              <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
-                {pipSupported && (
-                  <button className="ctrl-btn-press" onClick={togglePiP} style={{ ...ctrlBtn(isPiP), transition: "all 0.15s" }} title={isPiP ? "Exit PiP" : "PiP"}>
-                    <PictureInPicture2 style={{ width: 16, height: 16 }} />
-                  </button>
-                )}
-                <button className="ctrl-btn-press" onClick={() => setSettingsOpen(true)} style={{ ...ctrlBtn(), transition: "all 0.15s" }} title="Settings">
-                  <Settings style={{ width: 16, height: 16 }} />
-                </button>
-                <button className="ctrl-btn-press" onClick={toggleFullscreen} style={{ ...ctrlBtn(), transition: "all 0.15s" }} title="Fullscreen">
-                  <Maximize style={{ width: 16, height: 16 }} />
-                </button>
-              </div>
+              {/* RIGHT: Fullscreen only — mirrors Volume on left */}
+              <button className="ctrl-btn-press" onClick={toggleFullscreen} style={{ ...ctrlBtn(), transition: "all 0.15s" }} title="Fullscreen">
+                <Maximize style={{ width: 18, height: 18 }} />
+              </button>
 
             </div>
           </div>
