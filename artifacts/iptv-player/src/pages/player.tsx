@@ -792,9 +792,8 @@ export default function PlayerPage() {
       setTimeout(() => {
         if (lastTapRef.current && lastTapRef.current.time === now) {
           lastTapRef.current = null;
-          // Portrait: single tap = play/pause. Landscape: toggle controls
-          if (isMobile && isPortrait) togglePlay();
-          else if (showControls) setShowControls(false);
+          // Both portrait & landscape: tap toggles controls
+          if (showControls) setShowControls(false);
           else resetControlsTimer();
         }
       }, 300);
@@ -980,12 +979,15 @@ export default function PlayerPage() {
         <style>{styles}</style>
         {LockDialog}
 
-        {/* ── Header bar (always visible) ──────────────────────────────── */}
+        {/* ── Header bar — hides/shows with controls ───────────────────── */}
         <div style={{
           paddingTop: safeTop, paddingLeft: safeSide, paddingRight: safeSide, paddingBottom: 8,
           background: "rgba(10,10,10,0.98)",
           display: "flex", alignItems: "center", gap: 8, flexShrink: 0,
           borderBottom: "1px solid rgba(255,255,255,0.06)",
+          opacity: showControls ? 1 : 0,
+          pointerEvents: showControls ? "auto" : "none",
+          transition: "opacity 0.25s ease",
         }}>
           <button onClick={() => navigate(fromPage)} style={{ width: 30, height: 30, borderRadius: "50%", display: "flex", alignItems: "center", justifyContent: "center", background: "rgba(255,255,255,0.08)", border: "1px solid rgba(255,255,255,0.12)", color: "white", cursor: "pointer", flexShrink: 0 }}>
             <ArrowLeft style={{ width: 14, height: 14 }} />
@@ -1039,12 +1041,15 @@ export default function PlayerPage() {
 
           {/* ── Controls overlay — shown on tap, auto-hides ──────────── */}
           {!isLocked && (
-            <div style={{
-              position: "absolute", bottom: 0, left: 0, right: 0, zIndex: 20,
-              opacity: showControls ? 1 : 0,
-              pointerEvents: showControls ? "auto" : "none",
-              transition: "opacity 0.25s ease",
-            }}>
+            <div
+              style={{
+                position: "absolute", bottom: 0, left: 0, right: 0, zIndex: 20,
+                opacity: showControls ? 1 : 0,
+                pointerEvents: showControls ? "auto" : "none",
+                transition: "opacity 0.25s ease",
+              }}
+              onClick={e => e.stopPropagation()}
+            >
               {/* Gradient scrim */}
               <div style={{ position: "absolute", inset: 0, background: "linear-gradient(to top, rgba(0,0,0,0.88) 0%, rgba(0,0,0,0.4) 70%, transparent 100%)", pointerEvents: "none" }} />
 
