@@ -6,7 +6,9 @@ import {
   Monitor, Moon, Sun, PlayCircle, HardDrive, Settings2, SkipForward,
   Shield, Lock, EyeOff, KeyRound, CheckCircle2, Trash2, Eye,
   LinkIcon, Server, RefreshCw, Database, Info, Type, Palette,
+  Tag, Plus, X, Tv, Film, Clapperboard, LayoutGrid,
 } from "lucide-react";
+import { Badge } from "@/components/ui/badge";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -218,6 +220,46 @@ export default function SettingsPage() {
   const [subtitleBackground, setSubtitleBackground] = useState<string>(
     () => localStorage.getItem("subtitleBackground") || "none"
   );
+
+  // ─── Categories ───────────────────────────────────────────────────────────
+  interface Category { id: number; name: string; type: string; color: string | null; isDefault: number; }
+  const [catTab, setCatTab] = useState<"channel" | "movie" | "series">("channel");
+  const [catName, setCatName] = useState("");
+  const [catSaving, setCatSaving] = useState(false);
+  const [catDeleting, setCatDeleting] = useState<number | null>(null);
+
+  const { data: categories, refetch: refetchCategories } = useQuery<Category[]>({
+    queryKey: ["categories", catTab],
+    queryFn: () => fetch(`/api/categories?type=${catTab}`).then(r => r.json()),
+  });
+
+  const handleAddCategory = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!catName.trim()) return;
+    setCatSaving(true);
+    try {
+      await fetch("/api/categories", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name: catName.trim(), type: catTab }),
+      });
+      setCatName("");
+      refetchCategories();
+      toast({ title: "Category added" });
+    } catch { toast({ title: "Failed to add", variant: "destructive" }); }
+    finally { setCatSaving(false); }
+  };
+
+  const handleDeleteCategory = async (id: number) => {
+    setCatDeleting(id);
+    try {
+      await fetch(`/api/categories/${id}`, { method: "DELETE" });
+      refetchCategories();
+      toast({ title: "Category deleted" });
+    } catch { toast({ title: "Failed to delete", variant: "destructive" }); }
+    finally { setCatDeleting(null); }
+  };
+  // ─────────────────────────────────────────────────────────────────────────
 
   interface HiddenAccount { id: number; name: string; type: string; url?: string | null; serverUrl?: string | null; channelCount?: number; movieCount?: number; seriesCount?: number; isHidden?: boolean; }
 
@@ -707,6 +749,93 @@ export default function SettingsPage() {
               Use a PIN you can remember — there is no recovery option.
             </div>
           )}
+        </div>
+      </div>
+
+      {/* Categories */}
+      <div className="bg-card border border-border/50 rounded-2xl overflow-hidden shadow-sm">
+        <div className="px-4 py-4 md:px-6 border-b border-border/50 flex items-center gap-3 bg-secondary/20">
+          <Tag className="w-5 h-5 text-cyan-500 shrink-0" />
+          <div className="flex-1 min-w-0">
+            <h2 className="text-base font-bold md:text-lg">Categories</h2>
+            <p className="text-xs text-muted-foreground mt-0.5">Manage custom categories for channels, movies, and series.</p>
+          </div>
+        </div>
+        <div className="px-4 py-4 md:px-6 md:py-6 space-y-4">
+          {/* Tab switcher */}
+          <div className="flex gap-1 p-1 bg-secondary/40 rounded-xl w-full">
+            {(["channel", "movie", "series"] as const).map(t => {
+              const icon = t === "channel" ? <Tv className="w-3.5 h-3.5" /> : t === "movie" ? <Film className="w-3.5 h-3.5" /> : <Clapperboard className="w-3.5 h-3.5" />;
+              const label = t === "channel" ? "Channels" : t === "movie" ? "Movies" : "Series";
+              return (
+                <button
+                  key={t}
+                  onClick={() => setCatTab(t)}
+                  className={`flex-1 flex items-center justify-center gap-1.5 py-2 px-3 rounded-lg text-xs font-semibold transition-all duration-200 ${catTab === t ? "bg-card text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground"}`}
+                >
+                  {icon} {label}
+                </button>
+              );
+            })}
+          </div>
+
+          {/* Category list */}
+          <div className="space-y-1.5 min-h-[80px]">
+            {!categories ? (
+              <div className="flex gap-2 flex-wrap pt-1">
+                {[1,2,3,4].map(i => <div key={i} className="h-7 w-20 bg-secondary/50 rounded-full animate-pulse" />)}
+              </div>
+            ) : categories.length === 0 ? (
+              <div className="flex items-center justify-center py-8 text-muted-foreground text-sm border border-dashed border-border/50 rounded-xl">
+                No categories yet — add one below.
+              </div>
+            ) : (
+              <div className="flex flex-wrap gap-2 pt-1">
+                {categories.map(cat => (
+                  <div
+                    key={cat.id}
+                    className="group flex items-center gap-1.5 pl-3 pr-1.5 py-1.5 rounded-full border text-xs font-semibold transition-all"
+                    style={{
+                      borderColor: cat.color ? `${cat.color}40` : "hsl(var(--border))",
+                      background: cat.color ? `${cat.color}15` : "hsl(var(--secondary) / 0.5)",
+                      color: cat.color ?? "hsl(var(--foreground))",
+                    }}
+                  >
+                    {cat.isDefault ? (
+                      <span className="text-[9px] uppercase tracking-wider opacity-60 font-bold">default</span>
+                    ) : null}
+                    {cat.name}
+                    <button
+                      onClick={() => handleDeleteCategory(cat.id)}
+                      disabled={catDeleting === cat.id}
+                      className="ml-0.5 w-4 h-4 rounded-full flex items-center justify-center hover:bg-black/20 opacity-0 group-hover:opacity-100 transition-opacity disabled:opacity-50"
+                    >
+                      {catDeleting === cat.id
+                        ? <RefreshCw className="w-2.5 h-2.5 animate-spin" />
+                        : <X className="w-2.5 h-2.5" />}
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+
+          <Separator className="bg-border/50" />
+
+          {/* Add category form */}
+          <form onSubmit={handleAddCategory} className="flex gap-2">
+            <Input
+              value={catName}
+              onChange={e => setCatName(e.target.value)}
+              placeholder={`New ${catTab} category…`}
+              className="h-10 bg-secondary/50 flex-1"
+              maxLength={40}
+            />
+            <Button type="submit" size="sm" className="h-10 px-4 shrink-0" disabled={!catName.trim() || catSaving}>
+              {catSaving ? <RefreshCw className="w-4 h-4 animate-spin" /> : <><Plus className="w-4 h-4 mr-1" /> Add</>}
+            </Button>
+          </form>
+          <p className="text-xs text-muted-foreground">Default categories are pre-filled and cannot be restored once deleted.</p>
         </div>
       </div>
 

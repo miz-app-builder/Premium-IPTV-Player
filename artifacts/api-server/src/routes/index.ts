@@ -9,6 +9,7 @@ import progressRouter from "./progress";
 import searchRouter from "./search";
 import settingsRouter from "./settings";
 import dashboardRouter from "./dashboard";
+import categoriesRouter from "./categories";
 
 const router: IRouter = Router();
 
@@ -22,5 +23,6 @@ router.use(progressRouter);
 router.use(searchRouter);
 router.use(settingsRouter);
 router.use(dashboardRouter);
+router.use(categoriesRouter);
 
 export default router;

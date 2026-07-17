@@ -58,7 +58,17 @@ export const settingsTable = pgTable("settings", {
   value: text("value").notNull(),
 });
 
+export const categoriesTable = pgTable("categories", {
+  id: serial("id").primaryKey(),
+  name: text("name").notNull(),
+  type: text("type").notNull().default("all"), // "channel" | "movie" | "series" | "all"
+  color: text("color"),
+  isDefault: integer("is_default").notNull().default(0),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+});
+
 export type Movie = typeof moviesTable.$inferSelect;
+export type Category = typeof categoriesTable.$inferSelect;
 export type Series = typeof seriesTable.$inferSelect;
 export type Season = typeof seasonsTable.$inferSelect;
 export type Episode = typeof episodesTable.$inferSelect;
