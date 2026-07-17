@@ -8,12 +8,37 @@ import {
   useRemoveFavorite,
 } from "@workspace/api-client-react";
 import { useLockGate } from "@/hooks/use-lock-gate";
-import { Search, Tv, Heart, Play, ChevronDown, X, LayoutGrid, List, Loader2 } from "lucide-react";
+import { Search, Tv, Heart, Play, ChevronDown, X, LayoutGrid, List, Loader2, Clock } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { useToast } from "@/hooks/use-toast";
 
 const PAGE_SIZE = 200;
+const RECENT_CHANNELS_KEY = "recentChannels";
+const MAX_RECENT_CHANNELS = 10;
+
+interface RecentChannelEntry {
+  id: number;
+  name: string;
+  streamUrl: string;
+  accountId?: number;
+  logoUrl?: string | null;
+}
+
+function loadRecentChannels(): RecentChannelEntry[] {
+  try {
+    return JSON.parse(localStorage.getItem(RECENT_CHANNELS_KEY) ?? "[]");
+  } catch {
+    return [];
+  }
+}
+
+function saveRecentChannel(channel: RecentChannelEntry) {
+  const existing = loadRecentChannels();
+  const filtered = existing.filter(c => c.id !== channel.id);
+  const updated = [channel, ...filtered].slice(0, MAX_RECENT_CHANNELS);
+  localStorage.setItem(RECENT_CHANNELS_KEY, JSON.stringify(updated));
+}
 
 export default function LivePage() {
   const [, navigate] = useLocation();
@@ -23,6 +48,7 @@ export default function LivePage() {
   const [showFavoritesOnly, setShowFavoritesOnly] = useState(false);
   const [mobileSearchOpen, setMobileSearchOpen] = useState(false);
   const [mobileView, setMobileView] = useState<"grid" | "list">("grid");
+  const [recentChannels, setRecentChannels] = useState<RecentChannelEntry[]>(() => loadRecentChannels());
   const { checkLock, LockDialog } = useLockGate();
   const sentinelRef = useRef<HTMLDivElement>(null);
 
@@ -133,6 +159,16 @@ export default function LivePage() {
     const source = displayedChannels.find(c => c.id === channelId);
     if (!source) return;
 
+    // Save to recent channels
+    saveRecentChannel({
+      id: source.id,
+      name: source.name,
+      streamUrl: source.streamUrl,
+      accountId: (source as any).accountId,
+      logoUrl: source.logoUrl ?? null,
+    });
+    setRecentChannels(loadRecentChannels());
+
     const doPlay = () => {
       const playlist = displayedChannels.map(ch => ({
         id: ch.id,
@@ -149,6 +185,39 @@ export default function LivePage() {
 
     checkLock((source as any).accountId, doPlay);
   }, [displayedChannels, navigate, checkLock]);
+
+  // Open a recent channel by entry (may not be in displayedChannels)
+  const openRecentChannel = useCallback((entry: RecentChannelEntry) => {
+    // Try to find in loaded channels first
+    const found = displayedChannels.find(c => c.id === entry.id);
+    if (found) {
+      openChannel(found.id);
+      return;
+    }
+    // Fallback: play directly from stored data
+    const doPlay = () => {
+      sessionStorage.setItem(
+        "channelPlaylist",
+        JSON.stringify({
+          channels: [{
+            id: entry.id,
+            name: entry.name,
+            streamUrl: entry.streamUrl,
+            logoUrl: entry.logoUrl ?? null,
+            type: "channel",
+            accountId: entry.accountId,
+          }],
+          currentIndex: 0,
+        }),
+      );
+      navigate(`/player?url=${encodeURIComponent(entry.streamUrl)}&title=${encodeURIComponent(entry.name)}&type=channel&id=${entry.id}`);
+    };
+    checkLock(entry.accountId, doPlay);
+  }, [displayedChannels, openChannel, navigate, checkLock]);
+
+  // Whether any filter/search is active
+  const isFilterActive = debouncedSearch.length > 0 || !!selectedCategory || showFavoritesOnly;
+  const showRecentSection = recentChannels.length > 0 && !isFilterActive;
 
   // ── Inline style helpers ─────────────────────────────────────────────────────
   const iconBtnStyle = (active: boolean): React.CSSProperties => ({
@@ -299,6 +368,87 @@ export default function LivePage() {
               className="bg-card border-border/50 text-lg rounded-xl focus-visible:ring-primary shadow-sm"
               style={{ width: "100%", height: 56, paddingLeft: 48 }}
             />
+          </div>
+        )}
+
+        {/* ── Recently Watched Section ── */}
+        {showRecentSection && (
+          <div style={{ marginBottom: 24 }}>
+            <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 12 }}>
+              <Clock style={{ width: 16, height: 16, color: "hsl(var(--muted-foreground))" }} />
+              <span style={{ fontSize: 13, fontWeight: 600, color: "hsl(var(--muted-foreground))", textTransform: "uppercase", letterSpacing: "0.05em" }}>
+                Recently Watched
+              </span>
+            </div>
+            <div
+              style={{
+                display: "flex",
+                gap: 10,
+                overflowX: "auto",
+                paddingBottom: 8,
+                scrollbarWidth: "none",
+                msOverflowStyle: "none",
+              }}
+            >
+              {recentChannels.map((entry) => (
+                <div
+                  key={entry.id}
+                  onClick={() => openRecentChannel(entry)}
+                  style={{
+                    flexShrink: 0,
+                    width: 80,
+                    cursor: "pointer",
+                    display: "flex",
+                    flexDirection: "column",
+                    alignItems: "center",
+                    gap: 6,
+                  }}
+                >
+                  <div
+                    style={{
+                      width: 72,
+                      height: 72,
+                      borderRadius: 12,
+                      background: "hsl(var(--card))",
+                      border: "1px solid hsl(var(--border) / 0.5)",
+                      display: "flex",
+                      alignItems: "center",
+                      justifyContent: "center",
+                      overflow: "hidden",
+                      padding: 6,
+                      transition: "border-color 0.2s, box-shadow 0.2s",
+                    }}
+                    className="hover:border-primary/50 hover:shadow-[0_0_12px_rgba(225,29,72,0.25)]"
+                  >
+                    {entry.logoUrl ? (
+                      <img
+                        src={entry.logoUrl}
+                        alt={entry.name}
+                        style={{ maxWidth: "100%", maxHeight: "100%", objectFit: "contain" }}
+                        loading="lazy"
+                      />
+                    ) : (
+                      <Tv style={{ width: 28, height: 28, color: "hsl(var(--muted-foreground) / 0.4)" }} />
+                    )}
+                  </div>
+                  <span
+                    style={{
+                      fontSize: 10,
+                      fontWeight: 500,
+                      color: "hsl(var(--foreground))",
+                      textAlign: "center",
+                      width: "100%",
+                      overflow: "hidden",
+                      whiteSpace: "nowrap",
+                      textOverflow: "ellipsis",
+                      lineHeight: 1.3,
+                    }}
+                  >
+                    {entry.name}
+                  </span>
+                </div>
+              ))}
+            </div>
           </div>
         )}
 

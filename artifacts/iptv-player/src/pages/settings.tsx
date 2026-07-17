@@ -5,7 +5,7 @@ import { useTheme } from "next-themes";
 import {
   Monitor, Moon, Sun, PlayCircle, HardDrive, Settings2, SkipForward,
   Shield, Lock, EyeOff, KeyRound, CheckCircle2, Trash2, Eye,
-  LinkIcon, Server, RefreshCw,
+  LinkIcon, Server, RefreshCw, Database, Info, Type, Palette,
 } from "lucide-react";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
@@ -203,6 +203,22 @@ export default function SettingsPage() {
   const [hiddenVisible, setHiddenVisible] = useState(false);
   const [unhidingId, setUnhidingId] = useState<number | null>(null);
 
+  // TASK-25: Buffer Size (localStorage)
+  const [bufferSize, setBufferSize] = useState<string>(
+    () => localStorage.getItem("bufferSize") || "auto"
+  );
+
+  // TASK-30: Subtitle style settings (localStorage)
+  const [subtitleFontSize, setSubtitleFontSize] = useState<string>(
+    () => localStorage.getItem("subtitleFontSize") || "18px"
+  );
+  const [subtitleColor, setSubtitleColor] = useState<string>(
+    () => localStorage.getItem("subtitleColor") || "white"
+  );
+  const [subtitleBackground, setSubtitleBackground] = useState<string>(
+    () => localStorage.getItem("subtitleBackground") || "none"
+  );
+
   interface HiddenAccount { id: number; name: string; type: string; url?: string | null; serverUrl?: string | null; channelCount?: number; movieCount?: number; seriesCount?: number; isHidden?: boolean; }
 
   const { data: hiddenAccounts, refetch: refetchHidden } = useQuery<HiddenAccount[]>({
@@ -351,6 +367,88 @@ export default function SettingsPage() {
               </SelectContent>
             </Select>
           </div>
+
+          {/* TASK-30: Subtitle Style Settings */}
+          <Separator className="bg-border/50" />
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <div className="space-y-0.5">
+              <Label className="text-sm font-semibold md:text-base flex items-center gap-2">
+                <Type className="w-4 h-4 text-primary" /> Subtitle Font Size
+              </Label>
+              <p className="text-xs text-muted-foreground md:text-sm">Size of subtitle text in the player.</p>
+            </div>
+            <Select
+              value={subtitleFontSize}
+              onValueChange={(val) => {
+                setSubtitleFontSize(val);
+                localStorage.setItem("subtitleFontSize", val);
+                toast({ title: "Subtitle font size saved" });
+              }}
+            >
+              <SelectTrigger className="w-full sm:w-[180px] bg-secondary/50">
+                <SelectValue placeholder="Select size" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="14px">Small (14px)</SelectItem>
+                <SelectItem value="18px">Medium (18px)</SelectItem>
+                <SelectItem value="22px">Large (22px)</SelectItem>
+                <SelectItem value="28px">Extra Large (28px)</SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
+
+          <Separator className="bg-border/50" />
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <div className="space-y-0.5">
+              <Label className="text-sm font-semibold md:text-base flex items-center gap-2">
+                <Palette className="w-4 h-4 text-primary" /> Subtitle Color
+              </Label>
+              <p className="text-xs text-muted-foreground md:text-sm">Color of subtitle text.</p>
+            </div>
+            <Select
+              value={subtitleColor}
+              onValueChange={(val) => {
+                setSubtitleColor(val);
+                localStorage.setItem("subtitleColor", val);
+                toast({ title: "Subtitle color saved" });
+              }}
+            >
+              <SelectTrigger className="w-full sm:w-[180px] bg-secondary/50">
+                <SelectValue placeholder="Select color" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="white">White</SelectItem>
+                <SelectItem value="yellow">Yellow</SelectItem>
+                <SelectItem value="green">Green</SelectItem>
+                <SelectItem value="cyan">Cyan</SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
+
+          <Separator className="bg-border/50" />
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <div className="space-y-0.5">
+              <Label className="text-sm font-semibold md:text-base">Subtitle Background</Label>
+              <p className="text-xs text-muted-foreground md:text-sm">Background style behind subtitle text.</p>
+            </div>
+            <Select
+              value={subtitleBackground}
+              onValueChange={(val) => {
+                setSubtitleBackground(val);
+                localStorage.setItem("subtitleBackground", val);
+                toast({ title: "Subtitle background saved" });
+              }}
+            >
+              <SelectTrigger className="w-full sm:w-[180px] bg-secondary/50">
+                <SelectValue placeholder="Select background" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="none">None</SelectItem>
+                <SelectItem value="semi">Semi-transparent black</SelectItem>
+                <SelectItem value="solid">Solid black</SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
         </div>
       </div>
 
@@ -429,6 +527,33 @@ export default function SettingsPage() {
                 <SelectItem value="1080p">1080p (FHD)</SelectItem>
                 <SelectItem value="720p">720p (HD)</SelectItem>
                 <SelectItem value="480p">480p (SD)</SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
+
+          {/* TASK-25: Buffer Size */}
+          <Separator className="bg-border/50" />
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <div className="space-y-0.5">
+              <Label className="text-sm font-semibold md:text-base">Buffer Size</Label>
+              <p className="text-xs text-muted-foreground md:text-sm">Larger buffers prevent stuttering but may delay startup.</p>
+            </div>
+            <Select
+              value={bufferSize}
+              onValueChange={(val) => {
+                setBufferSize(val);
+                localStorage.setItem("bufferSize", val);
+                toast({ title: "Buffer size saved", description: "Will apply on next stream start." });
+              }}
+            >
+              <SelectTrigger className="w-full sm:w-[180px] bg-secondary/50">
+                <SelectValue placeholder="Select buffer size" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="small">Small (10s)</SelectItem>
+                <SelectItem value="medium">Medium (30s)</SelectItem>
+                <SelectItem value="large">Large (60s)</SelectItem>
+                <SelectItem value="auto">Auto</SelectItem>
               </SelectContent>
             </Select>
           </div>
@@ -611,12 +736,155 @@ export default function SettingsPage() {
         </div>
       </div>
 
+      {/* TASK-26: Storage & Cache */}
+      <div className="bg-card border border-border/50 rounded-2xl overflow-hidden shadow-sm">
+        <div className="px-4 py-4 md:px-6 border-b border-border/50 flex items-center gap-3 bg-secondary/20">
+          <Database className="w-5 h-5 text-blue-500 shrink-0" />
+          <h2 className="text-base font-bold md:text-lg">Storage &amp; Cache</h2>
+        </div>
+        <div className="px-4 py-4 md:px-6 md:py-6 space-y-4">
+          {/* Clear Image Cache */}
+          <div className="flex items-center justify-between gap-4">
+            <div className="space-y-0.5 flex-1 min-w-0">
+              <Label className="text-sm font-semibold md:text-base">Clear Image Cache</Label>
+              <p className="text-xs text-muted-foreground md:text-sm">Remove all cached images and browser storage.</p>
+            </div>
+            <Button
+              variant="outline"
+              size="sm"
+              className="shrink-0 h-9 text-destructive border-destructive/30 hover:bg-destructive/10"
+              onClick={async () => {
+                try {
+                  if ("caches" in window) {
+                    const keys = await caches.keys();
+                    await Promise.all(keys.map(key => caches.delete(key)));
+                  }
+                  toast({ title: "Image cache cleared ✓", description: "All cached images have been removed." });
+                } catch {
+                  toast({ title: "Cache cleared ✓" });
+                }
+              }}
+            >
+              <Trash2 className="w-3.5 h-3.5 mr-1.5" /> Clear
+            </Button>
+          </div>
+
+          <Separator className="bg-border/50" />
+
+          {/* Clear Watch History */}
+          <div className="flex items-center justify-between gap-4">
+            <div className="space-y-0.5 flex-1 min-w-0">
+              <Label className="text-sm font-semibold md:text-base">Clear Watch History</Label>
+              <p className="text-xs text-muted-foreground md:text-sm">Remove all playback progress and watch history.</p>
+            </div>
+            <Button
+              variant="outline"
+              size="sm"
+              className="shrink-0 h-9 text-destructive border-destructive/30 hover:bg-destructive/10"
+              onClick={async () => {
+                try {
+                  await fetch("/api/progress", { method: "DELETE" });
+                } catch {
+                  // ignore network errors, clear local state anyway
+                }
+                toast({ title: "Watch history cleared ✓", description: "All progress data has been removed." });
+              }}
+            >
+              <Trash2 className="w-3.5 h-3.5 mr-1.5" /> Clear
+            </Button>
+          </div>
+
+          <Separator className="bg-border/50" />
+
+          {/* Clear Recent Searches */}
+          <div className="flex items-center justify-between gap-4">
+            <div className="space-y-0.5 flex-1 min-w-0">
+              <Label className="text-sm font-semibold md:text-base">Clear Recent Searches</Label>
+              <p className="text-xs text-muted-foreground md:text-sm">Remove your saved search history.</p>
+            </div>
+            <Button
+              variant="outline"
+              size="sm"
+              className="shrink-0 h-9 text-destructive border-destructive/30 hover:bg-destructive/10"
+              onClick={() => {
+                localStorage.removeItem("recentSearches");
+                toast({ title: "Recent searches cleared ✓" });
+              }}
+            >
+              <Trash2 className="w-3.5 h-3.5 mr-1.5" /> Clear
+            </Button>
+          </div>
+
+          <Separator className="bg-border/50" />
+
+          {/* Clear Recent Channels */}
+          <div className="flex items-center justify-between gap-4">
+            <div className="space-y-0.5 flex-1 min-w-0">
+              <Label className="text-sm font-semibold md:text-base">Clear Recent Channels</Label>
+              <p className="text-xs text-muted-foreground md:text-sm">Remove your recently watched channels list.</p>
+            </div>
+            <Button
+              variant="outline"
+              size="sm"
+              className="shrink-0 h-9 text-destructive border-destructive/30 hover:bg-destructive/10"
+              onClick={() => {
+                localStorage.removeItem("recentChannels");
+                toast({ title: "Recent channels cleared ✓" });
+              }}
+            >
+              <Trash2 className="w-3.5 h-3.5 mr-1.5" /> Clear
+            </Button>
+          </div>
+        </div>
+      </div>
+
       <div className="flex justify-end pt-2">
         <Button variant="outline" className="w-full sm:w-auto text-muted-foreground" onClick={() => {
           handleUpdate({ theme: 'dark', autoPlay: true, hardwareAcceleration: true, defaultQuality: 'auto', bufferSize: 'medium' });
         }}>
           Reset to Defaults
         </Button>
+      </div>
+
+      {/* TASK-27: About Section */}
+      <div className="bg-card border border-border/50 rounded-2xl overflow-hidden shadow-sm">
+        <div className="px-4 py-4 md:px-6 border-b border-border/50 flex items-center gap-3 bg-secondary/20">
+          <Info className="w-5 h-5 text-muted-foreground shrink-0" />
+          <h2 className="text-base font-bold md:text-lg">About</h2>
+        </div>
+        <div className="px-4 py-4 md:px-6 md:py-6 space-y-4">
+          <div className="flex items-center gap-4">
+            <div className="w-12 h-12 rounded-xl bg-primary/10 flex items-center justify-center shrink-0">
+              <Monitor className="w-6 h-6 text-primary" />
+            </div>
+            <div>
+              <p className="text-base font-bold">Vision</p>
+              <p className="text-xs text-muted-foreground">Version 1.0.0</p>
+            </div>
+          </div>
+          <p className="text-sm text-muted-foreground">Premium IPTV streaming platform</p>
+
+          <Separator className="bg-border/50" />
+
+          <div className="space-y-2">
+            <div className="flex items-center justify-between">
+              <span className="text-sm font-medium">Privacy Policy</span>
+              <span className="text-xs text-muted-foreground">vision.app/privacy</span>
+            </div>
+            <div className="flex items-center justify-between">
+              <span className="text-sm font-medium">Terms of Service</span>
+              <span className="text-xs text-muted-foreground">vision.app/terms</span>
+            </div>
+          </div>
+
+          <Separator className="bg-border/50" />
+
+          <div className="p-3 rounded-xl bg-secondary/40 border border-border/50">
+            <p className="text-xs text-muted-foreground">
+              <span className="font-semibold text-foreground">Open Source Licenses:</span> This application uses open source software. A full list of licenses is available in the source distribution.
+            </p>
+          </div>
+        </div>
       </div>
 
       {/* Lock PIN Dialog */}

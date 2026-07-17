@@ -1,11 +1,14 @@
-import { useGetDashboard, getGetDashboardQueryKey } from "@workspace/api-client-react";
-import { Link } from "wouter";
-import { Play, Plus, Tv, Film, Clapperboard, Heart, ListVideo } from "lucide-react";
+import { useGetDashboard, useListMovies, useListSeries } from "@workspace/api-client-react";
+import { Link, useLocation } from "wouter";
+import { Play, Plus, Tv, Film, Clapperboard, Heart, ListVideo, Sparkles } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 
 export default function Home() {
   const { data: dashboard, isLoading } = useGetDashboard();
+  const { data: moviesData, isLoading: moviesLoading } = useListMovies({ limit: 12, offset: 0 });
+  const { data: seriesData, isLoading: seriesLoading } = useListSeries({ limit: 12, offset: 0 });
+  const [, navigate] = useLocation();
 
   if (isLoading) {
     return (
@@ -39,14 +42,45 @@ export default function Home() {
 
   return (
     <div className="space-y-12 pb-12 animate-in fade-in duration-700">
-      {/* Hero Banner */}
-      <div className="relative rounded-2xl overflow-hidden aspect-[16/9] md:aspect-[21/9] flex items-end p-4 md:p-10 bg-secondary group">
+      {/* Hero Banner — TASK-31 enhanced */}
+      <style>{`
+        @keyframes gradientShift {
+          0%   { background-position: 0% 50%; }
+          50%  { background-position: 100% 50%; }
+          100% { background-position: 0% 50%; }
+        }
+        @keyframes slideUp {
+          from { opacity: 0; transform: translateY(24px); }
+          to   { opacity: 1; transform: translateY(0); }
+        }
+        @keyframes badgePulse {
+          0%, 100% { box-shadow: 0 0 0 0 rgba(225,29,72,0.6); }
+          50%       { box-shadow: 0 0 0 6px rgba(225,29,72,0); }
+        }
+        .hero-gradient-bg {
+          background: linear-gradient(135deg, #1a0a2e, #16213e, #0f3460, #1a0a2e, #2d1b4e);
+          background-size: 300% 300%;
+          animation: gradientShift 8s ease infinite;
+        }
+        .hero-text-enter {
+          animation: slideUp 0.7s cubic-bezier(0.22,1,0.36,1) both;
+        }
+        .featured-badge {
+          animation: badgePulse 2s ease-in-out infinite;
+        }
+      `}</style>
+
+      <div className="relative rounded-2xl overflow-hidden aspect-[16/9] md:aspect-[21/9] flex items-end p-4 md:p-10 hero-gradient-bg group">
         <div className="absolute inset-0 bg-gradient-to-t from-background/95 via-background/40 to-transparent z-10" />
         <div className="absolute inset-0 bg-gradient-to-r from-primary/20 to-purple-500/20 mix-blend-overlay" />
-        
-        <div className="relative z-20 max-w-2xl md:translate-y-4 md:group-hover:translate-y-0 transition-transform duration-500">
+        {/* Decorative animated orbs */}
+        <div className="absolute top-8 right-16 w-32 h-32 rounded-full bg-primary/10 blur-3xl animate-pulse" />
+        <div className="absolute top-4 right-40 w-20 h-20 rounded-full bg-purple-500/10 blur-2xl animate-pulse" style={{ animationDelay: "1s" }} />
+
+        <div className="relative z-20 max-w-2xl hero-text-enter md:translate-y-4 md:group-hover:translate-y-0 transition-transform duration-500">
           <div className="flex items-center gap-2 mb-2 md:mb-4">
-            <span className="px-2 py-0.5 md:px-2.5 md:py-1 rounded bg-primary text-primary-foreground text-xs font-bold uppercase tracking-wider">
+            <span className="featured-badge px-2 py-0.5 md:px-2.5 md:py-1 rounded bg-primary text-primary-foreground text-xs font-bold uppercase tracking-wider flex items-center gap-1">
+              <Sparkles className="w-3 h-3" />
               Featured
             </span>
             <span className="text-muted-foreground text-xs md:text-sm font-medium">Ready to watch</span>
@@ -150,6 +184,113 @@ export default function Home() {
           </div>
         </section>
       )}
+
+      {/* TASK-08: Recently Added Movies */}
+      <section className="space-y-4">
+        <div className="flex items-center justify-between">
+          <h2 className="text-2xl font-bold flex items-center gap-2">
+            <span className="w-1.5 h-6 bg-purple-500 rounded-full" />
+            Recently Added Movies
+          </h2>
+          <Link href="/movies">
+            <Button variant="ghost" className="text-muted-foreground hover:text-foreground">See all</Button>
+          </Link>
+        </div>
+        <div
+          style={{ display: "flex", gap: 12, overflowX: "auto", paddingBottom: 8 }}
+          className="[&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none]"
+        >
+          {moviesLoading
+            ? Array.from({ length: 8 }).map((_, i) => (
+                <div key={i} style={{ minWidth: 120, flexShrink: 0 }}>
+                  <Skeleton className="w-[120px] aspect-[2/3] rounded-lg mb-2" />
+                  <Skeleton className="h-3 w-20 rounded" />
+                </div>
+              ))
+            : (moviesData?.items ?? []).map(movie => (
+                <div
+                  key={movie.id}
+                  style={{ minWidth: 120, flexShrink: 0 }}
+                  className="cursor-pointer group"
+                  onClick={() => {
+                    if (movie.streamUrl) {
+                      navigate(`/player?url=${encodeURIComponent(movie.streamUrl)}&title=${encodeURIComponent(movie.name)}&type=movie&from=/`);
+                    } else {
+                      navigate("/movies");
+                    }
+                  }}
+                >
+                  <div className="relative w-[120px] aspect-[2/3] rounded-lg overflow-hidden bg-secondary mb-2">
+                    {movie.posterUrl ? (
+                      <img
+                        src={movie.posterUrl}
+                        alt={movie.name}
+                        className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-105"
+                        loading="lazy"
+                      />
+                    ) : (
+                      <div className="w-full h-full flex items-center justify-center">
+                        <Film className="w-8 h-8 text-muted-foreground/30" />
+                      </div>
+                    )}
+                    <div className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 transition-opacity duration-200 flex items-center justify-center">
+                      <Play className="w-8 h-8 text-white fill-current" />
+                    </div>
+                  </div>
+                  <p className="text-xs truncate w-[120px] text-foreground/80 group-hover:text-primary transition-colors">{movie.name}</p>
+                </div>
+              ))}
+        </div>
+      </section>
+
+      {/* TASK-08: New Series */}
+      <section className="space-y-4">
+        <div className="flex items-center justify-between">
+          <h2 className="text-2xl font-bold flex items-center gap-2">
+            <span className="w-1.5 h-6 bg-amber-500 rounded-full" />
+            New Series
+          </h2>
+          <Link href="/series">
+            <Button variant="ghost" className="text-muted-foreground hover:text-foreground">See all</Button>
+          </Link>
+        </div>
+        <div
+          style={{ display: "flex", gap: 12, overflowX: "auto", paddingBottom: 8 }}
+          className="[&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none]"
+        >
+          {seriesLoading
+            ? Array.from({ length: 8 }).map((_, i) => (
+                <div key={i} style={{ minWidth: 120, flexShrink: 0 }}>
+                  <Skeleton className="w-[120px] aspect-[2/3] rounded-lg mb-2" />
+                  <Skeleton className="h-3 w-20 rounded" />
+                </div>
+              ))
+            : (seriesData?.items ?? []).map(series => (
+                <Link key={series.id} href="/series">
+                  <div style={{ minWidth: 120, flexShrink: 0 }} className="cursor-pointer group">
+                    <div className="relative w-[120px] aspect-[2/3] rounded-lg overflow-hidden bg-secondary mb-2">
+                      {series.posterUrl ? (
+                        <img
+                          src={series.posterUrl}
+                          alt={series.name}
+                          className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-105"
+                          loading="lazy"
+                        />
+                      ) : (
+                        <div className="w-full h-full flex items-center justify-center">
+                          <Clapperboard className="w-8 h-8 text-muted-foreground/30" />
+                        </div>
+                      )}
+                      <div className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 transition-opacity duration-200 flex items-center justify-center">
+                        <Play className="w-8 h-8 text-white fill-current" />
+                      </div>
+                    </div>
+                    <p className="text-xs truncate w-[120px] text-foreground/80 group-hover:text-primary transition-colors">{series.name}</p>
+                  </div>
+                </Link>
+              ))}
+        </div>
+      </section>
     </div>
   );
 }

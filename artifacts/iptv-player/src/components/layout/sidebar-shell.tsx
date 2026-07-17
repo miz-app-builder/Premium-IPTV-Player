@@ -7,7 +7,8 @@ import {
   Search, 
   Heart, 
   Settings, 
-  ListVideo 
+  ListVideo,
+  Clock
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { MobileHeaderActionProvider, useMobileHeaderAction } from "./mobile-header-action";
@@ -23,6 +24,7 @@ const navItems = [
   { href: "/movies", label: "Movies", icon: Film },
   { href: "/series", label: "Series", icon: Clapperboard },
   { href: "/favorites", label: "Favorites", icon: Heart },
+  { href: "/history", label: "History", icon: Clock },
   { href: "/playlists", label: "Playlists", icon: ListVideo },
   { href: "/settings", label: "Settings", icon: Settings },
 ];
@@ -44,6 +46,7 @@ const mobilePageInfo: Record<string, { title: string; subtitle: string }> = {
   "/series":     { title: "TV Series",    subtitle: "Binge your favorite shows" },
   "/favorites":  { title: "My Favorites", subtitle: "Your hand-picked collection." },
   "/search":     { title: "Search",       subtitle: "What do you want to watch?" },
+  "/history":    { title: "Watch History", subtitle: "Pick up where you left off" },
   "/playlists":  { title: "My Playlists", subtitle: "Manage your playlists" },
   "/settings":   { title: "Settings",     subtitle: "Manage your preferences" },
 };

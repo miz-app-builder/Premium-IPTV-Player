@@ -15,6 +15,7 @@ import SearchPage from '@/pages/search';
 import FavoritesPage from '@/pages/favorites';
 import PlayerPage from '@/pages/player';
 import SettingsPage from '@/pages/settings';
+import HistoryPage from '@/pages/history';
 import ThemeSync from '@/components/theme-sync';
 
 const queryClient = new QueryClient({
@@ -38,6 +39,7 @@ function Router() {
         <Route path="/search" component={SearchPage} />
         <Route path="/favorites" component={FavoritesPage} />
         <Route path="/player" component={PlayerPage} />
+        <Route path="/history" component={HistoryPage} />
         <Route path="/settings" component={SettingsPage} />
         <Route component={NotFound} />
       </Switch>

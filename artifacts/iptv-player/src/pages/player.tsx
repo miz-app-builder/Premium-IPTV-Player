@@ -5,14 +5,16 @@ import {
   ArrowLeft, Play, Pause, Volume2, VolumeX,
   Maximize, Minimize, Loader2, SkipBack, SkipForward,
   PictureInPicture2, Lock, Unlock, RotateCcw,
-  Heart, Search, X, LayoutGrid, List, ChevronDown,
+  Heart, Search, X, LayoutGrid, List, ChevronDown, Settings,
 } from "lucide-react";
 import { Slider } from "@/components/ui/slider";
 import { Input } from "@/components/ui/input";
+import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { useInfiniteQuery } from "@tanstack/react-query";
-import { listChannels, useListChannelCategories, useUpdateProgress, useGetChannel } from "@workspace/api-client-react";
+import { listChannels, useListChannelCategories, useUpdateProgress, useGetChannel, getGetChannelQueryKey, getListChannelCategoriesQueryKey } from "@workspace/api-client-react";
 import { useSkipDuration } from "@/hooks/use-skip-duration";
 import { useLockGate } from "@/hooks/use-lock-gate";
+import { useToast } from "@/hooks/use-toast";
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 interface PlaylistItem {
@@ -45,6 +47,8 @@ export default function PlayerPage() {
   const [, navigate] = useLocation();
   const videoRef = useRef<HTMLVideoElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
+  const hlsRef = useRef<Hls | null>(null);
+  const { toast } = useToast();
 
   const searchParams = new URLSearchParams(window.location.search);
   const initUrl   = searchParams.get("url") || "";
@@ -101,6 +105,20 @@ export default function PlayerPage() {
   const [skipFlash, setSkipFlash]         = useState<SkipFlash>(null);
   const [seekHint, setSeekHint]           = useState<SeekHint>(null);
 
+  // ── Settings sheet state ──────────────────────────────────────────────────
+  const [settingsOpen, setSettingsOpen]   = useState(false);
+  const [playbackSpeed, setPlaybackSpeed] = useState(1);
+  const [sleepTimer, setSleepTimer]       = useState<number | null>(null); // minutes, null = off
+  const [sleepRemaining, setSleepRemaining] = useState<number | null>(null); // seconds
+  const [aspectRatio, setAspectRatio]     = useState<"default" | "4:3" | "stretch" | "fit">("default");
+  const [selectedQuality, setSelectedQuality] = useState<number>(-1); // -1 = auto
+  const [selectedAudio, setSelectedAudio] = useState<number>(-1);
+  const [selectedSubtitle, setSelectedSubtitle] = useState<number>(-1); // -1 = off
+  const [hlsAudioTracks, setHlsAudioTracks] = useState<Array<{ id: number; name: string }>>([]);
+  const [hlsLevels, setHlsLevels]         = useState<Array<{ height: number; index: number }>>([]);
+  const [hlsSubtitleTracks, setHlsSubtitleTracks] = useState<Array<{ id: number; name: string }>>([]);
+  const sleepTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+
   // ── Channel list filter state ─────────────────────────────────────────────
   const [chCategory,     setChCategory]     = useState<string | undefined>(undefined);
   const [chSearch,       setChSearch]       = useState("");
@@ -137,8 +155,8 @@ export default function PlayerPage() {
 
   // Fetch current channel data so "Now Playing" pin always works
   // even if the channel is beyond the first loaded page
-  const { data: currentChannelData } = useGetChannel(currentChannelId!, {
-    query: { enabled: type === "channel" && !!currentChannelId },
+  const { data: currentChannelData } = useGetChannel(currentChannelId ?? 0, {
+    query: { enabled: type === "channel" && !!currentChannelId, queryKey: getGetChannelQueryKey(currentChannelId ?? 0) },
   });
 
   // ── Orientation / resize ──────────────────────────────────────────────────
@@ -156,7 +174,7 @@ export default function PlayerPage() {
   }, []);
 
   // ── Categories for filter dropdown ───────────────────────────────────────
-  const { data: chCategories } = useListChannelCategories({ query: { enabled: type === "channel" } });
+  const { data: chCategories } = useListChannelCategories(undefined, { query: { enabled: type === "channel", queryKey: getListChannelCategoriesQueryKey() } });
 
   // ── All-channels query (portrait list — filterable, full 12k+) ────────────
   const {
@@ -265,6 +283,9 @@ export default function PlayerPage() {
     let hls: Hls | null = null;
     setIsBuffering(true); setError(null); setProgress(0); setDuration(0);
     setShowRetry(false); setIsAutoplayBlocked(false);
+    // Reset HLS-dependent settings
+    setHlsAudioTracks([]); setHlsLevels([]); setHlsSubtitleTracks([]);
+    setSelectedQuality(-1); setSelectedAudio(-1); setSelectedSubtitle(-1);
 
     const tryPlay = () => {
       video.play().catch((err: Error) => {
@@ -281,26 +302,43 @@ export default function PlayerPage() {
       });
       hls.loadSource(currentUrl);
       hls.attachMedia(video);
-      hls.on(Hls.Events.MANIFEST_PARSED, tryPlay);
+      hls.on(Hls.Events.MANIFEST_PARSED, (_evt, data) => {
+        tryPlay();
+        // Populate quality levels
+        setHlsLevels(hls!.levels.map((lvl, i) => ({ height: lvl.height, index: i })));
+        // Populate audio tracks
+        if (hls!.audioTracks.length > 1) {
+          setHlsAudioTracks(hls!.audioTracks.map((t) => ({ id: t.id, name: t.name || `Track ${t.id}` })));
+          setSelectedAudio(hls!.audioTrack);
+        }
+        // Populate subtitle tracks
+        if (hls!.subtitleTracks.length > 0) {
+          setHlsSubtitleTracks(hls!.subtitleTracks.map((t) => ({ id: t.id, name: t.name || `Sub ${t.id}` })));
+          setSelectedSubtitle(-1);
+        }
+      });
       hls.on(Hls.Events.ERROR, (_, data) => {
         if (data.fatal) {
           if (data.type === Hls.ErrorTypes.NETWORK_ERROR) hls?.startLoad();
           else if (data.type === Hls.ErrorTypes.MEDIA_ERROR) hls?.recoverMediaError();
           else {
             hls?.destroy(); hls = null;
+            hlsRef.current = null;
             video.src = currentUrl; video.load();
             video.addEventListener("loadedmetadata", tryPlay, { once: true });
             video.addEventListener("error", () => setError("Failed to load stream."), { once: true });
           }
         }
       });
+      hlsRef.current = hls;
     } else if (video.canPlayType("application/vnd.apple.mpegurl") || currentUrl.includes(".mp4") || currentUrl.includes(".mkv")) {
+      hlsRef.current = null;
       video.src = currentUrl; video.load();
       video.addEventListener("loadedmetadata", tryPlay, { once: true });
     } else {
       setError("Video format not supported in this browser.");
     }
-    return () => { hls?.destroy(); video.removeAttribute("src"); video.load(); };
+    return () => { hls?.destroy(); hlsRef.current = null; video.removeAttribute("src"); video.load(); };
   }, [currentUrl]);
 
   // ── Video events ──────────────────────────────────────────────────────────
@@ -424,6 +462,213 @@ export default function PlayerPage() {
       return !prev;
     });
   };
+
+  // ── Playback speed ────────────────────────────────────────────────────────
+  const applyPlaybackSpeed = (speed: number) => {
+    setPlaybackSpeed(speed);
+    if (videoRef.current) videoRef.current.playbackRate = speed;
+  };
+
+  // ── Sleep timer ───────────────────────────────────────────────────────────
+  const applySleepTimer = (minutes: number | null) => {
+    setSleepTimer(minutes);
+    if (sleepTimerRef.current) { clearInterval(sleepTimerRef.current); sleepTimerRef.current = null; }
+    if (minutes === null) { setSleepRemaining(null); return; }
+    setSleepRemaining(minutes * 60);
+  };
+
+  useEffect(() => {
+    if (sleepTimer === null || sleepRemaining === null) return;
+    if (sleepTimerRef.current) clearInterval(sleepTimerRef.current);
+    sleepTimerRef.current = setInterval(() => {
+      setSleepRemaining(prev => {
+        if (prev === null || prev <= 1) {
+          if (sleepTimerRef.current) clearInterval(sleepTimerRef.current);
+          videoRef.current?.pause();
+          setSleepTimer(null);
+          toast({ title: "Sleep timer ended", description: "Playback has been paused." });
+          return null;
+        }
+        return prev - 1;
+      });
+    }, 1000);
+    return () => { if (sleepTimerRef.current) clearInterval(sleepTimerRef.current); };
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sleepTimer]);
+
+  // ── Aspect ratio ──────────────────────────────────────────────────────────
+  const getVideoStyle = (): React.CSSProperties => {
+    switch (aspectRatio) {
+      case "4:3":    return { width: "100%", height: "100%", objectFit: "contain", aspectRatio: "4/3", maxWidth: "calc(100vh * 4 / 3)" };
+      case "stretch": return { width: "100%", height: "100%", objectFit: "fill" };
+      case "fit":    return { width: "100%", height: "100%", objectFit: "cover" };
+      default:       return { width: "100%", height: "100%", objectFit: "contain" };
+    }
+  };
+
+  // ── Quality selector ──────────────────────────────────────────────────────
+  const applyQuality = (levelIndex: number) => {
+    setSelectedQuality(levelIndex);
+    if (hlsRef.current) hlsRef.current.currentLevel = levelIndex;
+  };
+
+  // ── Audio track ───────────────────────────────────────────────────────────
+  const applyAudioTrack = (trackId: number) => {
+    setSelectedAudio(trackId);
+    if (hlsRef.current) hlsRef.current.audioTrack = trackId;
+  };
+
+  // ── Subtitle track ────────────────────────────────────────────────────────
+  const applySubtitle = (trackIndex: number) => {
+    setSelectedSubtitle(trackIndex);
+    if (hlsRef.current) {
+      hlsRef.current.subtitleTrack = trackIndex;
+      hlsRef.current.subtitleDisplay = trackIndex >= 0;
+    }
+  };
+
+  // ── Settings Sheet UI ─────────────────────────────────────────────────────
+  const speedOptions = [0.5, 0.75, 1, 1.25, 1.5, 2];
+  const sleepOptions: Array<{ label: string; value: number | null }> = [
+    { label: "Off", value: null },
+    { label: "15 min", value: 15 },
+    { label: "30 min", value: 30 },
+    { label: "60 min", value: 60 },
+  ];
+  const aspectOptions: Array<{ label: string; value: "default" | "4:3" | "stretch" | "fit" }> = [
+    { label: "Default", value: "default" },
+    { label: "4:3", value: "4:3" },
+    { label: "Stretch", value: "stretch" },
+    { label: "Fit", value: "fit" },
+  ];
+
+  const settingRowStyle: React.CSSProperties = {
+    display: "flex", alignItems: "center", justifyContent: "space-between",
+    gap: 12, padding: "14px 0",
+    borderBottom: "1px solid rgba(255,255,255,0.07)",
+  };
+  const settingLabelStyle: React.CSSProperties = {
+    fontSize: 14, fontWeight: 600, color: "rgba(255,255,255,0.9)", flexShrink: 0,
+  };
+  const settingSubLabelStyle: React.CSSProperties = {
+    fontSize: 11, color: "rgba(255,255,255,0.4)", marginTop: 2,
+  };
+  const optBtnStyle = (active: boolean): React.CSSProperties => ({
+    padding: "5px 11px", borderRadius: 8, fontSize: 12, fontWeight: 600, cursor: "pointer",
+    background: active ? "hsl(var(--primary))" : "rgba(255,255,255,0.08)",
+    border: `1px solid ${active ? "hsl(var(--primary))" : "rgba(255,255,255,0.12)"}`,
+    color: active ? "white" : "rgba(255,255,255,0.7)",
+    transition: "all 0.15s", whiteSpace: "nowrap" as const,
+  });
+
+  const formatSleepRemaining = (secs: number) => {
+    const m = Math.floor(secs / 60), s = secs % 60;
+    return `${m}:${s.toString().padStart(2, "0")}`;
+  };
+
+  const SettingsSheet = (
+    <Sheet open={settingsOpen} onOpenChange={setSettingsOpen}>
+      <SheetContent side="bottom" style={{ background: "#111", borderTop: "1px solid rgba(255,255,255,0.1)", color: "white", maxHeight: "80vh", overflowY: "auto", padding: "0 20px 24px" }}>
+        <SheetHeader style={{ paddingTop: 20, paddingBottom: 8 }}>
+          <SheetTitle style={{ color: "white", fontSize: 16, fontWeight: 700, display: "flex", alignItems: "center", gap: 8 }}>
+            <Settings style={{ width: 18, height: 18 }} /> Player Settings
+          </SheetTitle>
+        </SheetHeader>
+
+        {/* Playback Speed (VOD only) */}
+        {type !== "channel" && (
+          <div style={settingRowStyle}>
+            <div>
+              <div style={settingLabelStyle}>Playback Speed</div>
+              <div style={settingSubLabelStyle}>Current: {playbackSpeed}x</div>
+            </div>
+            <div style={{ display: "flex", gap: 6, flexWrap: "wrap", justifyContent: "flex-end" }}>
+              {speedOptions.map(s => (
+                <button key={s} style={optBtnStyle(playbackSpeed === s)} onClick={() => applyPlaybackSpeed(s)}>
+                  {s}x
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {/* Sleep Timer */}
+        <div style={settingRowStyle}>
+          <div>
+            <div style={settingLabelStyle}>Sleep Timer</div>
+            {sleepRemaining !== null && (
+              <div style={{ ...settingSubLabelStyle, color: "hsl(var(--primary))" }}>
+                Ends in {formatSleepRemaining(sleepRemaining)}
+              </div>
+            )}
+          </div>
+          <div style={{ display: "flex", gap: 6, flexWrap: "wrap", justifyContent: "flex-end" }}>
+            {sleepOptions.map(opt => (
+              <button key={opt.label} style={optBtnStyle(sleepTimer === opt.value)} onClick={() => applySleepTimer(opt.value)}>
+                {opt.label}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        {/* Aspect Ratio */}
+        <div style={settingRowStyle}>
+          <div style={settingLabelStyle}>Aspect Ratio</div>
+          <div style={{ display: "flex", gap: 6, flexWrap: "wrap", justifyContent: "flex-end" }}>
+            {aspectOptions.map(opt => (
+              <button key={opt.value} style={optBtnStyle(aspectRatio === opt.value)} onClick={() => setAspectRatio(opt.value)}>
+                {opt.label}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        {/* Quality (HLS only) */}
+        {hlsLevels.length > 0 && (
+          <div style={settingRowStyle}>
+            <div style={settingLabelStyle}>Quality</div>
+            <div style={{ display: "flex", gap: 6, flexWrap: "wrap", justifyContent: "flex-end" }}>
+              <button style={optBtnStyle(selectedQuality === -1)} onClick={() => applyQuality(-1)}>Auto</button>
+              {hlsLevels.map(lvl => (
+                <button key={lvl.index} style={optBtnStyle(selectedQuality === lvl.index)} onClick={() => applyQuality(lvl.index)}>
+                  {lvl.height > 0 ? `${lvl.height}p` : `Level ${lvl.index + 1}`}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {/* Audio Track (HLS only, >1 track) */}
+        {hlsAudioTracks.length > 1 && (
+          <div style={settingRowStyle}>
+            <div style={settingLabelStyle}>Audio Track</div>
+            <div style={{ display: "flex", gap: 6, flexWrap: "wrap", justifyContent: "flex-end" }}>
+              {hlsAudioTracks.map(track => (
+                <button key={track.id} style={optBtnStyle(selectedAudio === track.id)} onClick={() => applyAudioTrack(track.id)}>
+                  {track.name}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {/* Subtitle Track (HLS only) */}
+        {hlsSubtitleTracks.length > 0 && (
+          <div style={{ ...settingRowStyle, borderBottom: "none" }}>
+            <div style={settingLabelStyle}>Subtitles</div>
+            <div style={{ display: "flex", gap: 6, flexWrap: "wrap", justifyContent: "flex-end" }}>
+              <button style={optBtnStyle(selectedSubtitle === -1)} onClick={() => applySubtitle(-1)}>Off</button>
+              {hlsSubtitleTracks.map(track => (
+                <button key={track.id} style={optBtnStyle(selectedSubtitle === track.id)} onClick={() => applySubtitle(track.id)}>
+                  {track.name}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+      </SheetContent>
+    </Sheet>
+  );
 
   // ── Tap handler ───────────────────────────────────────────────────────────
   const handleScreenTap = useCallback((e: React.MouseEvent | React.TouchEvent) => {
@@ -644,7 +889,7 @@ export default function PlayerPage() {
         <div style={{ width: "100%", aspectRatio: "16/9", position: "relative", flexShrink: 0, background: "#000" }}>
           <video
             ref={videoRef}
-            style={{ width: "100%", height: "100%", objectFit: "contain", display: "block" }}
+            style={{ ...getVideoStyle(), display: "block" }}
             autoPlay playsInline
             {...({ "webkit-playsinline": "", "x5-playsinline": "" } as any)}
           />
@@ -712,6 +957,9 @@ export default function PlayerPage() {
                 onClick={() => nextItem && goToItem(nextItem, playlist!.currentIndex + 1)}
                 title={nextItem?.name ?? "No next"}>
                 <SkipForward style={{ width: 18, height: 18 }} />
+              </button>
+              <button onClick={() => setSettingsOpen(true)} style={ctrlBtn()} title="Settings">
+                <Settings style={{ width: 18, height: 18 }} />
               </button>
               <button onClick={toggleFullscreen} style={ctrlBtn()} title="Fullscreen">
                 <Maximize style={{ width: 18, height: 18 }} />
@@ -949,6 +1197,8 @@ export default function PlayerPage() {
 
         {/* Locked touch-blocker */}
         {isLocked && <div style={{ position: "absolute", inset: 0, zIndex: 105 }} onClick={e => e.stopPropagation()} />}
+
+        {SettingsSheet}
       </div>
     );
   }
@@ -983,7 +1233,7 @@ export default function PlayerPage() {
       {/* Video */}
       <video
         ref={videoRef}
-        style={{ width: "100%", height: "100%", objectFit: "contain" }}
+        style={{ ...getVideoStyle(), display: "block" }}
         autoPlay playsInline
         {...({ "webkit-playsinline": "", "x5-playsinline": "" } as any)}
       />
@@ -1112,6 +1362,9 @@ export default function PlayerPage() {
                   <PictureInPicture2 style={{ width: 18, height: 18 }} />
                 </button>
               )}
+              <button onClick={() => setSettingsOpen(true)} style={ctrlBtnDark()} title="Settings">
+                <Settings style={{ width: 18, height: 18 }} />
+              </button>
               <button onClick={toggleFullscreen} style={ctrlBtnDark()}>
                 {isFullscreen ? <Minimize style={{ width: 18, height: 18 }} /> : <Maximize style={{ width: 18, height: 18 }} />}
               </button>
@@ -1122,6 +1375,8 @@ export default function PlayerPage() {
 
       {/* Locked blocker */}
       {isLocked && <div style={{ position: "absolute", inset: 0, zIndex: 105 }} onClick={e => e.stopPropagation()} />}
+
+      {SettingsSheet}
     </div>
   );
 }

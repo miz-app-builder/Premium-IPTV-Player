@@ -1,21 +1,61 @@
 import { useState, useMemo, useEffect, useCallback } from "react";
 import { useLocation } from "wouter";
 import { useGlobalSearch, getGlobalSearchQueryKey } from "@workspace/api-client-react";
-import { Search as SearchIcon, Tv, Film, Clapperboard, Play } from "lucide-react";
+import { Search as SearchIcon, Tv, Film, Clapperboard, Play, X } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+
+const RECENT_SEARCHES_KEY = "recentSearches";
+const MAX_RECENT = 10;
+
+function loadRecentSearches(): string[] {
+  try {
+    return JSON.parse(localStorage.getItem(RECENT_SEARCHES_KEY) ?? "[]");
+  } catch {
+    return [];
+  }
+}
+
+function saveRecentSearch(q: string) {
+  const trimmed = q.trim();
+  if (!trimmed) return;
+  const existing = loadRecentSearches();
+  // Remove duplicates (case-insensitive)
+  const filtered = existing.filter(s => s.toLowerCase() !== trimmed.toLowerCase());
+  const updated = [trimmed, ...filtered].slice(0, MAX_RECENT);
+  localStorage.setItem(RECENT_SEARCHES_KEY, JSON.stringify(updated));
+}
+
+function removeRecentSearch(q: string) {
+  const existing = loadRecentSearches();
+  const updated = existing.filter(s => s.toLowerCase() !== q.toLowerCase());
+  localStorage.setItem(RECENT_SEARCHES_KEY, JSON.stringify(updated));
+}
+
+function clearRecentSearches() {
+  localStorage.removeItem(RECENT_SEARCHES_KEY);
+}
 
 export default function SearchPage() {
   const [, navigate] = useLocation();
   const [query, setQuery] = useState("");
   const [debouncedQuery, setDebouncedQuery] = useState("");
   const [activeTab, setActiveTab] = useState<"all" | "channel" | "movie" | "series">("all");
+  const [recentSearches, setRecentSearches] = useState<string[]>(() => loadRecentSearches());
 
   useEffect(() => {
     const timer = setTimeout(() => setDebouncedQuery(query), 500);
     return () => clearTimeout(timer);
   }, [query]);
+
+  // Save search to localStorage when debounced query changes and length > 1
+  useEffect(() => {
+    if (debouncedQuery.length > 1) {
+      saveRecentSearch(debouncedQuery);
+      setRecentSearches(loadRecentSearches());
+    }
+  }, [debouncedQuery]);
 
   const searchParams = useMemo(() => ({
     q: debouncedQuery,
@@ -62,6 +102,23 @@ export default function SearchPage() {
     }
   }, [navigate]);
 
+  const handleRecentChipClick = (s: string) => {
+    setQuery(s);
+  };
+
+  const handleRemoveRecent = (e: React.MouseEvent, s: string) => {
+    e.stopPropagation();
+    removeRecentSearch(s);
+    setRecentSearches(loadRecentSearches());
+  };
+
+  const handleClearAll = () => {
+    clearRecentSearches();
+    setRecentSearches([]);
+  };
+
+  const showRecentSearches = query.length === 0 && recentSearches.length > 0;
+
   return (
     <div className="flex flex-col animate-in fade-in duration-500">
       <div className="max-w-3xl mx-auto w-full mb-8">
@@ -77,6 +134,41 @@ export default function SearchPage() {
           />
         </div>
       </div>
+
+      {/* Recent Searches — shown when input is empty */}
+      {showRecentSearches && (
+        <div className="max-w-3xl mx-auto w-full mb-8">
+          <div className="flex items-center justify-between mb-3">
+            <h2 className="text-sm font-semibold text-muted-foreground uppercase tracking-wider">Recent Searches</h2>
+            <button
+              onClick={handleClearAll}
+              className="text-xs text-muted-foreground hover:text-foreground transition-colors"
+            >
+              Clear All
+            </button>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            {recentSearches.map((s) => (
+              <button
+                key={s}
+                onClick={() => handleRecentChipClick(s)}
+                className="flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-secondary border border-border/50 hover:border-primary/50 hover:bg-secondary/80 transition-all text-sm font-medium group"
+              >
+                <SearchIcon className="w-3 h-3 text-muted-foreground" />
+                <span>{s}</span>
+                <span
+                  onClick={(e) => handleRemoveRecent(e, s)}
+                  className="ml-1 rounded-full p-0.5 hover:bg-muted-foreground/20 transition-colors cursor-pointer"
+                  role="button"
+                  aria-label={`Remove ${s}`}
+                >
+                  <X className="w-3 h-3 text-muted-foreground" />
+                </span>
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
 
       {debouncedQuery.length >= 2 && (
         <div className="flex flex-col">
