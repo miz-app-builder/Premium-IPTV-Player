@@ -305,15 +305,6 @@ function PlaylistCard({
         </div>
       </div>
 
-      <div className="px-6 py-4 bg-secondary/20 border-t border-border/50 flex justify-between items-center">
-        <p className="text-xs font-mono text-muted-foreground truncate max-w-[70%]">
-          {account.type === 'm3u_url' ? account.url : account.serverUrl}
-        </p>
-        <Button size="sm" variant="outline" className="h-8" disabled={syncingId === account.id} onClick={() => onSync(account.id)}>
-          <RefreshCw className={`w-3.5 h-3.5 mr-2 ${syncingId === account.id ? 'animate-spin' : ''}`} />
-          Sync
-        </Button>
-      </div>
     </div>
   );
 }
