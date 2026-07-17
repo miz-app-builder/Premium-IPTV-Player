@@ -30,11 +30,10 @@ const navItems = [
   { href: "/settings", label: "Settings", icon: Settings },
 ];
 
-// Items shown in the bottom nav on mobile (7 items — Search is critical on mobile)
+// Items shown in the bottom nav on mobile (Search moved to home page)
 const bottomNavItems = [
   { href: "/", label: "Home", icon: Home },
   { href: "/live", label: "Live TV", icon: Tv },
-  { href: "/search", label: "Search", icon: Search },
   { href: "/movies", label: "Movies", icon: Film },
   { href: "/series", label: "Series", icon: Clapperboard },
   { href: "/playlists", label: "Playlists", icon: ListVideo },

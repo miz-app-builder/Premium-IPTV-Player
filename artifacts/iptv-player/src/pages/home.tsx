@@ -1,6 +1,6 @@
 import { useGetDashboard, useListMovies, useListSeries } from "@workspace/api-client-react";
 import { Link, useLocation } from "wouter";
-import { Play, Plus, Tv, Film, Clapperboard, Heart, ListVideo, Sparkles } from "lucide-react";
+import { Play, Plus, Tv, Film, Clapperboard, Heart, ListVideo, Sparkles, Search } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 
@@ -98,6 +98,15 @@ export default function Home() {
           </div>
         </div>
       </div>
+
+      {/* Mobile search bar — shown only on mobile above stats */}
+      <Link href="/search" className="md:hidden block">
+        <div className="flex items-center gap-3 px-4 h-12 rounded-2xl bg-secondary/60 border border-border/50 hover:border-primary/40 hover:bg-secondary/80 transition-all duration-200 shadow-sm">
+          <Search className="w-4 h-4 text-muted-foreground shrink-0" />
+          <span className="text-sm text-muted-foreground flex-1">Search channels, movies, series…</span>
+          <kbd className="hidden text-[10px] text-muted-foreground/50 border border-border/50 rounded px-1.5 py-0.5">⌘K</kbd>
+        </div>
+      </Link>
 
       {/* Stats row */}
       <div className="grid grid-cols-2 md:grid-cols-4 gap-6">
