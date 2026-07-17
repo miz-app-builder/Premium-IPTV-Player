@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, useCallback } from "react";
+import { useEffect, useRef, useState, useCallback, useMemo } from "react";
 import { useLocation } from "wouter";
 import Hls from "hls.js";
 import {
@@ -7,7 +7,8 @@ import {
   PictureInPicture2, Lock, Unlock, RotateCcw,
 } from "lucide-react";
 import { Slider } from "@/components/ui/slider";
-import { useUpdateProgress } from "@workspace/api-client-react";
+import { useInfiniteQuery } from "@tanstack/react-query";
+import { listChannels, useUpdateProgress } from "@workspace/api-client-react";
 import { useSkipDuration } from "@/hooks/use-skip-duration";
 import { useLockGate } from "@/hooks/use-lock-gate";
 
@@ -112,6 +113,7 @@ export default function PlayerPage() {
   const lastTapRef = useRef<{ time: number; side: "left" | "right" } | null>(null);
   const touchStartRef = useRef<{ x: number; y: number } | null>(null);
   const channelListRef = useRef<HTMLDivElement>(null);
+  const chSentinelRef  = useRef<HTMLDivElement>(null);
 
   const updateProgressMutation = useUpdateProgress();
 
@@ -129,12 +131,66 @@ export default function PlayerPage() {
     };
   }, []);
 
+  // ── All-channels query (portrait list — full 12k+) ────────────────────────
+  const {
+    data: chInfinite,
+    fetchNextPage: chFetchNext,
+    hasNextPage: chHasNext,
+    isFetchingNextPage: chFetching,
+  } = useInfiniteQuery({
+    queryKey: ["player-channels-all"],
+    queryFn: ({ pageParam = 1 }) =>
+      listChannels({ page: pageParam as number, limit: 200 }),
+    initialPageParam: 1,
+    getNextPageParam: (last: any, pages) => {
+      const loaded = pages.flatMap((p: any) => p.items).length;
+      return loaded < (last.total ?? 0) ? pages.length + 1 : undefined;
+    },
+    enabled: type === "channel",
+    staleTime: 5 * 60 * 1000,
+  });
+
+  const allChannels = useMemo(
+    () => chInfinite?.pages.flatMap((p: any) => p.items) ?? [],
+    [chInfinite],
+  );
+  const chTotal: number = (chInfinite?.pages[0] as any)?.total ?? 0;
+
+  // ── Sentinel observer — load more channels in the list ────────────────────
+  useEffect(() => {
+    const sentinel = chSentinelRef.current;
+    if (!sentinel) return;
+    const obs = new IntersectionObserver(
+      (entries) => { if (entries[0].isIntersecting && chHasNext && !chFetching) chFetchNext(); },
+      { threshold: 0.1 },
+    );
+    obs.observe(sentinel);
+    return () => obs.disconnect();
+  }, [chHasNext, chFetching, chFetchNext]);
+
+  // Switch to a channel that may NOT be in the sessionStorage playlist
+  const switchChannel = useCallback((ch: { id: number; name: string; streamUrl: string; accountId?: number }) => {
+    checkLock(ch.accountId, () => {
+      setCurrentUrl(ch.streamUrl);
+      setCurrentTitle(ch.name);
+      // Update playlist so prev/next still works with loaded channels
+      const items = allChannels.map((c: any) => ({
+        id: c.id, name: c.name, streamUrl: c.streamUrl,
+        type: "channel", accountId: c.accountId,
+      }));
+      const idx = items.findIndex((c: any) => c.id === ch.id);
+      const updated = { items, currentIndex: idx >= 0 ? idx : 0 };
+      setPlaylist(updated);
+      sessionStorage.setItem("channelPlaylist", JSON.stringify(updated));
+    });
+  }, [checkLock, allChannels]);
+
   // ── Auto-scroll channel list to current item ─────────────────────────────
   useEffect(() => {
-    if (!playlist || !channelListRef.current) return;
-    const el = channelListRef.current.querySelector(`[data-ch-index="${playlist.currentIndex}"]`);
+    if (!channelListRef.current) return;
+    const el = channelListRef.current.querySelector("[data-ch-current='true']");
     if (el) el.scrollIntoView({ block: "nearest", behavior: "smooth" });
-  }, [playlist?.currentIndex]);
+  }, [currentUrl]);
 
   // ── Landscape hint (once, 2s after first play) ────────────────────────────
   useEffect(() => {
@@ -614,8 +670,8 @@ export default function PlayerPage() {
             </div>
           </div>
 
-          {/* ── Channel list — scrollable ─────────────────────────────────── */}
-          {playlist && playlist.items.length > 0 && (
+          {/* ── Channel list — full API data with infinite scroll ──────────── */}
+          {type === "channel" && (
             <div style={{ flex: 1, display: "flex", flexDirection: "column", overflow: "hidden" }}>
               {/* Section header */}
               <div style={{
@@ -629,7 +685,7 @@ export default function PlayerPage() {
                   Channels
                 </span>
                 <span style={{ color: "rgba(255,255,255,0.25)", fontSize: 10 }}>
-                  {playlist.currentIndex + 1} / {playlist.items.length}
+                  {allChannels.length > 0 ? `${allChannels.length.toLocaleString()} / ${chTotal.toLocaleString()}` : "Loading…"}
                 </span>
               </div>
 
@@ -638,68 +694,82 @@ export default function PlayerPage() {
                 ref={channelListRef}
                 style={{ flex: 1, overflowY: "auto", paddingBottom: safeBottom }}
               >
-                {playlist.items.map((item, index) => {
-                  const isCurrent = index === playlist.currentIndex;
-                  const initial = item.name.charAt(0).toUpperCase();
+                {allChannels.map((ch: any, index: number) => {
+                  const isCurrent = ch.streamUrl === currentUrl;
+                  const initial = ch.name.charAt(0).toUpperCase();
                   return (
                     <button
-                      key={item.id}
-                      data-ch-index={index}
-                      onClick={() => goToItem(item, index)}
+                      key={ch.id}
+                      data-ch-current={isCurrent ? "true" : undefined}
+                      onClick={() => switchChannel({ id: ch.id, name: ch.name, streamUrl: ch.streamUrl, accountId: ch.accountId })}
                       style={{
                         width: "100%", display: "flex", alignItems: "center", gap: 12,
                         padding: "10px 16px",
                         background: isCurrent ? "rgba(225,29,72,0.12)" : "transparent",
                         border: "none",
-                        borderLeft: isCurrent
-                          ? "3px solid hsl(var(--primary))"
-                          : "3px solid transparent",
+                        borderLeft: isCurrent ? "3px solid hsl(var(--primary))" : "3px solid transparent",
                         borderBottom: "1px solid rgba(255,255,255,0.04)",
                         color: isCurrent ? "white" : "rgba(255,255,255,0.6)",
                         cursor: "pointer", textAlign: "left",
                         transition: "background 0.15s",
                       }}
                     >
-                      {/* Avatar / initial */}
+                      {/* Avatar */}
                       <div style={{
                         width: 32, height: 32, borderRadius: 8, flexShrink: 0,
                         background: isCurrent ? "hsl(var(--primary))" : "rgba(255,255,255,0.08)",
                         display: "flex", alignItems: "center", justifyContent: "center",
-                        fontSize: 13, fontWeight: 700, color: isCurrent ? "white" : "rgba(255,255,255,0.5)",
+                        fontSize: 13, fontWeight: 700,
+                        color: isCurrent ? "white" : "rgba(255,255,255,0.5)",
+                        overflow: "hidden",
                       }}>
-                        {isCurrent
-                          ? <Play style={{ width: 14, height: 14, marginLeft: 2 }} />
-                          : initial}
+                        {ch.logoUrl
+                          ? <img src={ch.logoUrl} alt="" style={{ width: "100%", height: "100%", objectFit: "cover" }} onError={(e) => { (e.target as HTMLImageElement).style.display = "none"; }} />
+                          : isCurrent
+                            ? <Play style={{ width: 14, height: 14, marginLeft: 2 }} />
+                            : initial}
                       </div>
 
-                      {/* Channel number + name */}
+                      {/* Name + number */}
                       <div style={{ flex: 1, minWidth: 0 }}>
                         <div style={{
                           fontSize: 13, fontWeight: isCurrent ? 700 : 400,
                           overflow: "hidden", whiteSpace: "nowrap", textOverflow: "ellipsis",
-                          color: isCurrent ? "white" : "rgba(255,255,255,0.7)",
+                          color: isCurrent ? "white" : "rgba(255,255,255,0.75)",
                         }}>
-                          {item.name}
+                          {ch.name}
                         </div>
-                        <div style={{ fontSize: 10, color: "rgba(255,255,255,0.3)", marginTop: 1 }}>
+                        <div style={{ fontSize: 10, color: "rgba(255,255,255,0.28)", marginTop: 1 }}>
                           Ch {index + 1}
                         </div>
                       </div>
 
-                      {/* Now playing pill */}
+                      {/* Now pill */}
                       {isCurrent && (
-                        <span style={{
-                          fontSize: 9, fontWeight: 700, letterSpacing: 0.8,
-                          padding: "2px 7px", borderRadius: 999,
-                          background: "hsl(var(--primary))", color: "white",
-                          flexShrink: 0,
-                        }}>
+                        <span style={{ fontSize: 9, fontWeight: 700, letterSpacing: 0.8, padding: "2px 7px", borderRadius: 999, background: "hsl(var(--primary))", color: "white", flexShrink: 0 }}>
                           NOW
                         </span>
                       )}
                     </button>
                   );
                 })}
+
+                {/* Sentinel — triggers next page load */}
+                <div ref={chSentinelRef} style={{ height: 1 }} />
+
+                {/* Loading more indicator */}
+                {chFetching && (
+                  <div style={{ display: "flex", justifyContent: "center", padding: "14px 0" }}>
+                    <Loader2 style={{ width: 20, height: 20, color: "hsl(var(--primary))", animation: "spin 1s linear infinite" }} />
+                  </div>
+                )}
+
+                {/* All loaded */}
+                {!chHasNext && allChannels.length > 0 && (
+                  <div style={{ textAlign: "center", padding: "12px 0", color: "rgba(255,255,255,0.2)", fontSize: 11 }}>
+                    All {chTotal.toLocaleString()} channels loaded
+                  </div>
+                )}
               </div>
             </div>
           )}
