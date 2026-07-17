@@ -900,17 +900,17 @@ export default function PlayerPage() {
   );
 
   const SeekBar = isLive ? (
-    <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-      <div style={{ flex: 1, height: 6, background: "rgba(255,255,255,0.12)", borderRadius: 99, overflow: "hidden", position: "relative" }}>
+    <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+      <div style={{ flex: 1, height: 3, background: "rgba(255,255,255,0.1)", borderRadius: 99, overflow: "hidden", position: "relative", boxShadow: "0 0 6px rgba(225,29,72,0.3)" }}>
         <div style={{
           position: "absolute", inset: 0, borderRadius: 99,
-          background: "linear-gradient(90deg, hsl(var(--primary)) 0%, #ff6b8a 50%, hsl(var(--primary)) 100%)",
+          background: "linear-gradient(90deg, hsl(var(--primary)) 0%, #ff6b8a 60%, hsl(var(--primary)) 100%)",
           backgroundSize: "200% 100%",
           animation: "liveBarShimmer 2.5s linear infinite",
         }} />
       </div>
-      <span style={{ display: "inline-flex", alignItems: "center", gap: 5, padding: "3px 8px", borderRadius: 99, background: "rgba(225,29,72,0.18)", border: "1px solid rgba(225,29,72,0.35)", color: "white", fontSize: 10, fontWeight: 800, whiteSpace: "nowrap", letterSpacing: 0.8 }}>
-        <span style={{ width: 5, height: 5, borderRadius: "50%", background: "hsl(var(--primary))", display: "inline-block", boxShadow: "0 0 6px hsl(var(--primary))", animation: "pulse 1.2s ease-in-out infinite" }} />
+      <span style={{ display: "inline-flex", alignItems: "center", gap: 4, padding: "2px 6px", borderRadius: 99, background: "hsl(var(--primary))", color: "white", fontSize: 9, fontWeight: 800, whiteSpace: "nowrap", letterSpacing: 1, boxShadow: "0 0 8px rgba(225,29,72,0.5)" }}>
+        <span style={{ width: 4, height: 4, borderRadius: "50%", background: "white", display: "inline-block", opacity: 0.9, animation: "pulse 1.2s ease-in-out infinite" }} />
         LIVE
       </span>
     </div>
