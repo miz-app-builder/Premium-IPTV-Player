@@ -804,8 +804,8 @@ export default function PlayerPage() {
                   } : {}),
                 }}
               >
-                {/* Current channel pinned at top — always first even if beyond loaded pages */}
-                {currentChannelData && !allChannels.some((c: any) => c.streamUrl === currentUrl) && (() => {
+                {/* Current channel pinned at top — always first, regardless of scroll position */}
+                {currentChannelData && (() => {
                   const ch = currentChannelData as any;
                   const isCurrent = true;
                   const initial = ch.name.charAt(0).toUpperCase();
@@ -838,6 +838,8 @@ export default function PlayerPage() {
                 })()}
                 {allChannels.map((ch: any, index: number) => {
                   const isCurrent = ch.streamUrl === currentUrl;
+                  // skip current — it's already pinned at the top
+                  if (isCurrent) return null;
                   const initial = ch.name.charAt(0).toUpperCase();
                   const onClick = () => switchChannel({ id: ch.id, name: ch.name, streamUrl: ch.streamUrl, accountId: ch.accountId });
 
