@@ -5,7 +5,8 @@ import {
   ArrowLeft, Play, Pause, Volume2, VolumeX,
   Maximize, Minimize, Loader2, SkipBack, SkipForward,
   PictureInPicture2, Lock, Unlock, RotateCcw,
-  Heart, Search, X, LayoutGrid, List, ChevronDown, Settings, Radio, Minimize2, Sparkles,
+  Heart, Search, X, LayoutGrid, List, ChevronDown, Settings, Radio, Minimize2,
+  Sparkles, Gauge, Zap, Monitor, Music2, Captions, Moon,
 } from "lucide-react";
 import { Slider } from "@/components/ui/slider";
 import { Input } from "@/components/ui/input";
@@ -669,185 +670,210 @@ export default function PlayerPage() {
     { label: "Fit", value: "fit" },
   ];
 
-  const settingRowStyle: React.CSSProperties = {
-    display: "flex", alignItems: "center", justifyContent: "space-between",
-    gap: 12, padding: "14px 0",
-    borderBottom: "1px solid rgba(255,255,255,0.07)",
-  };
-  const settingLabelStyle: React.CSSProperties = {
-    fontSize: 14, fontWeight: 600, color: "rgba(255,255,255,0.9)", flexShrink: 0,
-  };
-  const settingSubLabelStyle: React.CSSProperties = {
-    fontSize: 11, color: "rgba(255,255,255,0.4)", marginTop: 2,
-  };
-  const optBtnStyle = (active: boolean): React.CSSProperties => ({
-    padding: "5px 11px", borderRadius: 8, fontSize: 12, fontWeight: 600, cursor: "pointer",
-    background: active ? "hsl(var(--primary))" : "rgba(255,255,255,0.08)",
-    border: `1px solid ${active ? "hsl(var(--primary))" : "rgba(255,255,255,0.12)"}`,
-    color: active ? "white" : "rgba(255,255,255,0.7)",
-    transition: "all 0.15s", whiteSpace: "nowrap" as const,
-  });
 
   const formatSleepRemaining = (secs: number) => {
     const m = Math.floor(secs / 60), s = secs % 60;
     return `${m}:${s.toString().padStart(2, "0")}`;
   };
 
+  // ── Shared settings styles ─────────────────────────────────────────────────
+  const sSelectStyle: React.CSSProperties = {
+    background: "rgba(255,255,255,0.07)", border: "1px solid rgba(255,255,255,0.12)",
+    borderRadius: 10, color: "white", fontSize: 13, fontWeight: 600,
+    padding: "7px 32px 7px 12px", cursor: "pointer", outline: "none",
+    appearance: "none", WebkitAppearance: "none",
+    backgroundImage: `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='rgba(255,255,255,0.45)' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='6 9 12 15 18 9'/%3E%3C/svg%3E")`,
+    backgroundRepeat: "no-repeat", backgroundPosition: "right 10px center",
+  };
+  const sRowStyle: React.CSSProperties = {
+    display: "flex", alignItems: "center", justifyContent: "space-between",
+    gap: 12, padding: "13px 14px",
+    borderBottom: "1px solid rgba(255,255,255,0.05)",
+  };
+  const sIconBox = (active = false): React.CSSProperties => ({
+    width: 30, height: 30, borderRadius: 8, flexShrink: 0,
+    display: "flex", alignItems: "center", justifyContent: "center",
+    background: active ? "rgba(225,29,72,0.15)" : "rgba(255,255,255,0.06)",
+    border: `1px solid ${active ? "rgba(225,29,72,0.3)" : "rgba(255,255,255,0.09)"}`,
+    color: active ? "hsl(var(--primary))" : "rgba(255,255,255,0.55)",
+  });
+  const sLabel: React.CSSProperties = { fontSize: 13, fontWeight: 600, color: "rgba(255,255,255,0.9)" };
+  const sSub: React.CSSProperties = { fontSize: 11, color: "rgba(255,255,255,0.38)", marginTop: 2 };
+  const sCard: React.CSSProperties = {
+    background: "rgba(255,255,255,0.04)", borderRadius: 14,
+    border: "1px solid rgba(255,255,255,0.07)", overflow: "hidden",
+  };
+  const sSectionLabel: React.CSSProperties = {
+    fontSize: 10, fontWeight: 700, color: "rgba(255,255,255,0.28)",
+    letterSpacing: "0.1em", textTransform: "uppercase",
+    display: "block", marginBottom: 8,
+  };
+
   const SettingsSheet = (
     <Sheet open={settingsOpen} onOpenChange={setSettingsOpen}>
-      <SheetContent side="bottom" style={{ background: "#111", borderTop: "1px solid rgba(255,255,255,0.1)", color: "white", maxHeight: "80vh", overflowY: "auto", padding: "0 20px 24px" }}>
-        <SheetHeader style={{ paddingTop: 20, paddingBottom: 8 }}>
-          <SheetTitle style={{ color: "white", fontSize: 16, fontWeight: 700, display: "flex", alignItems: "center", gap: 8 }}>
-            <Settings style={{ width: 18, height: 18 }} /> Player Settings
+      <SheetContent side="bottom" style={{ background: "linear-gradient(160deg,#161616 0%,#111 100%)", borderTop: "1px solid rgba(255,255,255,0.07)", color: "white", maxHeight: "85vh", overflowY: "auto", padding: 0 }}>
+
+        {/* ── Header ── */}
+        <SheetHeader style={{ padding: "18px 16px 14px", borderBottom: "1px solid rgba(255,255,255,0.06)" }}>
+          <SheetTitle style={{ display: "flex", alignItems: "center", gap: 10, margin: 0 }}>
+            <div style={{ width: 36, height: 36, borderRadius: 11, background: "rgba(255,255,255,0.06)", border: "1px solid rgba(255,255,255,0.1)", display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}>
+              <Settings style={{ width: 16, height: 16, color: "rgba(255,255,255,0.65)" }} />
+            </div>
+            <div>
+              <div style={{ fontSize: 15, fontWeight: 700, color: "white", lineHeight: 1.2 }}>Player Settings</div>
+              <div style={{ fontSize: 11, color: "rgba(255,255,255,0.38)", fontWeight: 400, marginTop: 2 }}>Customise your experience</div>
+            </div>
           </SheetTitle>
         </SheetHeader>
 
-        {/* Playback Speed (VOD only) */}
-        {type !== "channel" && (
-          <div style={settingRowStyle}>
-            <div>
-              <div style={settingLabelStyle}>Playback Speed</div>
-              <div style={settingSubLabelStyle}>Current: {playbackSpeed}x</div>
-            </div>
-            <div style={{ display: "flex", gap: 6, flexWrap: "wrap", justifyContent: "flex-end" }}>
-              {speedOptions.map(s => (
-                <button key={s} style={optBtnStyle(playbackSpeed === s)} onClick={() => applyPlaybackSpeed(s)}>
-                  {s}x
-                </button>
-              ))}
-            </div>
-          </div>
-        )}
+        <div style={{ padding: "16px 16px 28px", display: "flex", flexDirection: "column", gap: 20 }}>
 
-        {/* Sleep Timer */}
-        <div style={settingRowStyle}>
+          {/* ── PLAYBACK ── */}
           <div>
-            <div style={settingLabelStyle}>Sleep Timer</div>
-            {sleepRemaining !== null && (
-              <div style={{ ...settingSubLabelStyle, color: "hsl(var(--primary))" }}>
-                Ends in {formatSleepRemaining(sleepRemaining)}
+            <span style={sSectionLabel}>Playback</span>
+            <div style={sCard}>
+
+              {/* Quality */}
+              {hlsLevels.length > 0 && (
+                <div style={sRowStyle}>
+                  <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+                    <div style={sIconBox()}><Zap style={{ width: 14, height: 14 }} /></div>
+                    <span style={sLabel}>Quality</span>
+                  </div>
+                  <select value={selectedQuality} onChange={e => applyQuality(Number(e.target.value))} style={sSelectStyle}>
+                    <option value={-1} style={{ background: "#1a1a1a" }}>Auto</option>
+                    {hlsLevels.map(lvl => (
+                      <option key={lvl.index} value={lvl.index} style={{ background: "#1a1a1a" }}>
+                        {lvl.height > 0 ? `${lvl.height}p` : `Level ${lvl.index + 1}`}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
+
+              {/* Speed (VOD only) */}
+              {type !== "channel" && (
+                <div style={sRowStyle}>
+                  <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+                    <div style={sIconBox()}><Gauge style={{ width: 14, height: 14 }} /></div>
+                    <div>
+                      <div style={sLabel}>Speed</div>
+                      <div style={sSub}>{playbackSpeed}× current</div>
+                    </div>
+                  </div>
+                  <div style={{ display: "flex", gap: 5, flexWrap: "wrap", justifyContent: "flex-end" }}>
+                    {speedOptions.map(s => (
+                      <button key={s} onClick={() => applyPlaybackSpeed(s)} style={{
+                        padding: "4px 10px", borderRadius: 8, fontSize: 12, fontWeight: 600, cursor: "pointer", transition: "all 0.15s",
+                        background: playbackSpeed === s ? "hsl(var(--primary))" : "rgba(255,255,255,0.06)",
+                        border: `1px solid ${playbackSpeed === s ? "hsl(var(--primary))" : "rgba(255,255,255,0.1)"}`,
+                        color: playbackSpeed === s ? "white" : "rgba(255,255,255,0.6)",
+                      }}>{s}×</button>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {/* Aspect Ratio */}
+              <div style={{ ...sRowStyle, borderBottom: "none" }}>
+                <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+                  <div style={sIconBox()}><Monitor style={{ width: 14, height: 14 }} /></div>
+                  <span style={sLabel}>Aspect Ratio</span>
+                </div>
+                <select value={aspectRatio} onChange={e => setAspectRatio(e.target.value as typeof aspectRatio)} style={sSelectStyle}>
+                  {aspectOptions.map(opt => (
+                    <option key={opt.value} value={opt.value} style={{ background: "#1a1a1a" }}>{opt.label}</option>
+                  ))}
+                </select>
               </div>
-            )}
+            </div>
           </div>
-          <select
-            value={sleepTimer ?? "null"}
-            onChange={e => applySleepTimer(e.target.value === "null" ? null : Number(e.target.value))}
-            style={{
-              background: "rgba(255,255,255,0.08)", border: "1px solid rgba(255,255,255,0.15)",
-              borderRadius: 10, color: "white", fontSize: 13, fontWeight: 600,
-              padding: "7px 32px 7px 12px", cursor: "pointer", outline: "none",
-              appearance: "none", WebkitAppearance: "none",
-              backgroundImage: `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='rgba(255,255,255,0.5)' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='6 9 12 15 18 9'/%3E%3C/svg%3E")`,
-              backgroundRepeat: "no-repeat", backgroundPosition: "right 10px center",
-            }}
-          >
-            {sleepOptions.map(opt => (
-              <option key={opt.label} value={opt.value ?? "null"} style={{ background: "#1a1a1a", color: "white" }}>
-                {opt.label}
-              </option>
-            ))}
-          </select>
-        </div>
 
-        {/* Ambient Mode */}
-        <div style={settingRowStyle}>
+          {/* ── AUDIO & SUBTITLES ── */}
+          {(hlsAudioTracks.length > 1 || hlsSubtitleTracks.length > 0) && (
+            <div>
+              <span style={sSectionLabel}>Audio &amp; Subtitles</span>
+              <div style={sCard}>
+                {hlsAudioTracks.length > 1 && (
+                  <div style={hlsSubtitleTracks.length > 0 ? sRowStyle : { ...sRowStyle, borderBottom: "none" }}>
+                    <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+                      <div style={sIconBox()}><Music2 style={{ width: 14, height: 14 }} /></div>
+                      <span style={sLabel}>Audio Track</span>
+                    </div>
+                    <select value={selectedAudio} onChange={e => applyAudioTrack(Number(e.target.value))} style={sSelectStyle}>
+                      {hlsAudioTracks.map(track => (
+                        <option key={track.id} value={track.id} style={{ background: "#1a1a1a" }}>{track.name}</option>
+                      ))}
+                    </select>
+                  </div>
+                )}
+                {hlsSubtitleTracks.length > 0 && (
+                  <div style={{ ...sRowStyle, borderBottom: "none" }}>
+                    <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+                      <div style={sIconBox()}><Captions style={{ width: 14, height: 14 }} /></div>
+                      <span style={sLabel}>Subtitles</span>
+                    </div>
+                    <select value={selectedSubtitle} onChange={e => applySubtitle(Number(e.target.value))} style={sSelectStyle}>
+                      <option value={-1} style={{ background: "#1a1a1a" }}>Off</option>
+                      {hlsSubtitleTracks.map(track => (
+                        <option key={track.id} value={track.id} style={{ background: "#1a1a1a" }}>{track.name}</option>
+                      ))}
+                    </select>
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
+
+          {/* ── DISPLAY ── */}
           <div>
-            <div style={settingLabelStyle}>Ambient Mode</div>
-            <div style={settingSubLabelStyle}>Video colours glow behind the player</div>
-          </div>
-          <button
-            onClick={() => setIsAmbientMode(p => !p)}
-            style={{
-              display: "flex", alignItems: "center", gap: 6,
-              padding: "6px 14px", borderRadius: 999, fontSize: 12, fontWeight: 600, cursor: "pointer",
-              background: isAmbientMode ? "hsl(var(--primary))" : "rgba(255,255,255,0.08)",
-              border: `1px solid ${isAmbientMode ? "hsl(var(--primary))" : "rgba(255,255,255,0.12)"}`,
-              color: isAmbientMode ? "white" : "rgba(255,255,255,0.7)",
-              transition: "all 0.15s",
-            }}
-          >
-            <Sparkles style={{ width: 13, height: 13 }} />
-            {isAmbientMode ? "On" : "Off"}
-          </button>
-        </div>
-
-        {/* Aspect Ratio */}
-        <div style={settingRowStyle}>
-          <div style={settingLabelStyle}>Aspect Ratio</div>
-          <select
-            value={aspectRatio}
-            onChange={e => setAspectRatio(e.target.value as typeof aspectRatio)}
-            style={{
-              background: "rgba(255,255,255,0.08)", border: "1px solid rgba(255,255,255,0.15)",
-              borderRadius: 10, color: "white", fontSize: 13, fontWeight: 600,
-              padding: "7px 32px 7px 12px", cursor: "pointer", outline: "none",
-              appearance: "none", WebkitAppearance: "none",
-              backgroundImage: `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='rgba(255,255,255,0.5)' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='6 9 12 15 18 9'/%3E%3C/svg%3E")`,
-              backgroundRepeat: "no-repeat", backgroundPosition: "right 10px center",
-            }}
-          >
-            {aspectOptions.map(opt => (
-              <option key={opt.value} value={opt.value} style={{ background: "#1a1a1a", color: "white" }}>
-                {opt.label}
-              </option>
-            ))}
-          </select>
-        </div>
-
-        {/* Quality (HLS only) */}
-        {hlsLevels.length > 0 && (
-          <div style={settingRowStyle}>
-            <div style={settingLabelStyle}>Quality</div>
-            <select
-              value={selectedQuality}
-              onChange={e => applyQuality(Number(e.target.value))}
-              style={{
-                background: "rgba(255,255,255,0.08)", border: "1px solid rgba(255,255,255,0.15)",
-                borderRadius: 10, color: "white", fontSize: 13, fontWeight: 600,
-                padding: "7px 32px 7px 12px", cursor: "pointer", outline: "none",
-                appearance: "none", WebkitAppearance: "none",
-                backgroundImage: `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='rgba(255,255,255,0.5)' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='6 9 12 15 18 9'/%3E%3C/svg%3E")`,
-                backgroundRepeat: "no-repeat", backgroundPosition: "right 10px center",
-              }}
-            >
-              <option value={-1} style={{ background: "#1a1a1a", color: "white" }}>Auto</option>
-              {hlsLevels.map(lvl => (
-                <option key={lvl.index} value={lvl.index} style={{ background: "#1a1a1a", color: "white" }}>
-                  {lvl.height > 0 ? `${lvl.height}p` : `Level ${lvl.index + 1}`}
-                </option>
-              ))}
-            </select>
-          </div>
-        )}
-
-        {/* Audio Track (HLS only, >1 track) */}
-        {hlsAudioTracks.length > 1 && (
-          <div style={settingRowStyle}>
-            <div style={settingLabelStyle}>Audio Track</div>
-            <div style={{ display: "flex", gap: 6, flexWrap: "wrap", justifyContent: "flex-end" }}>
-              {hlsAudioTracks.map(track => (
-                <button key={track.id} style={optBtnStyle(selectedAudio === track.id)} onClick={() => applyAudioTrack(track.id)}>
-                  {track.name}
-                </button>
-              ))}
+            <span style={sSectionLabel}>Display</span>
+            <div style={sCard}>
+              <div style={{ ...sRowStyle, borderBottom: "none" }}>
+                <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+                  <div style={sIconBox(isAmbientMode)}><Sparkles style={{ width: 14, height: 14 }} /></div>
+                  <div>
+                    <div style={sLabel}>Ambient Mode</div>
+                    <div style={sSub}>Video colours glow behind the player</div>
+                  </div>
+                </div>
+                {/* Toggle switch */}
+                <div onClick={() => setIsAmbientMode(p => !p)} style={{ width: 46, height: 26, borderRadius: 999, cursor: "pointer", flexShrink: 0, position: "relative", transition: "background 0.25s",
+                  background: isAmbientMode ? "hsl(var(--primary))" : "rgba(255,255,255,0.15)",
+                  border: `1px solid ${isAmbientMode ? "hsl(var(--primary))" : "rgba(255,255,255,0.18)"}`,
+                }}>
+                  <div style={{ position: "absolute", top: 3, width: 18, height: 18, borderRadius: "50%", background: "white", boxShadow: "0 1px 4px rgba(0,0,0,0.35)", transition: "left 0.25s",
+                    left: isAmbientMode ? 23 : 3,
+                  }} />
+                </div>
+              </div>
             </div>
           </div>
-        )}
 
-        {/* Subtitle Track (HLS only) */}
-        {hlsSubtitleTracks.length > 0 && (
-          <div style={{ ...settingRowStyle, borderBottom: "none" }}>
-            <div style={settingLabelStyle}>Subtitles</div>
-            <div style={{ display: "flex", gap: 6, flexWrap: "wrap", justifyContent: "flex-end" }}>
-              <button style={optBtnStyle(selectedSubtitle === -1)} onClick={() => applySubtitle(-1)}>Off</button>
-              {hlsSubtitleTracks.map(track => (
-                <button key={track.id} style={optBtnStyle(selectedSubtitle === track.id)} onClick={() => applySubtitle(track.id)}>
-                  {track.name}
-                </button>
-              ))}
+          {/* ── TIMER ── */}
+          <div>
+            <span style={sSectionLabel}>Timer</span>
+            <div style={sCard}>
+              <div style={{ ...sRowStyle, borderBottom: "none" }}>
+                <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+                  <div style={sIconBox(sleepTimer !== null)}><Moon style={{ width: 14, height: 14 }} /></div>
+                  <div>
+                    <div style={sLabel}>Sleep Timer</div>
+                    {sleepRemaining !== null && (
+                      <div style={{ ...sSub, color: "hsl(var(--primary))" }}>Ends in {formatSleepRemaining(sleepRemaining)}</div>
+                    )}
+                  </div>
+                </div>
+                <select value={sleepTimer ?? "null"} onChange={e => applySleepTimer(e.target.value === "null" ? null : Number(e.target.value))} style={sSelectStyle}>
+                  {sleepOptions.map(opt => (
+                    <option key={opt.label} value={opt.value ?? "null"} style={{ background: "#1a1a1a" }}>{opt.label}</option>
+                  ))}
+                </select>
+              </div>
             </div>
           </div>
-        )}
+
+        </div>
       </SheetContent>
     </Sheet>
   );
