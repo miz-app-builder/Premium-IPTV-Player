@@ -804,26 +804,23 @@ export default function PlayerPage() {
                   } : {}),
                 }}
               >
-                {/* Current channel pinned at top — always first, regardless of scroll position */}
+                {/* Current channel pinned at top — same look as active item, no badge */}
                 {currentChannelData && (() => {
                   const ch = currentChannelData as any;
-                  const isCurrent = true;
                   const initial = ch.name.charAt(0).toUpperCase();
-                  const onClick = () => {}; // already playing, no-op
                   if (chView === "grid") {
                     return (
-                      <button key={`pinned-${ch.id}`} data-ch-current="true" onClick={onClick}
+                      <button key={`pinned-${ch.id}`} data-ch-current="true" onClick={() => {}}
                         style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 6, padding: "10px 6px", background: "rgba(225,29,72,0.15)", border: "1.5px solid hsl(var(--primary))", borderRadius: 12, cursor: "default", width: "100%", transition: "background 0.15s" }}>
                         <div style={{ width: 48, height: 48, borderRadius: 10, flexShrink: 0, background: "hsl(var(--primary))", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 16, fontWeight: 700, color: "white", overflow: "hidden" }}>
                           {ch.logoUrl ? <img src={ch.logoUrl} alt="" style={{ width: "100%", height: "100%", objectFit: "cover" }} onError={(e) => { (e.target as HTMLImageElement).style.display = "none"; }} /> : <Play style={{ width: 18, height: 18, marginLeft: 2 }} />}
                         </div>
                         <div style={{ fontSize: 10, fontWeight: 700, textAlign: "center", overflow: "hidden", display: "-webkit-box", WebkitLineClamp: 2, WebkitBoxOrient: "vertical", color: "white", lineHeight: 1.3, width: "100%" }}>{ch.name}</div>
-                        <span style={{ fontSize: 8, fontWeight: 700, letterSpacing: 0.8, padding: "1px 5px", borderRadius: 999, background: "hsl(var(--primary))", color: "white" }}>NOW</span>
                       </button>
                     );
                   }
                   return (
-                    <button key={`pinned-${ch.id}`} data-ch-current="true" onClick={onClick}
+                    <button key={`pinned-${ch.id}`} data-ch-current="true" onClick={() => {}}
                       style={{ width: "100%", display: "flex", alignItems: "center", gap: 12, padding: "10px 16px", background: "rgba(225,29,72,0.12)", border: "none", borderLeft: "3px solid hsl(var(--primary))", borderBottom: "1px solid rgba(255,255,255,0.04)", color: "white", cursor: "default", textAlign: "left" }}>
                       <div style={{ width: 32, height: 32, borderRadius: 8, flexShrink: 0, background: "hsl(var(--primary))", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 13, fontWeight: 700, color: "white", overflow: "hidden" }}>
                         {ch.logoUrl ? <img src={ch.logoUrl} alt="" style={{ width: "100%", height: "100%", objectFit: "cover" }} onError={(e) => { (e.target as HTMLImageElement).style.display = "none"; }} /> : <Play style={{ width: 14, height: 14, marginLeft: 2 }} />}
@@ -832,7 +829,6 @@ export default function PlayerPage() {
                         <div style={{ fontSize: 13, fontWeight: 700, overflow: "hidden", whiteSpace: "nowrap", textOverflow: "ellipsis", color: "white" }}>{ch.name}</div>
                         <div style={{ fontSize: 10, color: "rgba(255,255,255,0.28)", marginTop: 1 }}>{ch.groupTitle || ""}</div>
                       </div>
-                      <span style={{ fontSize: 9, fontWeight: 700, letterSpacing: 0.8, padding: "2px 7px", borderRadius: 999, background: "hsl(var(--primary))", color: "white", flexShrink: 0 }}>NOW</span>
                     </button>
                   );
                 })()}
