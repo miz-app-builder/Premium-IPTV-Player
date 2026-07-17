@@ -15,6 +15,7 @@ import { listChannels, useListChannelCategories, useUpdateProgress, useGetChanne
 import { useSkipDuration } from "@/hooks/use-skip-duration";
 import { useLockGate } from "@/hooks/use-lock-gate";
 import { useToast } from "@/hooks/use-toast";
+import { useMiniPlayer } from "@/contexts/mini-player-context";
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 interface PlaylistItem {
@@ -49,6 +50,7 @@ export default function PlayerPage() {
   const containerRef = useRef<HTMLDivElement>(null);
   const hlsRef = useRef<Hls | null>(null);
   const { toast } = useToast();
+  const { setMiniPlayer } = useMiniPlayer();
 
   const searchParams = new URLSearchParams(window.location.search);
   const initUrl   = searchParams.get("url") || "";
@@ -61,6 +63,25 @@ export default function PlayerPage() {
   const { skipSeconds } = useSkipDuration();
   const { checkLock, LockDialog } = useLockGate();
 
+  const currentUrlRef = useRef(initUrl);
+  const currentTitleRef = useRef(initTitle);
+  const currentChannelIdRef = useRef(itemId);
+
+  useEffect(() => {
+    setMiniPlayer(null);
+    return () => {
+      if (currentUrlRef.current) {
+        setMiniPlayer({
+          url: currentUrlRef.current,
+          title: currentTitleRef.current,
+          type,
+          id: currentChannelIdRef.current ?? undefined,
+          fromPage
+        });
+      }
+    };
+  }, []);
+
   const [currentUrl, setCurrentUrl]         = useState(initUrl);
   const [currentTitle, setCurrentTitle]     = useState(initTitle);
   const [currentChannelId, setCurrentChannelId] = useState<number | null>(itemId);
@@ -71,6 +92,12 @@ export default function PlayerPage() {
     const key = type === "channel" ? "channelPlaylist" : "vodPlaylist";
     setPlaylist(readPlaylist(key));
   }, [type]);
+
+  useEffect(() => {
+    currentUrlRef.current = currentUrl;
+    currentTitleRef.current = currentTitle;
+    currentChannelIdRef.current = currentChannelId;
+  }, [currentUrl, currentTitle, currentChannelId]);
 
   const prevItem = playlist && playlist.currentIndex > 0
     ? playlist.items[playlist.currentIndex - 1] : null;
@@ -419,6 +446,10 @@ export default function PlayerPage() {
         case "Space": e.preventDefault(); togglePlay(); break;
         case "ArrowRight": doSkip("right"); break;
         case "ArrowLeft":  doSkip("left");  break;
+        case "KeyF": e.preventDefault(); toggleFullscreen(); break;
+        case "KeyM": e.preventDefault(); toggleMute(); break;
+        case "ArrowUp": e.preventDefault(); { const v = Math.min(1, volume + 0.1); setVolume(v); setIsMuted(false); if (videoRef.current) videoRef.current.volume = v; } break;
+        case "ArrowDown": e.preventDefault(); { const v = Math.max(0, volume - 0.1); setVolume(v); setIsMuted(v === 0); if (videoRef.current) videoRef.current.volume = v; } break;
         case "Escape": if (document.fullscreenElement) document.exitFullscreen(); break;
       }
     };

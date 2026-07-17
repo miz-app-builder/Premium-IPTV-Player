@@ -14,7 +14,7 @@ import {
 import {
   Plus, ListVideo, Server, HardDrive, RefreshCw, Trash2,
   Link as LinkIcon, Lock, Unlock, EyeOff, Eye, User, MoreVertical,
-  Pencil, ShieldCheck, ChevronDown, ChevronUp,
+  Pencil, ShieldCheck, ChevronDown, ChevronUp, FileText, Upload, Info,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useMobileHeaderAction } from "@/components/layout/mobile-header-action";
@@ -655,12 +655,16 @@ export default function PlaylistsPage() {
 
 // ─── Add Account Dialog ───────────────────────────────────────────────────────
 function AddAccountDialog({ open, onOpenChange }: { open: boolean, onOpenChange: (o: boolean) => void }) {
-  const [type, setType] = useState<"m3u_url" | "xtream">("m3u_url");
+  const [type, setType] = useState<"m3u_url" | "m3u_file" | "xtream">("m3u_url");
   const [name, setName] = useState("");
   const [url, setUrl] = useState("");
   const [serverUrl, setServerUrl] = useState("");
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
+  const [selectedFile, setSelectedFile] = useState<File | null>(null);
+  const [fileChannelCount, setFileChannelCount] = useState<number | null>(null);
+  const [fileError, setFileError] = useState<string | null>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
 
   const queryClient = useQueryClient();
   const { toast } = useToast();
@@ -673,6 +677,7 @@ function AddAccountDialog({ open, onOpenChange }: { open: boolean, onOpenChange:
         queryClient.invalidateQueries({ queryKey: getGetDashboardQueryKey() });
         onOpenChange(false);
         setName(""); setUrl(""); setServerUrl(""); setUsername(""); setPassword("");
+        setSelectedFile(null); setFileChannelCount(null); setFileError(null);
       },
       onError: (err: any) => {
         toast({ title: "Failed to add playlist", description: err.error || "An error occurred", variant: "destructive" });
@@ -680,15 +685,46 @@ function AddAccountDialog({ open, onOpenChange }: { open: boolean, onOpenChange:
     }
   });
 
+  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setSelectedFile(file);
+    setFileError(null);
+    setFileChannelCount(null);
+    // Auto-fill name from filename if not set
+    if (!name) setName(file.name.replace(/\.(m3u8?|txt)$/i, ""));
+    // Preview: count channels
+    const reader = new FileReader();
+    reader.onload = (ev) => {
+      const text = ev.target?.result as string;
+      const count = (text.match(/^#EXTINF/gm) || []).length;
+      setFileChannelCount(count);
+    };
+    reader.onerror = () => setFileError("Failed to read file");
+    reader.readAsText(file);
+  };
+
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!name) { toast({ title: "Name is required", variant: "destructive" }); return; }
+
     if (type === "m3u_url") {
       if (!url) { toast({ title: "URL is required", variant: "destructive" }); return; }
-      createAccount.mutate({ data: { name, type, url } });
+      createAccount.mutate({ data: { name, type: "m3u_url", url } });
+    } else if (type === "m3u_file") {
+      if (!selectedFile) { toast({ title: "Please select an M3U file", variant: "destructive" }); return; }
+      const reader = new FileReader();
+      reader.onload = (ev) => {
+        const text = ev.target?.result as string;
+        const b64 = btoa(unescape(encodeURIComponent(text)));
+        const dataUrl = `data:text/plain;base64,${b64}`;
+        createAccount.mutate({ data: { name, type: "m3u_url", url: dataUrl } });
+      };
+      reader.onerror = () => toast({ title: "Failed to read file", variant: "destructive" });
+      reader.readAsText(selectedFile);
     } else {
       if (!serverUrl || !username || !password) { toast({ title: "All fields are required for Xtream Codes", variant: "destructive" }); return; }
-      createAccount.mutate({ data: { name, type, serverUrl, username, password } });
+      createAccount.mutate({ data: { name, type: "xtream", serverUrl, username, password } });
     }
   };
 
@@ -702,12 +738,13 @@ function AddAccountDialog({ open, onOpenChange }: { open: boolean, onOpenChange:
         <form onSubmit={handleSubmit} className="space-y-6 mt-4">
           <div className="space-y-2">
             <Label>Playlist Type</Label>
-            <Select value={type} onValueChange={(v: any) => setType(v)}>
+            <Select value={type} onValueChange={(v: any) => { setType(v); setSelectedFile(null); setFileChannelCount(null); setFileError(null); }}>
               <SelectTrigger className="h-12 bg-secondary/50">
                 <SelectValue placeholder="Select type" />
               </SelectTrigger>
               <SelectContent>
                 <SelectItem value="m3u_url">M3U Playlist URL</SelectItem>
+                <SelectItem value="m3u_file">Local M3U File</SelectItem>
                 <SelectItem value="xtream">Xtream Codes API</SelectItem>
               </SelectContent>
             </Select>
@@ -723,6 +760,46 @@ function AddAccountDialog({ open, onOpenChange }: { open: boolean, onOpenChange:
                 <LinkIcon className="absolute left-3.5 top-1/2 -translate-y-1/2 w-5 h-5 text-muted-foreground" />
                 <Input id="url" placeholder="http://domain.com/get.php?..." className="h-12 pl-11 bg-secondary/50" value={url} onChange={e => setUrl(e.target.value)} />
               </div>
+            </div>
+          ) : type === "m3u_file" ? (
+            <div className="space-y-3 animate-in fade-in slide-in-from-top-2">
+              <Label>M3U File</Label>
+              <div
+                onClick={() => fileInputRef.current?.click()}
+                className="border-2 border-dashed border-border/50 hover:border-primary/50 rounded-xl p-6 text-center cursor-pointer transition-colors group"
+                style={{ background: "hsl(var(--secondary) / 0.3)" }}
+              >
+                <input
+                  ref={fileInputRef}
+                  type="file"
+                  accept=".m3u,.m3u8,.txt"
+                  className="hidden"
+                  onChange={handleFileChange}
+                />
+                {selectedFile ? (
+                  <div className="space-y-1">
+                    <div className="flex items-center justify-center gap-2 text-primary">
+                      <FileText className="w-5 h-5" />
+                      <span className="font-medium text-sm truncate max-w-[280px]">{selectedFile.name}</span>
+                    </div>
+                    {fileChannelCount !== null && (
+                      <p className="text-xs text-muted-foreground">{fileChannelCount.toLocaleString()} channels found</p>
+                    )}
+                    {fileError && <p className="text-xs text-destructive">{fileError}</p>}
+                    <p className="text-xs text-muted-foreground/60 mt-2">Click to change file</p>
+                  </div>
+                ) : (
+                  <div className="space-y-2">
+                    <Upload className="w-8 h-8 text-muted-foreground/40 mx-auto group-hover:text-primary/60 transition-colors" />
+                    <p className="text-sm font-medium text-muted-foreground">Click to browse or drag & drop</p>
+                    <p className="text-xs text-muted-foreground/60">.m3u, .m3u8 files supported</p>
+                  </div>
+                )}
+              </div>
+              <p className="text-xs text-muted-foreground/60 flex items-start gap-1.5">
+                <Info className="w-3.5 h-3.5 mt-0.5 shrink-0" />
+                File content is stored locally on the server and synced automatically.
+              </p>
             </div>
           ) : (
             <div className="space-y-4 animate-in fade-in slide-in-from-top-2">

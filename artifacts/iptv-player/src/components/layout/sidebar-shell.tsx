@@ -12,6 +12,7 @@ import {
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { MobileHeaderActionProvider, useMobileHeaderAction } from "./mobile-header-action";
+import MiniPlayer from "@/components/mini-player";
 
 interface SidebarShellProps {
   children: React.ReactNode;
@@ -172,6 +173,7 @@ function SidebarShellInner({ children }: SidebarShellProps) {
           );
         })}
       </nav>
+      <MiniPlayer />
     </div>
   );
 }

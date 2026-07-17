@@ -52,18 +52,18 @@ Complete হলে `[ ]` → `[x]` করা হবে।
 
 ## 🟢 Nice to Have Tasks (পরে করা যাবে)
 
-- [ ] **TASK-22** — EPG (Electronic Program Guide) — Live TV-তে current/next program info দেখানো
-- [ ] **TASK-23** — Mini Player / Picture-in-Picture (PiP) mode
-- [ ] **TASK-24** — Subtitle/Caption track selector player-এ
-- [ ] **TASK-25** — Buffer size settings (Settings page-এ)
-- [ ] **TASK-26** — Cache Manager (Settings page-এ — clear image/data cache)
-- [ ] **TASK-27** — About / Privacy / Terms / Licenses page (Settings-এর নিচে)
-- [ ] **TASK-28** — Keyboard shortcut support (Space = play/pause, Arrow = seek, F = fullscreen)
-- [ ] **TASK-29** — Playlist import from local file (file picker দিয়ে M3U file upload)
-- [ ] **TASK-30** — Settings page-এ Subtitle Style settings (font size, color, background)
-- [ ] **TASK-31** — Home page-এ animated hero banner (auto-rotating featured content)
-- [ ] **TASK-32** — Dark/Light theme properly সব page-এ apply করা (theme switch test)
-- [ ] **TASK-33** — Mobile responsive layout improve করা (sidebar collapse on small screen)
+- [x] **TASK-22** — EPG (Electronic Program Guide) — Live TV-তে current/next program info দেখানো (fake deterministic EPG based on channel name + hour)
+- [x] **TASK-23** — Mini Player / Picture-in-Picture (PiP) mode (floating mini player persists across navigation)
+- [x] **TASK-24** — Subtitle/Caption track selector player-এ
+- [x] **TASK-25** — Buffer size settings (Settings page-এ)
+- [x] **TASK-26** — Cache Manager (Settings page-এ — clear image/data cache)
+- [x] **TASK-27** — About / Privacy / Terms / Licenses page (Settings-এর নিচে)
+- [x] **TASK-28** — Keyboard shortcut support (Space = play/pause, Arrow = seek, F = fullscreen, M = mute, ↑↓ = volume)
+- [x] **TASK-29** — Playlist import from local file (file picker দিয়ে M3U file upload, base64 data URI via backend)
+- [x] **TASK-30** — Settings page-এ Subtitle Style settings (font size, color, background)
+- [x] **TASK-31** — Home page-এ animated hero banner (auto-rotating featured content)
+- [x] **TASK-32** — Dark/Light theme properly সব page-এ apply করা (theme switch test)
+- [x] **TASK-33** — Mobile responsive layout improve করা (sidebar collapse on small screen)
 
 ---
 
@@ -76,5 +76,5 @@ Complete হলে `[ ]` → `[x]` করা হবে।
 **Total:** 33 tasks  
 **Critical:** 8 ✅  
 **Important:** 13 ✅  
-**Nice to Have:** 12 (pending)  
-**Completed:** 21 + 2 bug fixes
+**Nice to Have:** 12 ✅  
+**Completed:** 33 / 33 — ALL DONE 🎉

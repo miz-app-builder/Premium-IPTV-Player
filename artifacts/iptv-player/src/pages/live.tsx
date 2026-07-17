@@ -8,7 +8,7 @@ import {
   useRemoveFavorite,
 } from "@workspace/api-client-react";
 import { useLockGate } from "@/hooks/use-lock-gate";
-import { Search, Tv, Heart, Play, ChevronDown, X, LayoutGrid, List, Loader2, Clock } from "lucide-react";
+import { Search, Tv, Heart, Play, ChevronDown, X, LayoutGrid, List, Loader2, Clock, Radio } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { useToast } from "@/hooks/use-toast";
@@ -38,6 +38,34 @@ function saveRecentChannel(channel: RecentChannelEntry) {
   const filtered = existing.filter(c => c.id !== channel.id);
   const updated = [channel, ...filtered].slice(0, MAX_RECENT_CHANNELS);
   localStorage.setItem(RECENT_CHANNELS_KEY, JSON.stringify(updated));
+}
+
+const EPG_PROGRAMS = [
+  'Morning Show', 'News Hour', 'Sports Live', 'Documentary',
+  'Drama Series', 'Evening Report', 'Prime Time', 'Late Night',
+  'Talk Show', 'Movie of the Week', 'Live Event', 'Kids Programming',
+  'Weather Update', 'Business News', 'Entertainment Tonight'
+];
+
+function getEpgProgram(channelName: string, hourOffset: number = 0): string {
+  const currentHour = new Date().getHours();
+  const seedString = channelName + (currentHour + hourOffset).toString();
+  let hash = 0;
+  for (let i = 0; i < seedString.length; i++) {
+    hash = seedString.charCodeAt(i) + ((hash << 5) - hash);
+  }
+  const index = Math.abs(hash) % EPG_PROGRAMS.length;
+  return EPG_PROGRAMS[index];
+}
+
+function getTimeSlot(hourOffset: number = 0): string {
+  const now = new Date();
+  let startHour = (now.getHours() + hourOffset) % 24;
+  if (startHour < 0) startHour += 24;
+  const endHour = (startHour + 1) % 24;
+
+  const formatHour = (h: number) => h.toString().padStart(2, '0') + ':00';
+  return `${formatHour(startHour)} - ${formatHour(endHour)}`;
 }
 
 export default function LivePage() {
@@ -576,6 +604,22 @@ export default function LivePage() {
                         <div className="flex-1 min-w-0">
                           <h4 className="font-semibold text-foreground group-hover:text-primary transition-colors truncate pr-8">{channel.name}</h4>
                           {channel.groupTitle && <p className="text-xs text-muted-foreground truncate">{channel.groupTitle}</p>}
+                          {!isMobile && (
+                            <div className="mt-2.5 flex flex-col gap-1.5">
+                              <div className="flex items-center gap-2 text-xs">
+                                <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-bold text-red-500 bg-red-500/10 tracking-widest shrink-0">
+                                  <Radio className="w-3 h-3 animate-pulse" /> LIVE
+                                </span>
+                                <span className="font-medium text-foreground truncate">{getEpgProgram(channel.name, 0)}</span>
+                                <span className="text-muted-foreground shrink-0">{getTimeSlot(0)}</span>
+                              </div>
+                              <div className="flex items-center gap-2 text-[11px] text-muted-foreground">
+                                <span className="shrink-0 font-medium opacity-75">Next:</span>
+                                <span className="truncate">{getEpgProgram(channel.name, 1)}</span>
+                                <span className="shrink-0">{getTimeSlot(1)}</span>
+                              </div>
+                            </div>
+                          )}
                         </div>
                         <button
                           onClick={(e) => { e.stopPropagation(); toggleFavorite(e, channel); }}

@@ -6,6 +6,7 @@ import NotFound from '@/pages/not-found';
 import { Route, Switch, Router as WouterRouter } from 'wouter';
 
 import { SidebarShell } from '@/components/layout/sidebar-shell';
+import { MiniPlayerProvider } from '@/contexts/mini-player-context';
 import Home from '@/pages/home';
 import PlaylistsPage from '@/pages/playlists';
 import LivePage from '@/pages/live';
@@ -51,13 +52,15 @@ function App() {
   return (
     <ThemeProvider attribute="class" defaultTheme="dark" enableSystem disableTransitionOnChange>
       <QueryClientProvider client={queryClient}>
-        <TooltipProvider>
-          <WouterRouter base={import.meta.env.BASE_URL.replace(/\/$/, '')}>
-            <ThemeSync />
-            <Router />
-          </WouterRouter>
-          <Toaster />
-        </TooltipProvider>
+        <MiniPlayerProvider>
+          <TooltipProvider>
+            <WouterRouter base={import.meta.env.BASE_URL.replace(/\/$/, '')}>
+              <ThemeSync />
+              <Router />
+            </WouterRouter>
+            <Toaster />
+          </TooltipProvider>
+        </MiniPlayerProvider>
       </QueryClientProvider>
     </ThemeProvider>
   );

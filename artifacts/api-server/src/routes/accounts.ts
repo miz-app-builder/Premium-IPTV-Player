@@ -147,9 +147,17 @@ router.post("/accounts/:id/sync", async (req, res) => {
 
   try {
     if (account.type === "m3u_url" && account.url) {
-      const response = await fetch(account.url, { signal: AbortSignal.timeout(15000) });
-      if (!response.ok) throw new Error(`HTTP ${response.status}`);
-      const text = await response.text();
+      let text: string;
+      if (account.url.startsWith("data:")) {
+        // Inline M3U content encoded as data URI (from local file import)
+        const base64Match = account.url.match(/^data:[^;]+;base64,(.+)$/s);
+        if (!base64Match) throw new Error("Invalid data URI format");
+        text = Buffer.from(base64Match[1], "base64").toString("utf-8");
+      } else {
+        const response = await fetch(account.url, { signal: AbortSignal.timeout(15000) });
+        if (!response.ok) throw new Error(`HTTP ${response.status}`);
+        text = await response.text();
+      }
       const entries = parseM3U(text);
 
       // Remove old content for this account only
