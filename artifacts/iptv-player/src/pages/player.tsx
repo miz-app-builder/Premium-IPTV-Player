@@ -57,8 +57,9 @@ export default function PlayerPage() {
   const { skipSeconds } = useSkipDuration();
   const { checkLock, LockDialog } = useLockGate();
 
-  const [currentUrl, setCurrentUrl]     = useState(initUrl);
-  const [currentTitle, setCurrentTitle] = useState(initTitle);
+  const [currentUrl, setCurrentUrl]         = useState(initUrl);
+  const [currentTitle, setCurrentTitle]     = useState(initTitle);
+  const [currentChannelId, setCurrentChannelId] = useState<number | null>(itemId);
 
   // ── Playlist ──────────────────────────────────────────────────────────────
   const [playlist, setPlaylist] = useState<Playlist | null>(null);
@@ -135,8 +136,8 @@ export default function PlayerPage() {
 
   // Fetch current channel data so "Now Playing" pin always works
   // even if the channel is beyond the first loaded page
-  const { data: currentChannelData } = useGetChannel(itemId!, {
-    query: { enabled: type === "channel" && !!itemId },
+  const { data: currentChannelData } = useGetChannel(currentChannelId!, {
+    query: { enabled: type === "channel" && !!currentChannelId },
   });
 
   // ── Orientation / resize ──────────────────────────────────────────────────
@@ -210,6 +211,7 @@ export default function PlayerPage() {
     checkLock(ch.accountId, () => {
       setCurrentUrl(ch.streamUrl);
       setCurrentTitle(ch.name);
+      setCurrentChannelId(ch.id);
       // Update playlist so prev/next still works with loaded channels
       const items = allChannels.map((c: any) => ({
         id: c.id, name: c.name, streamUrl: c.streamUrl,
