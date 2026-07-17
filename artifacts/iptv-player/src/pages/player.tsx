@@ -1119,19 +1119,39 @@ export default function PlayerPage() {
                   /* ── Grid card ─────────────────────────────────────────── */
                   if (chView === "grid") {
                     return (
-                      <button
+                      <div
                         key={ch.id}
                         data-ch-current={isCurrent ? "true" : undefined}
                         onClick={onClick}
+                        role="button"
+                        tabIndex={0}
+                        onKeyDown={(e) => e.key === "Enter" && onClick()}
                         style={{
+                          position: "relative",
                           display: "flex", flexDirection: "column", alignItems: "center",
                           gap: 6, padding: "10px 6px",
                           background: isCurrent ? "rgba(225,29,72,0.15)" : "rgba(255,255,255,0.04)",
                           border: isCurrent ? "1.5px solid hsl(var(--primary))" : "1.5px solid transparent",
                           borderRadius: 12, cursor: "pointer", width: "100%",
-                          transition: "background 0.15s",
+                          transition: "background 0.15s", outline: "none",
                         }}
                       >
+                        {/* Favorite button — top-right corner */}
+                        <button
+                          onClick={(e) => toggleChannelFav(e, ch)}
+                          style={{
+                            position: "absolute", top: 5, right: 5,
+                            width: 20, height: 20, borderRadius: "50%",
+                            background: ch.isFavorite ? "rgba(225,29,72,0.35)" : "rgba(0,0,0,0.45)",
+                            border: ch.isFavorite ? "1px solid rgba(225,29,72,0.6)" : "1px solid rgba(255,255,255,0.15)",
+                            display: "flex", alignItems: "center", justifyContent: "center",
+                            cursor: "pointer", padding: 0, zIndex: 2,
+                          }}
+                          title={ch.isFavorite ? "Remove from favorites" : "Add to favorites"}
+                        >
+                          <Heart style={{ width: 9, height: 9, color: ch.isFavorite ? "#f43f5e" : "rgba(255,255,255,0.5)", fill: ch.isFavorite ? "#f43f5e" : "none" }} />
+                        </button>
+
                         {/* Logo / avatar */}
                         <div style={{
                           width: 48, height: 48, borderRadius: 10, flexShrink: 0,
@@ -1162,7 +1182,7 @@ export default function PlayerPage() {
                             NOW
                           </span>
                         )}
-                      </button>
+                      </div>
                     );
                   }
 
