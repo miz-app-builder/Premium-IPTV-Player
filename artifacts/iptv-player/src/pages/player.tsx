@@ -1028,8 +1028,7 @@ export default function PlayerPage() {
           background: "linear-gradient(180deg, #161616 0%, #111 100%)",
           display: "flex", flexDirection: "column",
           overflow: "hidden",
-          borderTop: "2px solid hsl(var(--primary))",
-          boxShadow: "0 -4px 24px rgba(225,29,72,0.15)",
+          borderTop: "1px solid rgba(255,255,255,0.07)",
         }}>
 
           {/* Seek bar + playback controls — fixed height */}
