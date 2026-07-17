@@ -784,19 +784,81 @@ export default function PlayerPage() {
                 )}
               </div>
 
-              {/* Scrollable list */}
+              {/* Scrollable list / grid */}
               <div
                 ref={channelListRef}
-                style={{ flex: 1, overflowY: "auto", paddingBottom: safeBottom }}
+                style={{
+                  flex: 1, overflowY: "auto", paddingBottom: safeBottom,
+                  ...(chView === "grid" ? {
+                    display: "grid",
+                    gridTemplateColumns: "repeat(3, 1fr)",
+                    gap: 8,
+                    padding: `8px ${safeSide}px ${safeBottom}px`,
+                    alignContent: "start",
+                  } : {}),
+                }}
               >
                 {allChannels.map((ch: any, index: number) => {
                   const isCurrent = ch.streamUrl === currentUrl;
                   const initial = ch.name.charAt(0).toUpperCase();
+                  const onClick = () => switchChannel({ id: ch.id, name: ch.name, streamUrl: ch.streamUrl, accountId: ch.accountId });
+
+                  /* ── Grid card ─────────────────────────────────────────── */
+                  if (chView === "grid") {
+                    return (
+                      <button
+                        key={ch.id}
+                        data-ch-current={isCurrent ? "true" : undefined}
+                        onClick={onClick}
+                        style={{
+                          display: "flex", flexDirection: "column", alignItems: "center",
+                          gap: 6, padding: "10px 6px",
+                          background: isCurrent ? "rgba(225,29,72,0.15)" : "rgba(255,255,255,0.04)",
+                          border: isCurrent ? "1.5px solid hsl(var(--primary))" : "1.5px solid transparent",
+                          borderRadius: 12, cursor: "pointer", width: "100%",
+                          transition: "background 0.15s",
+                        }}
+                      >
+                        {/* Logo / avatar */}
+                        <div style={{
+                          width: 48, height: 48, borderRadius: 10, flexShrink: 0,
+                          background: isCurrent ? "hsl(var(--primary))" : "rgba(255,255,255,0.08)",
+                          display: "flex", alignItems: "center", justifyContent: "center",
+                          fontSize: 16, fontWeight: 700,
+                          color: isCurrent ? "white" : "rgba(255,255,255,0.5)",
+                          overflow: "hidden",
+                        }}>
+                          {ch.logoUrl
+                            ? <img src={ch.logoUrl} alt="" style={{ width: "100%", height: "100%", objectFit: "cover" }} onError={(e) => { (e.target as HTMLImageElement).style.display = "none"; }} />
+                            : isCurrent
+                              ? <Play style={{ width: 18, height: 18, marginLeft: 2 }} />
+                              : initial}
+                        </div>
+                        {/* Name */}
+                        <div style={{
+                          fontSize: 10, fontWeight: isCurrent ? 700 : 400, textAlign: "center",
+                          overflow: "hidden", display: "-webkit-box", WebkitLineClamp: 2,
+                          WebkitBoxOrient: "vertical",
+                          color: isCurrent ? "white" : "rgba(255,255,255,0.7)",
+                          lineHeight: 1.3, width: "100%",
+                        }}>
+                          {ch.name}
+                        </div>
+                        {isCurrent && (
+                          <span style={{ fontSize: 8, fontWeight: 700, letterSpacing: 0.8, padding: "1px 5px", borderRadius: 999, background: "hsl(var(--primary))", color: "white" }}>
+                            NOW
+                          </span>
+                        )}
+                      </button>
+                    );
+                  }
+
+                  /* ── List row ──────────────────────────────────────────── */
                   return (
                     <button
                       key={ch.id}
                       data-ch-current={isCurrent ? "true" : undefined}
-                      onClick={() => switchChannel({ id: ch.id, name: ch.name, streamUrl: ch.streamUrl, accountId: ch.accountId })}
+                      onClick={onClick}
                       style={{
                         width: "100%", display: "flex", alignItems: "center", gap: 12,
                         padding: "10px 16px",
@@ -809,7 +871,6 @@ export default function PlayerPage() {
                         transition: "background 0.15s",
                       }}
                     >
-                      {/* Avatar */}
                       <div style={{
                         width: 32, height: 32, borderRadius: 8, flexShrink: 0,
                         background: isCurrent ? "hsl(var(--primary))" : "rgba(255,255,255,0.08)",
@@ -824,8 +885,6 @@ export default function PlayerPage() {
                             ? <Play style={{ width: 14, height: 14, marginLeft: 2 }} />
                             : initial}
                       </div>
-
-                      {/* Name + number */}
                       <div style={{ flex: 1, minWidth: 0 }}>
                         <div style={{
                           fontSize: 13, fontWeight: isCurrent ? 700 : 400,
@@ -838,8 +897,6 @@ export default function PlayerPage() {
                           Ch {index + 1}
                         </div>
                       </div>
-
-                      {/* Now pill */}
                       {isCurrent && (
                         <span style={{ fontSize: 9, fontWeight: 700, letterSpacing: 0.8, padding: "2px 7px", borderRadius: 999, background: "hsl(var(--primary))", color: "white", flexShrink: 0 }}>
                           NOW
