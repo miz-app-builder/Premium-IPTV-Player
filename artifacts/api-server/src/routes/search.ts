@@ -37,7 +37,7 @@ router.get("/search", async (req, res) => {
     if (hc) conditions.push(hc);
     if (accountId) conditions.push(eq(channelsTable.accountId, accountId));
     const rows = await db.select().from(channelsTable).where(and(...conditions)).limit(perType);
-    results.push(...rows.map((c) => ({ type: "channel" as const, id: c.id, name: c.name, posterUrl: c.logoUrl, category: c.groupTitle })));
+    results.push(...rows.map((c) => ({ type: "channel" as const, id: c.id, name: c.name, posterUrl: c.logoUrl, category: c.groupTitle, streamUrl: c.streamUrl })));
   }
 
   if (type === "all" || type === "movie") {

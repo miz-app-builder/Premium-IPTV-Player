@@ -1122,6 +1122,8 @@ components:
           type: ["string", "null"]
         category:
           type: ["string", "null"]
+        streamUrl:
+          type: ["string", "null"]
 
     SearchResults:
       type: object

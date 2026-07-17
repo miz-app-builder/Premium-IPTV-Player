@@ -1,5 +1,5 @@
-import { useState, useMemo, useEffect } from "react";
-import { Link } from "wouter";
+import { useState, useMemo, useEffect, useCallback } from "react";
+import { useLocation } from "wouter";
 import { useGlobalSearch, getGlobalSearchQueryKey } from "@workspace/api-client-react";
 import { Search as SearchIcon, Tv, Film, Clapperboard, Play } from "lucide-react";
 import { Input } from "@/components/ui/input";
@@ -7,6 +7,7 @@ import { ScrollArea } from "@/components/ui/scroll-area";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 
 export default function SearchPage() {
+  const [, navigate] = useLocation();
   const [query, setQuery] = useState("");
   const [debouncedQuery, setDebouncedQuery] = useState("");
   const [activeTab, setActiveTab] = useState<"all" | "channel" | "movie" | "series">("all");
@@ -35,17 +36,31 @@ export default function SearchPage() {
     }
   };
 
-  const getHref = (result: any) => {
-    if (result.type === 'series') {
-      return `/series`; // in real app, we'd open the series sheet, maybe handle via URL state
+  // Navigate to player or detail page on result click
+  const handleResultClick = useCallback((result: any) => {
+    if (result.type === "channel" && result.streamUrl) {
+      // Build a minimal single-item playlist so prev/next still works
+      sessionStorage.setItem(
+        "channelPlaylist",
+        JSON.stringify({
+          items: [{ id: result.id, name: result.name, streamUrl: result.streamUrl, type: "channel" }],
+          currentIndex: 0,
+        }),
+      );
+      navigate(
+        `/player?url=${encodeURIComponent(result.streamUrl)}&title=${encodeURIComponent(result.name)}&type=channel&id=${result.id}&from=/search`,
+      );
+    } else if (result.type === "movie" && result.streamUrl) {
+      navigate(
+        `/player?url=${encodeURIComponent(result.streamUrl)}&title=${encodeURIComponent(result.name)}&type=movie&id=${result.id}&from=/search`,
+      );
+    } else if (result.type === "series") {
+      navigate("/series");
+    } else {
+      // Fallback for items without streamUrl — go to the list page
+      navigate(result.type === "channel" ? "/live" : `/${result.type}s`);
     }
-    // Assume streamUrl is available or we redirect to specific view
-    // Since search endpoint only returns basic info, we navigate to the player without URL and rely on player fetching?
-    // Wait, the API schema for SearchResult doesn't include streamUrl. 
-    // Usually a real app would fetch the full item or redirect to detail page.
-    // For now we'll route to the respective sections, but let's mock the player link structure.
-    return `/${result.type === 'channel' ? 'live' : result.type}s`; 
-  };
+  }, [navigate]);
 
   return (
     <div className="flex flex-col animate-in fade-in duration-500">
@@ -91,7 +106,11 @@ export default function SearchPage() {
               ) : (
                 <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 pb-12">
                   {data.results.map((result) => (
-                    <Link key={`${result.type}-${result.id}`} href={getHref(result)}>
+                    <div
+                      key={`${result.type}-${result.id}`}
+                      onClick={() => handleResultClick(result)}
+                      className="cursor-pointer"
+                    >
                       <div className="group flex items-center gap-4 p-4 rounded-xl bg-card border border-border/30 hover:border-primary/50 hover:bg-secondary/30 transition-all cursor-pointer">
                         <div className="w-16 h-16 rounded-lg bg-secondary flex items-center justify-center shrink-0 overflow-hidden relative">
                           {result.posterUrl ? (
@@ -107,15 +126,18 @@ export default function SearchPage() {
                           <h4 className="font-semibold truncate group-hover:text-primary transition-colors text-base">{result.name}</h4>
                           <div className="flex items-center gap-2 mt-1">
                             <span className="px-1.5 py-0.5 rounded bg-secondary text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
-                              {result.type}
+                              {result.type === "channel" ? "live" : result.type}
                             </span>
                             {result.category && (
                               <span className="text-xs text-muted-foreground truncate">{result.category}</span>
                             )}
                           </div>
                         </div>
+                        {(result.type === "channel" || result.type === "movie") && result.streamUrl && (
+                          <Play className="w-5 h-5 text-primary opacity-0 group-hover:opacity-100 transition-opacity shrink-0" />
+                        )}
                       </div>
-                    </Link>
+                    </div>
                   ))}
                 </div>
               )}

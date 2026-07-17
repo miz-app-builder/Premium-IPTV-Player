@@ -15,4 +15,6 @@ export interface SearchResult {
   posterUrl?: string | null;
   /** @nullable */
   category?: string | null;
+  /** @nullable */
+  streamUrl?: string | null;
 }

@@ -10,7 +10,7 @@ import {
 import { Slider } from "@/components/ui/slider";
 import { Input } from "@/components/ui/input";
 import { useInfiniteQuery } from "@tanstack/react-query";
-import { listChannels, useListChannelCategories, useUpdateProgress } from "@workspace/api-client-react";
+import { listChannels, useListChannelCategories, useUpdateProgress, useGetChannel } from "@workspace/api-client-react";
 import { useSkipDuration } from "@/hooks/use-skip-duration";
 import { useLockGate } from "@/hooks/use-lock-gate";
 
@@ -133,6 +133,12 @@ export default function PlayerPage() {
 
   const updateProgressMutation = useUpdateProgress();
 
+  // Fetch current channel data so "Now Playing" pin always works
+  // even if the channel is beyond the first loaded page
+  const { data: currentChannelData } = useGetChannel(itemId!, {
+    query: { enabled: type === "channel" && !!itemId },
+  });
+
   // ── Orientation / resize ──────────────────────────────────────────────────
   useEffect(() => {
     const update = () => {
@@ -222,7 +228,7 @@ export default function PlayerPage() {
     // Small delay so the list DOM has painted before we scroll
     const t = setTimeout(() => {
       const el = channelListRef.current?.querySelector("[data-ch-current='true']");
-      if (el) el.scrollIntoView({ block: "start", behavior: "smooth" });
+      if (el) el.scrollIntoView({ block: "nearest", behavior: "smooth" });
     }, 120);
     return () => clearTimeout(t);
   }, [currentUrl, allChannels.length]);
@@ -783,6 +789,44 @@ export default function PlayerPage() {
                   </div>
                 )}
               </div>
+
+              {/* ── Pinned Now Playing card — always visible, regardless of scroll position ── */}
+              {currentChannelData && (
+                <div style={{
+                  paddingLeft: safeSide, paddingRight: safeSide,
+                  paddingTop: 10, paddingBottom: 10,
+                  background: "rgba(225,29,72,0.08)",
+                  borderBottom: "1px solid rgba(225,29,72,0.2)",
+                  flexShrink: 0,
+                }}>
+                  <div style={{ fontSize: 9, fontWeight: 700, letterSpacing: 1, color: "hsl(var(--primary))", textTransform: "uppercase", marginBottom: 6 }}>
+                    Now Playing
+                  </div>
+                  <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+                    <div style={{
+                      width: 36, height: 36, borderRadius: 8, flexShrink: 0,
+                      background: "hsl(var(--primary))",
+                      display: "flex", alignItems: "center", justifyContent: "center",
+                      overflow: "hidden",
+                    }}>
+                      {currentChannelData.logoUrl
+                        ? <img src={currentChannelData.logoUrl} alt="" style={{ width: "100%", height: "100%", objectFit: "cover" }} onError={(e) => { (e.target as HTMLImageElement).style.display = "none"; }} />
+                        : <Play style={{ width: 16, height: 16, color: "white", marginLeft: 2 }} />}
+                    </div>
+                    <div style={{ flex: 1, minWidth: 0 }}>
+                      <div style={{ fontSize: 13, fontWeight: 700, color: "white", overflow: "hidden", whiteSpace: "nowrap", textOverflow: "ellipsis" }}>
+                        {currentChannelData.name}
+                      </div>
+                      {currentChannelData.groupTitle && (
+                        <div style={{ fontSize: 10, color: "rgba(255,255,255,0.4)", marginTop: 1 }}>{currentChannelData.groupTitle}</div>
+                      )}
+                    </div>
+                    <span style={{ fontSize: 9, fontWeight: 700, letterSpacing: 0.8, padding: "2px 8px", borderRadius: 999, background: "hsl(var(--primary))", color: "white", flexShrink: 0, boxShadow: "0 0 8px rgba(225,29,72,0.5)" }}>
+                      LIVE
+                    </span>
+                  </div>
+                </div>
+              )}
 
               {/* Scrollable list / grid */}
               <div

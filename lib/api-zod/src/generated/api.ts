@@ -690,7 +690,8 @@ export const GlobalSearchResponse = zod.object({
   "id": zod.number(),
   "name": zod.string(),
   "posterUrl": zod.string().nullish(),
-  "category": zod.string().nullish()
+  "category": zod.string().nullish(),
+  "streamUrl": zod.string().nullish()
 })),
   "total": zod.number()
 })
