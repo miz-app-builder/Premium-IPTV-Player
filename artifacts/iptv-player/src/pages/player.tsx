@@ -1028,6 +1028,11 @@ export default function PlayerPage() {
                 title={nextItem?.name ?? "No next"}>
                 <SkipForward style={{ width: 18, height: 18 }} />
               </button>
+              {pipSupported && (
+                <button onClick={togglePiP} style={ctrlBtn(isPiP)} title={isPiP ? "Exit PiP" : "Picture-in-Picture"}>
+                  <PictureInPicture2 style={{ width: 18, height: 18 }} />
+                </button>
+              )}
               <button onClick={() => setSettingsOpen(true)} style={ctrlBtn()} title="Settings">
                 <Settings style={{ width: 18, height: 18 }} />
               </button>
@@ -1475,7 +1480,7 @@ export default function PlayerPage() {
 
             {/* Right */}
             <div style={{ display: "flex", alignItems: "center", gap: 8, flex: 1, justifyContent: "flex-end" }}>
-              {pipSupported && !isMobile && (
+              {pipSupported && (
                 <button onClick={togglePiP} style={ctrlBtnDark(isPiP)} title={isPiP ? "Exit PiP" : "Picture-in-Picture"}>
                   <PictureInPicture2 style={{ width: 18, height: 18 }} />
                 </button>
