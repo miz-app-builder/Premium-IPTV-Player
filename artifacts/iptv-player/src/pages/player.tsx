@@ -368,9 +368,10 @@ export default function PlayerPage() {
     if (Hls.isSupported() && (currentUrl.includes(".m3u8") || currentUrl.includes("/hls/"))) {
       const isVod = type !== "channel";
       hls = new Hls(isVod ? {
-        // VOD config — no low-latency tricks, let the stream play from position 0
+        // VOD config — force start from position 0, never seek to live edge
         enableWorker: true,
         lowLatencyMode: false,
+        startPosition: 0,          // ← critical: prevents HLS.js seeking to live edge on live-type manifests
         backBufferLength: 60,
         maxBufferLength: 30,
         maxMaxBufferLength: 120,
@@ -389,9 +390,10 @@ export default function PlayerPage() {
       hls.loadSource(currentUrl);
       hls.attachMedia(video);
       hls.on(Hls.Events.MANIFEST_PARSED, (_evt, data) => {
-        // For VOD: seek to saved resume position before playing
-        if (isVod && resumeSecs > 5) {
-          video.currentTime = resumeSecs;
+        // For VOD: always explicitly set currentTime — either resume position or 0.
+        // This overrides any live-edge seek HLS.js may have applied for live-manifest VOD streams.
+        if (isVod) {
+          video.currentTime = resumeSecs > 5 ? resumeSecs : 0;
         }
         tryPlay();
         // Populate quality levels
@@ -425,7 +427,8 @@ export default function PlayerPage() {
       hlsRef.current = null;
       video.src = currentUrl; video.load();
       video.addEventListener("loadedmetadata", () => {
-        if (type !== "channel" && resumeSecs > 5) video.currentTime = resumeSecs;
+        // Always set position for VOD: resume if saved, otherwise force 0 (not live edge)
+        if (type !== "channel") video.currentTime = resumeSecs > 5 ? resumeSecs : 0;
         tryPlay();
       }, { once: true });
     } else {
@@ -1072,7 +1075,7 @@ export default function PlayerPage() {
     <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
       <span style={{ color: "rgba(255,255,255,0.7)", fontSize: 11, fontWeight: 600, fontVariantNumeric: "tabular-nums", whiteSpace: "nowrap" }}>{formatTime(progress)}</span>
       <div style={{ flex: 1 }}>
-        <Slider value={[progress]} max={duration || 100} step={1}
+        <Slider value={[progress]} max={isFinite(duration) && duration > 0 ? duration : 100} step={1}
           className="cursor-pointer [&>span:first-child]:bg-white/20 [&_[role=slider]]:bg-primary [&_[role=slider]]:border-primary [&_[role=slider]]:w-4 [&_[role=slider]]:h-4"
           onValueChange={handleSeek} />
       </div>
