@@ -223,7 +223,7 @@ export default function Home() {
                   className="cursor-pointer group"
                   onClick={() => {
                     if (movie.streamUrl) {
-                      navigate(`/player?url=${encodeURIComponent(movie.streamUrl)}&title=${encodeURIComponent(movie.name)}&type=movie&from=/`);
+                      navigate(`/player?url=${encodeURIComponent(movie.streamUrl)}&title=${encodeURIComponent(movie.name)}&type=movie&id=${movie.id}&resume=${(movie as any).progressSeconds ?? 0}&dur=${(movie as any).durationSeconds ?? 0}&from=/`);
                     } else {
                       navigate("/movies");
                     }

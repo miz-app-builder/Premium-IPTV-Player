@@ -506,7 +506,7 @@ export default function MoviesPage() {
                 </div>
               </div>
               <div className="px-8 mt-6 space-y-8">
-                <div className="flex gap-4">
+                <div className="flex gap-3 flex-wrap">
                   <Button size="lg" className="h-14 px-8 text-base shadow-[0_0_20px_rgba(225,29,72,0.4)]" onClick={() => {
                     checkLock((selectedMovie as any).accountId, () => {
                       const playlist = {
@@ -514,12 +514,27 @@ export default function MoviesPage() {
                         currentIndex: displayedMovies.findIndex((m: any) => m.id === selectedMovie.id),
                       };
                       sessionStorage.setItem("vodPlaylist", JSON.stringify(playlist));
-                      navigate(`/player?url=${encodeURIComponent(selectedMovie.streamUrl)}&title=${encodeURIComponent(selectedMovie.name)}&type=movie&id=${selectedMovie.id}&resume=${selectedMovie.progressSeconds ?? 0}&from=/movies`);
+                      navigate(`/player?url=${encodeURIComponent(selectedMovie.streamUrl)}&title=${encodeURIComponent(selectedMovie.name)}&type=movie&id=${selectedMovie.id}&resume=${selectedMovie.progressSeconds ?? 0}&dur=${selectedMovie.durationSeconds ?? 0}&from=/movies`);
                     });
                   }}>
                     <Play className="w-5 h-5 mr-2 fill-current" />
                     {selectedMovie.progressSeconds ? "Resume" : "Play Movie"}
                   </Button>
+                  {selectedMovie.progressSeconds ? (
+                    <Button size="lg" variant="outline" className="h-14 px-5 text-sm bg-secondary/50 border-border/50 backdrop-blur-md" onClick={() => {
+                      checkLock((selectedMovie as any).accountId, () => {
+                        const playlist = {
+                          items: displayedMovies.map((m: any) => ({ id: m.id, name: m.name, streamUrl: m.streamUrl, type: "movie", accountId: m.accountId })),
+                          currentIndex: displayedMovies.findIndex((m: any) => m.id === selectedMovie.id),
+                        };
+                        sessionStorage.setItem("vodPlaylist", JSON.stringify(playlist));
+                        navigate(`/player?url=${encodeURIComponent(selectedMovie.streamUrl)}&title=${encodeURIComponent(selectedMovie.name)}&type=movie&id=${selectedMovie.id}&resume=0&dur=${selectedMovie.durationSeconds ?? 0}&from=/movies`);
+                      });
+                    }}>
+                      <Play className="w-4 h-4 mr-1.5" />
+                      From Start
+                    </Button>
+                  ) : null}
                   <Button
                     size="lg"
                     variant="outline"

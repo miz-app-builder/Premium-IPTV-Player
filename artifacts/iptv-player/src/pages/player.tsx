@@ -75,6 +75,10 @@ export default function PlayerPage() {
   const fromPage   = searchParams.get("from") || (type === "channel" ? "/live" : "/");
   const resumeStr  = searchParams.get("resume");
   const resumeSecs = resumeStr ? parseFloat(resumeStr) : 0;
+  // Real duration from movie/episode metadata (passed as URL param) — used when
+  // HLS.js reports wrong duration (e.g. live-manifest VOD streams from IPTV providers)
+  const knownDurStr = searchParams.get("dur");
+  const knownDuration = knownDurStr ? parseFloat(knownDurStr) : 0;
 
   const { skipSeconds } = useSkipDuration();
   const { checkLock, LockDialog } = useLockGate();
@@ -491,6 +495,13 @@ export default function PlayerPage() {
   // type is the authoritative source: channels are live, movies/episodes are VOD.
   // Fallback to duration check only when type is ambiguous.
   const isLive = type === "channel" || (type !== "movie" && type !== "episode" && (duration === Infinity || isNaN(duration) || duration === 0));
+
+  // Use the real duration from movie/episode metadata (passed as URL param) when HLS reports
+  // wrong/short duration (e.g. IPTV providers serving VOD as live-manifest HLS with rolling window).
+  // If knownDuration is available and larger than what HLS.js reports, prefer it for display.
+  const displayDuration = knownDuration > 0 && (duration === 0 || !isFinite(duration) || knownDuration > duration)
+    ? knownDuration
+    : duration;
 
   // ── Keep isPlayingRef in sync so timer callbacks always read the latest value ─
   useEffect(() => { isPlayingRef.current = isPlaying; }, [isPlaying]);
@@ -1075,11 +1086,11 @@ export default function PlayerPage() {
     <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
       <span style={{ color: "rgba(255,255,255,0.7)", fontSize: 11, fontWeight: 600, fontVariantNumeric: "tabular-nums", whiteSpace: "nowrap" }}>{formatTime(progress)}</span>
       <div style={{ flex: 1 }}>
-        <Slider value={[progress]} max={isFinite(duration) && duration > 0 ? duration : 100} step={1}
+        <Slider value={[progress]} max={isFinite(displayDuration) && displayDuration > 0 ? displayDuration : 100} step={1}
           className="cursor-pointer [&>span:first-child]:bg-white/20 [&_[role=slider]]:bg-primary [&_[role=slider]]:border-primary [&_[role=slider]]:w-4 [&_[role=slider]]:h-4"
           onValueChange={handleSeek} />
       </div>
-      <span style={{ color: "rgba(255,255,255,0.7)", fontSize: 11, fontWeight: 600, fontVariantNumeric: "tabular-nums", whiteSpace: "nowrap" }}>{formatTime(duration)}</span>
+      <span style={{ color: "rgba(255,255,255,0.7)", fontSize: 11, fontWeight: 600, fontVariantNumeric: "tabular-nums", whiteSpace: "nowrap" }}>{formatTime(displayDuration)}</span>
     </div>
   );
 
