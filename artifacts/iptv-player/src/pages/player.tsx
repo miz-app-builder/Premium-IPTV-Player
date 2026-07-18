@@ -688,6 +688,12 @@ export default function PlayerPage() {
             if (!isExplicitHls) {
               setHlsFallbackToWeb(true);
             } else {
+              // ── Record HLS fatal failure ──
+              const pid = type === "channel" ? currentChannelIdRef.current : itemId;
+              if (pid) {
+                localStorage.setItem(`stream_err_${type}_${pid}`, Date.now().toString());
+                localStorage.removeItem(`stream_ok_${type}_${pid}`);
+              }
               video.src = currentUrl; video.load();
               video.addEventListener("loadedmetadata", tryPlay, { once: true });
               video.addEventListener("error", () => setError("Failed to load stream."), { once: true });
@@ -730,7 +736,15 @@ export default function PlayerPage() {
       setIsBuffering(true); clearBuf();
       bufferingTimeoutRef.current = setTimeout(() => setShowRetry(true), 15000);
     };
-    const onPlaying   = () => { setIsBuffering(false); setShowRetry(false); setIsAutoplayBlocked(false); clearBuf(); };
+    const onPlaying   = () => {
+      setIsBuffering(false); setShowRetry(false); setIsAutoplayBlocked(false); clearBuf();
+      // ── Record successful playback ──
+      const pid = type === "channel" ? currentChannelIdRef.current : itemId;
+      if (pid) {
+        localStorage.setItem(`stream_ok_${type}_${pid}`, Date.now().toString());
+        localStorage.removeItem(`stream_err_${type}_${pid}`);
+      }
+    };
     const onError     = () => {
       // Use currentUrlRef for a fresh (non-stale) URL — the closure over detectedUrlType
       // can become stale if currentUrl changes without itemId/type changing.
@@ -742,6 +756,12 @@ export default function PlayerPage() {
         setHlsFallbackToWeb(true);
       } else {
         setError("Failed to load media stream.");
+        // ── Record failure ──
+        const pid = type === "channel" ? currentChannelIdRef.current : itemId;
+        if (pid) {
+          localStorage.setItem(`stream_err_${type}_${pid}`, Date.now().toString());
+          localStorage.removeItem(`stream_ok_${type}_${pid}`);
+        }
       }
       clearBuf();
     };

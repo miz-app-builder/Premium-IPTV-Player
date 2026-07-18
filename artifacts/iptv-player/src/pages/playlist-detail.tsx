@@ -732,64 +732,76 @@ function CategoryBadges({ subtitle }: { subtitle?: string }) {
   );
 }
 
+// ── Stream status helpers (written by player on success/failure) ──────────────
+function getStreamStatus(itemType: "channel" | "movie" | "series", id: number): "ok" | "error" | "untested" {
+  if (itemType === "series") return "untested"; // series navigate to detail, not tracked
+  if (localStorage.getItem(`stream_ok_${itemType}_${id}`)) return "ok";
+  if (localStorage.getItem(`stream_err_${itemType}_${id}`)) return "error";
+  return "untested";
+}
+
 function ItemRow({
-  id, name, subtitle, imageUrl, streamUrl, description, onEdit, onDelete, onPlay,
+  id, name, subtitle, imageUrl, streamUrl, description, itemType, onEdit, onDelete, onPlay,
 }: {
-  id: number; name: string; subtitle?: string; imageUrl?: string | null; streamUrl?: string | null; description?: string | null;
+  id: number; name: string; subtitle?: string; imageUrl?: string | null; streamUrl?: string | null;
+  description?: string | null; itemType: "channel" | "movie" | "series";
   onEdit: (item: EditItem) => void;
   onDelete: (id: number) => void;
   onPlay?: () => void;
 }) {
-  const urlType = streamUrl ? detectUrlType(streamUrl) : "unknown";
+  const [status, setStatus] = useState<"ok" | "error" | "untested">(() => getStreamStatus(itemType, id));
 
-  // Playability
-  const isPlayable   = urlType === "hls" || urlType === "direct-video" || urlType === "youtube";
-  const isMaybePlay  = urlType === "web";
-  const isUnplayable = !streamUrl || urlType === "ftp" || urlType === "unknown";
+  // Refresh status when user returns to this page after playing
+  useEffect(() => {
+    const onFocus = () => setStatus(getStreamStatus(itemType, id));
+    window.addEventListener("focus", onFocus);
+    return () => window.removeEventListener("focus", onFocus);
+  }, [itemType, id]);
 
-  const dotColor = isPlayable  ? "bg-green-400 shadow-[0_0_4px_rgba(74,222,128,0.8)]"
-                 : isMaybePlay ? "bg-yellow-400 shadow-[0_0_4px_rgba(250,204,21,0.8)]"
-                                : "bg-red-500  shadow-[0_0_4px_rgba(239,68,68,0.7)]";
+  const hasUrl    = !!streamUrl;
+  const canPlay   = hasUrl && onPlay;
 
-  const dotTitle = isPlayable  ? "Play হবে"
-                 : isMaybePlay ? "হয়তো play হবে"
-                                : streamUrl && urlType === "ftp" ? "FTP — play হবে না" : "Stream URL নেই";
+  // Dot appearance
+  const dot = !hasUrl
+    ? { color: "bg-muted-foreground/30", title: "Stream URL নেই — play হবে না" }
+    : status === "ok"
+    ? { color: "bg-green-400 shadow-[0_0_5px_rgba(74,222,128,0.9)]",  title: "✓ Play হয়েছে" }
+    : status === "error"
+    ? { color: "bg-red-500 shadow-[0_0_5px_rgba(239,68,68,0.9)]",     title: "✗ Play হয়নি (error)" }
+    : { color: "bg-zinc-500/60",                                        title: "এখনো play করা হয়নি" };
 
-  // Type badge (tiny, only when set)
+  const urlType   = streamUrl ? detectUrlType(streamUrl) : "unknown";
   const typeLabel = urlType !== "unknown" ? urlTypeLabel(urlType) : null;
   const typeBadge = urlType !== "unknown" ? urlTypeBadgeClass(urlType) : "";
 
   return (
     <div className={`flex items-center gap-3 px-3 py-2.5 rounded-xl transition-all duration-150 group
-      ${isUnplayable ? "opacity-70 hover:opacity-90" : "hover:bg-secondary/50"}
-    `}>
+      ${!hasUrl ? "opacity-60 hover:opacity-80" : "hover:bg-secondary/50"}`}>
+
       {/* Thumbnail */}
       <div
-        className="relative w-10 h-10 rounded-lg bg-secondary/70 shrink-0 overflow-hidden flex items-center justify-center cursor-pointer"
-        onClick={isPlayable || isMaybePlay ? onPlay : undefined}
-        title={dotTitle}
+        className={`relative w-10 h-10 rounded-lg bg-secondary/70 shrink-0 overflow-hidden flex items-center justify-center ${canPlay ? "cursor-pointer" : ""}`}
+        onClick={canPlay ? onPlay : undefined}
       >
         {imageUrl ? (
-          <img src={imageUrl} alt="" className="w-full h-full object-cover" onError={e => { (e.target as HTMLImageElement).style.display = "none"; }} />
+          <img src={imageUrl} alt="" className="w-full h-full object-cover"
+            onError={e => { (e.target as HTMLImageElement).style.display = "none"; }} />
         ) : (
           <div className="w-4 h-4 rounded-full bg-primary/20" />
         )}
-        {/* play overlay on hover */}
-        {(isPlayable || isMaybePlay) && (
-          <div className="absolute inset-0 bg-black/50 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity">
+        {canPlay && (
+          <div className="absolute inset-0 bg-black/55 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity">
             <Play className="w-4 h-4 text-white fill-white" />
           </div>
         )}
-        {/* playability dot */}
-        <span className={`absolute bottom-0.5 right-0.5 w-2 h-2 rounded-full border border-background ${dotColor}`} title={dotTitle} />
+        {/* Status dot */}
+        <span className={`absolute bottom-0.5 right-0.5 w-2 h-2 rounded-full border border-background/80 ${dot.color}`} title={dot.title} />
       </div>
 
       {/* Text */}
       <div className="flex-1 min-w-0">
         <div className="flex items-center gap-1.5 min-w-0">
-          <p className={`text-sm font-medium truncate leading-tight ${isUnplayable ? "text-muted-foreground" : "text-foreground"}`}>
-            {name}
-          </p>
+          <p className="text-sm font-medium truncate leading-tight text-foreground">{name}</p>
           {typeLabel && (
             <span className={`hidden sm:inline-flex shrink-0 text-[9px] font-bold px-1.5 py-0.5 rounded-full border ${typeBadge}`}>
               {typeLabel}
@@ -799,8 +811,8 @@ function ItemRow({
         <CategoryBadges subtitle={subtitle} />
       </div>
 
-      {/* Quick play button (hover) */}
-      {(isPlayable || isMaybePlay) && onPlay && (
+      {/* Quick play button on hover */}
+      {canPlay && (
         <button
           onClick={onPlay}
           className="shrink-0 w-7 h-7 rounded-lg flex items-center justify-center text-primary bg-primary/10 border border-primary/20 opacity-0 group-hover:opacity-100 transition-opacity hover:bg-primary/20 active:scale-90"
@@ -813,18 +825,14 @@ function ItemRow({
       {/* 3-dot menu */}
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
-          <Button
-            size="icon"
-            variant="ghost"
-            className="h-7 w-7 text-muted-foreground hover:text-foreground shrink-0"
-          >
+          <Button size="icon" variant="ghost" className="h-7 w-7 text-muted-foreground hover:text-foreground shrink-0">
             <MoreVertical className="w-4 h-4" />
           </Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end" className="w-40">
           {onPlay && (
             <>
-              <DropdownMenuItem onClick={onPlay} disabled={isUnplayable}>
+              <DropdownMenuItem onClick={onPlay} disabled={!hasUrl}>
                 <Play className="w-3.5 h-3.5 mr-2 text-primary" /> Play
               </DropdownMenuItem>
               <DropdownMenuSeparator />
@@ -834,10 +842,7 @@ function ItemRow({
             <Pencil className="w-3.5 h-3.5 mr-2 text-blue-400" /> Edit
           </DropdownMenuItem>
           <DropdownMenuSeparator />
-          <DropdownMenuItem
-            onClick={() => onDelete(id)}
-            className="text-destructive focus:bg-destructive/10 focus:text-destructive"
-          >
+          <DropdownMenuItem onClick={() => onDelete(id)} className="text-destructive focus:bg-destructive/10 focus:text-destructive">
             <Trash2 className="w-3.5 h-3.5 mr-2" /> Delete
           </DropdownMenuItem>
         </DropdownMenuContent>
@@ -893,6 +898,7 @@ function ChannelsTab({ accountId }: { accountId: number }) {
               subtitle={ch.groupTitle ?? undefined}
               imageUrl={ch.logoUrl}
               streamUrl={ch.streamUrl}
+              itemType="channel"
               onEdit={setEditItem}
               onDelete={setDeleteId}
               onPlay={() => ch.streamUrl && navigate(`/player?url=${encodeURIComponent(ch.streamUrl)}&title=${encodeURIComponent(ch.name)}&type=channel&id=${ch.id}&from=/playlists`)}
@@ -976,6 +982,7 @@ function MoviesTab({ accountId }: { accountId: number }) {
               imageUrl={m.posterUrl}
               streamUrl={m.streamUrl}
               description={m.description ?? null}
+              itemType="movie"
               onEdit={setEditItem}
               onDelete={setDeleteId}
               onPlay={() => m.streamUrl && navigate(`/player?url=${encodeURIComponent(m.streamUrl)}&title=${encodeURIComponent(m.name)}&type=movie&id=${m.id}&from=/playlists`)}
@@ -1059,6 +1066,7 @@ function SeriesTab({ accountId }: { accountId: number }) {
               imageUrl={s.posterUrl}
               streamUrl={s.streamUrl}
               description={s.description ?? null}
+              itemType="series"
               onEdit={setEditItem}
               onDelete={setDeleteId}
               onPlay={() => navigate(`/series/${s.id}`)}
