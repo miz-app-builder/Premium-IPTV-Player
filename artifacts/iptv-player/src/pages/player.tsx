@@ -88,6 +88,9 @@ export default function PlayerPage() {
   const fromPage   = searchParams.get("from") || (type === "channel" ? "/live" : "/");
   const resumeStr  = searchParams.get("resume");
   const resumeSecs = resumeStr ? parseFloat(resumeStr) : 0;
+  // Mutable ref so HLS effect always reads the latest resume target without
+  // needing to be in the dependency array (avoids spurious reloads).
+  const pendingResumeRef = useRef<number>(resumeSecs);
   // Real duration from movie/episode metadata (passed as URL param) — used when
   // HLS.js reports wrong duration (e.g. live-manifest VOD streams from IPTV providers)
   const knownDurStr = searchParams.get("dur");
@@ -599,7 +602,7 @@ export default function PlayerPage() {
         // For VOD: always explicitly set currentTime — either resume position or 0.
         // This overrides any live-edge seek HLS.js may have applied for live-manifest VOD streams.
         if (isVod) {
-          video.currentTime = resumeSecs > 5 ? resumeSecs : 0;
+          video.currentTime = pendingResumeRef.current > 5 ? pendingResumeRef.current : 0;
         }
         tryPlay();
         // Populate quality levels
@@ -653,7 +656,7 @@ export default function PlayerPage() {
       video.src = currentUrl; video.load();
       video.addEventListener("loadedmetadata", () => {
         // Always set position for VOD: resume if saved, otherwise force 0 (not live edge)
-        if (type !== "channel") video.currentTime = resumeSecs > 5 ? resumeSecs : 0;
+        if (type !== "channel") video.currentTime = pendingResumeRef.current > 5 ? pendingResumeRef.current : 0;
         tryPlay();
       }, { once: true });
       // Note: error handling is done by the persistent onError in the video events effect below
@@ -1998,14 +2001,21 @@ export default function PlayerPage() {
                   const isCurrent = m.streamUrl === currentUrl;
                   const initial = m.name.charAt(0).toUpperCase();
                   const playMovie = () => {
-                    if (isCurrent) return;
-                    const idx = allMoviesList.findIndex((x: any) => x.id === m.id);
-                    const newPlaylist = {
-                      items: allMoviesList.map((x: any) => ({ id: x.id, name: x.name, streamUrl: x.streamUrl, type: "movie", accountId: x.accountId })),
-                      currentIndex: idx,
-                    };
-                    sessionStorage.setItem("vodPlaylist", JSON.stringify(newPlaylist));
-                    navigate(`/player?url=${encodeURIComponent(m.streamUrl)}&title=${encodeURIComponent(m.name)}&type=movie&id=${m.id}&resume=${m.progressSeconds ?? 0}&dur=${m.durationSeconds ?? 0}&from=/movies`);
+                    if (isCurrent || !m.streamUrl) return;
+                    checkLock(m.accountId, () => {
+                      const idx = allMoviesList.findIndex((x: any) => x.id === m.id);
+                      const newPlaylist = {
+                        items: allMoviesList.map((x: any) => ({ id: x.id, name: x.name, streamUrl: x.streamUrl, type: "movie", accountId: x.accountId })),
+                        currentIndex: idx >= 0 ? idx : 0,
+                      };
+                      // Set resume position BEFORE updating URL so HLS effect picks it up
+                      pendingResumeRef.current = m.progressSeconds ?? 0;
+                      setPlaylist(newPlaylist);
+                      sessionStorage.setItem("vodPlaylist", JSON.stringify(newPlaylist));
+                      setCurrentUrl(m.streamUrl);
+                      setCurrentTitle(m.name);
+                      setCurrentChannelId(m.id);
+                    });
                   };
 
                   /* ── Grid card ─────────────────────────────────────────── */
