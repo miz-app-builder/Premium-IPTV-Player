@@ -92,6 +92,11 @@ export default function PlayerPage() {
     if (ch.isFavorite) removeFav.mutate({ id: ch.favoriteId } as any);
     else addFav.mutate({ data: { itemType: "channel", itemId: ch.id } });
   };
+  const toggleSeriesFav = (e: React.MouseEvent, s: any) => {
+    e.stopPropagation();
+    if (s.isFavorite) removeFav.mutate({ id: s.favoriteId } as any);
+    else addFav.mutate({ data: { itemType: "series", itemId: s.id } });
+  };
 
   const currentUrlRef = useRef(initUrl);
   const currentTitleRef = useRef(initTitle);
@@ -1753,6 +1758,21 @@ export default function PlayerPage() {
                           NOW
                         </span>
                       )}
+
+                      {/* Favorite button */}
+                      <button
+                        onClick={(e) => toggleSeriesFav(e, s)}
+                        style={{
+                          flexShrink: 0, width: 26, height: 26, borderRadius: "50%",
+                          background: s.isFavorite ? "rgba(225,29,72,0.25)" : "rgba(255,255,255,0.06)",
+                          border: s.isFavorite ? "1px solid rgba(225,29,72,0.5)" : "1px solid rgba(255,255,255,0.1)",
+                          display: "flex", alignItems: "center", justifyContent: "center",
+                          cursor: "pointer", padding: 0, transition: "all 0.2s",
+                        }}
+                        title={s.isFavorite ? "Remove from favorites" : "Add to favorites"}
+                      >
+                        <Heart style={{ width: 11, height: 11, color: s.isFavorite ? "#f43f5e" : "rgba(255,255,255,0.4)", fill: s.isFavorite ? "#f43f5e" : "none" }} />
+                      </button>
                     </div>
                   );
                 })}
