@@ -12,7 +12,7 @@ import { Slider } from "@/components/ui/slider";
 import { Input } from "@/components/ui/input";
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { useInfiniteQuery, useQueryClient } from "@tanstack/react-query";
-import { listChannels, useListChannelCategories, useUpdateProgress, useGetChannel, getGetChannelQueryKey, getListChannelCategoriesQueryKey, useAddFavorite, useRemoveFavorite, useListSeries, useListMovies, useListSeriesCategories, getListSeriesQueryKey } from "@workspace/api-client-react";
+import { listChannels, useListChannelCategories, useUpdateProgress, useGetChannel, getGetChannelQueryKey, getListChannelCategoriesQueryKey, useAddFavorite, useRemoveFavorite, useListSeries, useListMovies, useListSeriesCategories, getListSeriesQueryKey, getListSeriesCategoriesQueryKey, getListMoviesQueryKey } from "@workspace/api-client-react";
 import { useSkipDuration } from "@/hooks/use-skip-duration";
 import { useLockGate } from "@/hooks/use-lock-gate";
 import { useToast } from "@/hooks/use-toast";
@@ -299,9 +299,9 @@ export default function PlayerPage() {
 
   // ── Series / Movies list for VOD bottom panel ─────────────────────────────
   const isSeriesPanel = type === "episode" || (type === "movie" && fromPage === "/series");
-  const { data: seriesListData } = useListSeries(undefined, { query: { enabled: isSeriesPanel } });
-  const { data: srCategories }   = useListSeriesCategories(undefined, { query: { enabled: isSeriesPanel } });
-  const { data: moviesListData } = useListMovies(undefined, { query: { enabled: type === "movie" && fromPage !== "/series" } });
+  const { data: seriesListData } = useListSeries(undefined, { query: { enabled: isSeriesPanel, queryKey: getListSeriesQueryKey() } });
+  const { data: srCategories }   = useListSeriesCategories(undefined, { query: { enabled: isSeriesPanel, queryKey: getListSeriesCategoriesQueryKey() } });
+  const { data: moviesListData } = useListMovies(undefined, { query: { enabled: type === "movie" && fromPage !== "/series", queryKey: getListMoviesQueryKey() } });
   const rawSeriesList: any[] = (seriesListData as any)?.items ?? [];
   const allMoviesList: any[] = (moviesListData as any)?.items ?? [];
 
@@ -312,6 +312,29 @@ export default function PlayerPage() {
     if (srSearch && !s.name.toLowerCase().includes(srSearch.toLowerCase())) return false;
     return true;
   });
+
+  // ── Series playlist auto-build (direct series play, type=movie, from=/series) ─
+  // Mirrors the channel playlist approach: once rawSeriesList loads, build a
+  // full playlist so Prev/Next can navigate between series just like channels.
+  useEffect(() => {
+    if (!isSeriesPanel || type !== "movie" || rawSeriesList.length === 0) return;
+    const items = rawSeriesList
+      .filter((s: any) => s.streamUrl)
+      .map((s: any) => ({
+        id: s.id,
+        name: s.name,
+        streamUrl: s.streamUrl,
+        type: "movie" as const,
+        accountId: s.accountId,
+      }));
+    if (items.length === 0) return;
+    const currentIdx = items.findIndex((it: any) => it.id === itemId);
+    if (currentIdx < 0) return;
+    const pl = { items, currentIndex: currentIdx };
+    setPlaylist(pl);
+    sessionStorage.setItem("vodPlaylist", JSON.stringify(pl));
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [rawSeriesList, isSeriesPanel, type]);
 
   // ── All-channels query (portrait list — filterable, full 12k+) ────────────
   const {
@@ -1672,10 +1695,10 @@ export default function PlayerPage() {
                 } : {}),
               }}>
                 {allSeriesList.map((s: any) => {
-                  // Direct series play: type=movie, id=series.id
+                  // Direct series play: match by currentChannelId (updates when prev/next navigates)
                   // Episode play: playlist items named "<seriesName> - Episode X"
                   const isCurrent =
-                    (type === "movie" && fromPage === "/series" && s.id === itemId) ||
+                    (type === "movie" && fromPage === "/series" && s.id === currentChannelId) ||
                     (!!playlist?.items?.some((it) => it.name.startsWith(s.name + " -") || it.name === s.name));
                   const initial = s.name.charAt(0).toUpperCase();
                   const onClick = () => navigate("/series");

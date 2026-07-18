@@ -914,7 +914,7 @@ function SeriesTab({ accountId }: { accountId: number }) {
 
   const { data, isLoading } = useListSeries({
     accountId, search: search || undefined, limit, offset: 0,
-  } as any, { query: [...getListSeriesQueryKey(), accountId, search, limit] });
+  } as any, { query: { queryKey: [...getListSeriesQueryKey(), accountId, search, limit] } });
 
   const items = (data as any)?.items ?? [];
   const total = (data as any)?.total ?? 0;
