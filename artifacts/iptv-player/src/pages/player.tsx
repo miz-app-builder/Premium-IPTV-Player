@@ -12,7 +12,7 @@ import { Slider } from "@/components/ui/slider";
 import { Input } from "@/components/ui/input";
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { useInfiniteQuery, useQueryClient } from "@tanstack/react-query";
-import { listChannels, useListChannelCategories, useUpdateProgress, useGetChannel, getGetChannelQueryKey, getListChannelCategoriesQueryKey, useAddFavorite, useRemoveFavorite, useListSeries, useListMovies, useListSeriesCategories, getListSeriesQueryKey, getListSeriesCategoriesQueryKey, getListMoviesQueryKey } from "@workspace/api-client-react";
+import { listChannels, useListChannelCategories, useUpdateProgress, useGetChannel, getGetChannelQueryKey, getListChannelCategoriesQueryKey, useAddFavorite, useRemoveFavorite, useListSeries, useListMovies, useListMovieCategories, getListMovieCategoriesQueryKey, useListSeriesCategories, getListSeriesQueryKey, getListSeriesCategoriesQueryKey, getListMoviesQueryKey } from "@workspace/api-client-react";
 import { useSkipDuration } from "@/hooks/use-skip-duration";
 import { useLockGate } from "@/hooks/use-lock-gate";
 import { useToast } from "@/hooks/use-toast";
@@ -114,6 +114,11 @@ export default function PlayerPage() {
     e.stopPropagation();
     if (s.isFavorite) removeFav.mutate({ id: s.favoriteId } as any);
     else addFav.mutate({ data: { itemType: "series", itemId: s.id } });
+  };
+  const toggleMovieFav = (e: React.MouseEvent, m: any) => {
+    e.stopPropagation();
+    if (m.isFavorite) removeFav.mutate({ id: m.favoriteId } as any);
+    else addFav.mutate({ data: { itemType: "movie", itemId: m.id } });
   };
 
   const currentUrlRef = useRef(initUrl);
@@ -247,11 +252,25 @@ export default function PlayerPage() {
   const [srView,       setSrView]       = useState<"list" | "grid">("list");
   const [srFavOnly,    setSrFavOnly]    = useState(false);
 
+  // ── Movies panel filter state ─────────────────────────────────────────────
+  const [mvCategory,   setMvCategory]   = useState<string | undefined>(undefined);
+  const [mvSearch,     setMvSearch]     = useState("");
+  const [mvDebSearch,  setMvDebSearch]  = useState("");
+  const [mvSearchOpen, setMvSearchOpen] = useState(false);
+  const [mvView,       setMvView]       = useState<"list" | "grid">("list");
+  const [mvFavOnly,    setMvFavOnly]    = useState(false);
+
   // Debounce channel search
   useEffect(() => {
     const t = setTimeout(() => setChDebSearch(chSearch), 300);
     return () => clearTimeout(t);
   }, [chSearch]);
+
+  // Debounce movie search
+  useEffect(() => {
+    const t = setTimeout(() => setMvDebSearch(mvSearch), 300);
+    return () => clearTimeout(t);
+  }, [mvSearch]);
 
   // ── Mobile/orientation state ──────────────────────────────────────────────
   const [isMobile, setIsMobile]               = useState(() => window.innerWidth < 640);
@@ -298,6 +317,7 @@ export default function PlayerPage() {
 
   // ── Categories for filter dropdown ───────────────────────────────────────
   const { data: chCategories } = useListChannelCategories(undefined, { query: { enabled: type === "channel", queryKey: getListChannelCategoriesQueryKey() } });
+  const { data: mvCategories } = useListMovieCategories(undefined, { query: { enabled: type === "movie" && fromPage !== "/series", queryKey: getListMovieCategoriesQueryKey() } });
 
   // ── Series / Movies list for VOD bottom panel ─────────────────────────────
   const isSeriesPanel = type === "episode" || (type === "movie" && fromPage === "/series");
@@ -306,6 +326,14 @@ export default function PlayerPage() {
   const { data: moviesListData } = useListMovies(undefined, { query: { enabled: type === "movie" && fromPage !== "/series", queryKey: getListMoviesQueryKey() } });
   const rawSeriesList: any[] = (seriesListData as any)?.items ?? [];
   const allMoviesList: any[] = (moviesListData as any)?.items ?? [];
+
+  // Apply movie category / favorites / search filter client-side
+  const filteredMoviesList = allMoviesList.filter((m: any) => {
+    if (mvFavOnly && !m.isFavorite) return false;
+    if (mvCategory && m.category !== mvCategory) return false;
+    if (mvDebSearch && !m.name.toLowerCase().includes(mvDebSearch.toLowerCase())) return false;
+    return true;
+  });
 
   // Apply series category / favorites / search filter client-side
   const allSeriesList = rawSeriesList.filter((s: any) => {
@@ -1845,24 +1873,92 @@ export default function PlayerPage() {
           {/* ── Movies list panel (movie player — not from series) ───────────── */}
           {type === "movie" && fromPage !== "/series" && (
             <div style={{ flex: 1, display: "flex", flexDirection: "column", overflow: "hidden" }}>
-              {/* Header */}
+              {/* ── Filter bar (mirrors channel panel) ──────────────────────── */}
               <div style={{
                 paddingLeft: safeSide, paddingRight: safeSide,
                 paddingTop: 10, paddingBottom: 10,
                 background: "#0d0d0d",
                 borderBottom: "1px solid rgba(255,255,255,0.06)",
                 flexShrink: 0,
-                display: "flex", alignItems: "center", gap: 8,
               }}>
-                <span style={{ color: "rgba(255,255,255,0.9)", fontWeight: 700, fontSize: 13 }}>Movies</span>
-                {allMoviesList.length > 0 && (
-                  <span style={{ fontSize: 11, color: "rgba(255,255,255,0.35)", background: "rgba(255,255,255,0.07)", borderRadius: 999, padding: "2px 8px" }}>
-                    {allMoviesList.length}
-                  </span>
+                {/* Row 1: category dropdown + icons */}
+                <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                  {/* Category dropdown */}
+                  <div style={{ position: "relative", flex: 1, minWidth: 0 }}>
+                    <select
+                      value={mvCategory ?? ""}
+                      onChange={(e) => { setMvCategory(e.target.value || undefined); setMvFavOnly(false); }}
+                      style={{
+                        width: "100%", height: 38, borderRadius: 10,
+                        border: "1px solid rgba(255,255,255,0.12)",
+                        background: "rgba(255,255,255,0.07)", color: "white",
+                        fontSize: 13, paddingLeft: 10, paddingRight: 28,
+                        appearance: "none", cursor: "pointer", outline: "none",
+                      }}
+                    >
+                      <option value="">Movies {filteredMoviesList.length > 0 ? filteredMoviesList.length : allMoviesList.length > 0 ? allMoviesList.length : ""}</option>
+                      {(mvCategories as any[])?.map((cat: any) => (
+                        <option key={cat.name} value={cat.name}>{cat.name || "Other"}</option>
+                      ))}
+                    </select>
+                    <ChevronDown style={{ position: "absolute", right: 8, top: "50%", transform: "translateY(-50%)", width: 14, height: 14, pointerEvents: "none", color: "rgba(255,255,255,0.4)" }} />
+                  </div>
+
+                  {/* Favorites */}
+                  <button
+                    onClick={() => { setMvFavOnly(p => !p); setMvCategory(undefined); }}
+                    style={{ width: 38, height: 38, borderRadius: 10, border: "1px solid rgba(255,255,255,0.12)", background: mvFavOnly ? "hsl(var(--primary))" : "rgba(255,255,255,0.07)", color: mvFavOnly ? "white" : "rgba(255,255,255,0.6)", display: "flex", alignItems: "center", justifyContent: "center", cursor: "pointer", flexShrink: 0 }}
+                    title="Favorites"
+                  >
+                    <Heart style={{ width: 15, height: 15, fill: mvFavOnly ? "currentColor" : "none" }} />
+                  </button>
+
+                  {/* Search toggle */}
+                  <button
+                    onClick={() => { if (mvSearchOpen) setMvSearch(""); setMvSearchOpen(p => !p); }}
+                    style={{ width: 38, height: 38, borderRadius: 10, border: "1px solid rgba(255,255,255,0.12)", background: mvSearchOpen ? "hsl(var(--primary))" : "rgba(255,255,255,0.07)", color: mvSearchOpen ? "white" : "rgba(255,255,255,0.6)", display: "flex", alignItems: "center", justifyContent: "center", cursor: "pointer", flexShrink: 0 }}
+                    title="Search"
+                  >
+                    {mvSearchOpen ? <X style={{ width: 15, height: 15 }} /> : <Search style={{ width: 15, height: 15 }} />}
+                  </button>
+
+                  {/* List / Grid toggle */}
+                  <button
+                    onClick={() => setMvView(v => v === "grid" ? "list" : "grid")}
+                    style={{ width: 38, height: 38, borderRadius: 10, border: "1px solid rgba(255,255,255,0.12)", background: "rgba(255,255,255,0.07)", color: "rgba(255,255,255,0.6)", display: "flex", alignItems: "center", justifyContent: "center", cursor: "pointer", flexShrink: 0 }}
+                    title={mvView === "grid" ? "List view" : "Grid view"}
+                  >
+                    {mvView === "grid" ? <List style={{ width: 15, height: 15 }} /> : <LayoutGrid style={{ width: 15, height: 15 }} />}
+                  </button>
+                </div>
+
+                {/* Row 2: search input (if open) */}
+                {mvSearchOpen && (
+                  <div style={{ position: "relative", marginTop: 8 }}>
+                    <Search style={{ position: "absolute", left: 10, top: "50%", transform: "translateY(-50%)", width: 14, height: 14, color: "rgba(255,255,255,0.35)", pointerEvents: "none" }} />
+                    <Input
+                      placeholder="Search movies…"
+                      value={mvSearch}
+                      onChange={(e) => setMvSearch(e.target.value)}
+                      autoFocus
+                      style={{ width: "100%", height: 38, paddingLeft: 34, paddingRight: 12, borderRadius: 10, fontSize: 13, background: "rgba(255,255,255,0.07)", border: "1px solid rgba(255,255,255,0.12)", color: "white" }}
+                    />
+                  </div>
                 )}
               </div>
-              <div style={{ flex: 1, overflowY: "auto", paddingBottom: safeBottom }}>
-                {allMoviesList.map((m: any) => {
+
+              {/* ── Scrollable list / grid ──────────────────────────────────── */}
+              <div style={{
+                flex: 1, overflowY: "auto", paddingBottom: safeBottom,
+                ...(mvView === "grid" ? {
+                  display: "grid",
+                  gridTemplateColumns: "repeat(auto-fill, minmax(90px, 1fr))",
+                  gap: 8,
+                  padding: `8px ${safeSide}px ${safeBottom}px`,
+                  alignContent: "start",
+                } : {}),
+              }}>
+                {filteredMoviesList.map((m: any) => {
                   const isCurrent = m.streamUrl === currentUrl;
                   const initial = m.name.charAt(0).toUpperCase();
                   const playMovie = () => {
@@ -1875,6 +1971,71 @@ export default function PlayerPage() {
                     sessionStorage.setItem("vodPlaylist", JSON.stringify(newPlaylist));
                     navigate(`/player?url=${encodeURIComponent(m.streamUrl)}&title=${encodeURIComponent(m.name)}&type=movie&id=${m.id}&resume=${m.progressSeconds ?? 0}&dur=${m.durationSeconds ?? 0}&from=/movies`);
                   };
+
+                  /* ── Grid card ─────────────────────────────────────────── */
+                  if (mvView === "grid") {
+                    return (
+                      <div
+                        key={m.id}
+                        onClick={playMovie}
+                        role="button"
+                        tabIndex={0}
+                        onKeyDown={(e) => e.key === "Enter" && playMovie()}
+                        style={{
+                          position: "relative",
+                          display: "flex", flexDirection: "column", alignItems: "center",
+                          gap: 6, padding: "10px 6px",
+                          background: isCurrent ? "rgba(225,29,72,0.15)" : "rgba(255,255,255,0.04)",
+                          border: isCurrent ? "1.5px solid hsl(var(--primary))" : "1.5px solid transparent",
+                          borderRadius: 12, cursor: isCurrent ? "default" : "pointer", width: "100%",
+                          transition: "background 0.15s", outline: "none",
+                        }}
+                      >
+                        {/* Favorite button — top-right corner */}
+                        <button
+                          onClick={(e) => toggleMovieFav(e, m)}
+                          style={{
+                            position: "absolute", top: 5, right: 5,
+                            width: 20, height: 20, borderRadius: "50%",
+                            background: m.isFavorite ? "rgba(225,29,72,0.35)" : "rgba(0,0,0,0.45)",
+                            border: m.isFavorite ? "1px solid rgba(225,29,72,0.6)" : "1px solid rgba(255,255,255,0.15)",
+                            display: "flex", alignItems: "center", justifyContent: "center",
+                            cursor: "pointer", padding: 0, zIndex: 2,
+                          }}
+                          title={m.isFavorite ? "Remove from favorites" : "Add to favorites"}
+                        >
+                          <Heart style={{ width: 9, height: 9, color: m.isFavorite ? "#f43f5e" : "rgba(255,255,255,0.5)", fill: m.isFavorite ? "#f43f5e" : "none" }} />
+                        </button>
+
+                        {/* Poster / avatar */}
+                        <div style={{
+                          width: 52, height: 52, borderRadius: 10,
+                          background: isCurrent ? "hsl(var(--primary))" : "rgba(255,255,255,0.08)",
+                          display: "flex", alignItems: "center", justifyContent: "center",
+                          fontSize: 16, fontWeight: 700,
+                          color: isCurrent ? "white" : "rgba(255,255,255,0.5)",
+                          overflow: "hidden", flexShrink: 0,
+                        }}>
+                          {m.posterUrl
+                            ? <img src={m.posterUrl} alt="" style={{ width: "100%", height: "100%", objectFit: "cover" }} onError={(e) => { (e.target as HTMLImageElement).style.display = "none"; }} />
+                            : isCurrent
+                              ? isBuffering && !error
+                                ? <Loader2 style={{ width: 14, height: 14, animation: "spin 1s linear infinite" }} />
+                                : <Play style={{ width: 18, height: 18, marginLeft: 2 }} />
+                              : initial}
+                        </div>
+                        {/* Name */}
+                        <span style={{ fontSize: 10, textAlign: "center", color: isCurrent ? "white" : "rgba(255,255,255,0.7)", fontWeight: isCurrent ? 700 : 400, lineHeight: 1.2, maxWidth: "100%", overflow: "hidden", display: "-webkit-box", WebkitLineClamp: 2, WebkitBoxOrient: "vertical" }}>
+                          {m.name}
+                        </span>
+                        {isCurrent && (
+                          <span style={{ fontSize: 8, fontWeight: 700, letterSpacing: 0.8, padding: "1px 5px", borderRadius: 999, background: "hsl(var(--primary))", color: "white" }}>NOW</span>
+                        )}
+                      </div>
+                    );
+                  }
+
+                  /* ── List row ──────────────────────────────────────────── */
                   return (
                     <div
                       key={m.id}
@@ -1884,7 +2045,7 @@ export default function PlayerPage() {
                       onKeyDown={(e) => e.key === "Enter" && playMovie()}
                       style={{
                         width: "100%", display: "flex", alignItems: "center", gap: 10,
-                        padding: "10px 12px",
+                        padding: "8px 12px",
                         background: isCurrent ? "rgba(225,29,72,0.12)" : "transparent",
                         borderLeft: isCurrent ? "3px solid hsl(var(--primary))" : "3px solid transparent",
                         borderBottom: "1px solid rgba(255,255,255,0.04)",
@@ -1892,24 +2053,24 @@ export default function PlayerPage() {
                         transition: "background 0.15s", outline: "none",
                       }}
                     >
-                      {/* Avatar */}
+                      {/* Avatar / poster */}
                       <div style={{
-                        width: 36, height: 36, borderRadius: 8, flexShrink: 0,
+                        width: 34, height: 34, borderRadius: 8, flexShrink: 0,
                         background: isCurrent ? "hsl(var(--primary))" : "rgba(255,255,255,0.08)",
                         display: "flex", alignItems: "center", justifyContent: "center",
-                        fontSize: 14, fontWeight: 700,
+                        fontSize: 13, fontWeight: 700,
                         color: isCurrent ? "white" : "rgba(255,255,255,0.5)",
                         overflow: "hidden",
                       }}>
                         {m.posterUrl
-                          ? <img src={m.posterUrl} alt="" style={{ width: "100%", height: "100%", objectFit: "cover" }} />
+                          ? <img src={m.posterUrl} alt="" style={{ width: "100%", height: "100%", objectFit: "cover" }} onError={(e) => { (e.target as HTMLImageElement).style.display = "none"; }} />
                           : isCurrent
                             ? isBuffering && !error
                               ? <Loader2 style={{ width: 14, height: 14, animation: "spin 1s linear infinite" }} />
-                              : <Play style={{ width: 13, height: 13, marginLeft: 1 }} />
+                              : <Play style={{ width: 14, height: 14, marginLeft: 2 }} />
                             : initial}
                       </div>
-                      {/* Name */}
+                      {/* Name + category */}
                       <div style={{ flex: 1, minWidth: 0 }}>
                         <div style={{
                           fontSize: 13, fontWeight: isCurrent ? 700 : 400,
@@ -1918,18 +2079,39 @@ export default function PlayerPage() {
                         }}>
                           {m.name}
                         </div>
-                        {isCurrent && (
-                          <div style={{ fontSize: 9, color: "hsl(var(--primary))", fontWeight: 700, marginTop: 2, letterSpacing: 0.5 }}>
-                            NOW PLAYING
-                          </div>
-                        )}
+                        <div style={{ display: "flex", alignItems: "center", gap: 4, marginTop: 2 }}>
+                          {isCurrent && (
+                            <span style={{ display: "inline-flex", alignItems: "center", gap: 2, fontSize: 8, fontWeight: 700, color: "hsl(var(--primary))", letterSpacing: 0.6, flexShrink: 0 }}>
+                              NOW PLAYING
+                            </span>
+                          )}
+                          {!isCurrent && m.category && (
+                            <span style={{ fontSize: 9, color: "rgba(255,255,255,0.38)", overflow: "hidden", whiteSpace: "nowrap", textOverflow: "ellipsis" }}>
+                              {m.category}
+                            </span>
+                          )}
+                        </div>
                       </div>
                       {/* NOW badge */}
                       {isCurrent && (
-                        <span style={{ fontSize: 8, fontWeight: 700, letterSpacing: 0.8, padding: "2px 7px", borderRadius: 999, background: "hsl(var(--primary))", color: "white", flexShrink: 0 }}>
+                        <span style={{ fontSize: 8, fontWeight: 700, letterSpacing: 0.8, padding: "2px 6px", borderRadius: 999, background: "hsl(var(--primary))", color: "white", flexShrink: 0 }}>
                           NOW
                         </span>
                       )}
+                      {/* Favorite button */}
+                      <button
+                        onClick={(e) => toggleMovieFav(e, m)}
+                        style={{
+                          flexShrink: 0, width: 26, height: 26, borderRadius: "50%",
+                          background: m.isFavorite ? "rgba(225,29,72,0.25)" : "rgba(255,255,255,0.06)",
+                          border: m.isFavorite ? "1px solid rgba(225,29,72,0.5)" : "1px solid rgba(255,255,255,0.1)",
+                          display: "flex", alignItems: "center", justifyContent: "center",
+                          cursor: "pointer", padding: 0, transition: "all 0.2s",
+                        }}
+                        title={m.isFavorite ? "Remove from favorites" : "Add to favorites"}
+                      >
+                        <Heart style={{ width: 11, height: 11, color: m.isFavorite ? "#f43f5e" : "rgba(255,255,255,0.4)", fill: m.isFavorite ? "#f43f5e" : "none" }} />
+                      </button>
                     </div>
                   );
                 })}
