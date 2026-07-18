@@ -306,31 +306,6 @@ function EditDialog({ open, onOpenChange, account }: { open: boolean; onOpenChan
   );
 }
 
-// ─── Stat Boxes ───────────────────────────────────────────────────────────────
-function StatBoxes({ account }: { account: Account }) {
-  const [, navigate] = useLocation();
-  const stats = [
-    { tab: "channels", label: "Channels", count: account.channelCount ?? 0, icon: <Tv className="w-4 h-4" />, color: "text-blue-500" },
-    { tab: "movies",   label: "Movies",   count: account.movieCount ?? 0,   icon: <Film className="w-4 h-4" />, color: "text-purple-500" },
-    { tab: "series",   label: "Series",   count: account.seriesCount ?? 0,  icon: <Clapperboard className="w-4 h-4" />, color: "text-amber-500" },
-  ];
-  return (
-    <div className="grid grid-cols-3 gap-2 p-4 rounded-xl bg-secondary/30 border border-border/50">
-      {stats.map((s, i) => (
-        <button
-          key={s.tab}
-          onClick={() => navigate(`/playlists/${account.id}?tab=${s.tab}`)}
-          className={`flex flex-col items-center gap-1 py-2 rounded-lg transition-all hover:bg-primary/10 hover:scale-105 active:scale-95 ${i === 1 ? "border-x border-border/50" : ""}`}
-        >
-          <div className={`${s.color} opacity-60`}>{s.icon}</div>
-          <div className={`text-2xl font-bold ${s.color}`}>{s.count.toLocaleString()}</div>
-          <div className="text-[10px] text-muted-foreground uppercase font-semibold">{s.label}</div>
-        </button>
-      ))}
-    </div>
-  );
-}
-
 // ─── Playlist Card ────────────────────────────────────────────────────────────
 function PlaylistCard({
   account,
@@ -349,75 +324,131 @@ function PlaylistCard({
   onHide: (account: Account) => void;
   onDelete: (id: number) => void;
 }) {
-  return (
-    <div className={`group relative bg-card border rounded-2xl overflow-hidden transition-all duration-300 ${account.isLocked ? "border-amber-500/40 hover:border-amber-500/70" : "border-border/50 hover:border-primary/50"}`}>
-      <div className={`absolute top-0 left-0 w-full h-1 bg-gradient-to-r opacity-60 ${account.isLocked ? "from-amber-500 to-orange-400" : "from-primary to-purple-500"}`} />
+  const [, navigate] = useLocation();
+  const locked = account.isLocked;
+  const isSyncing = syncingId === account.id;
 
-      <div className="p-6">
-        <div className="flex justify-between items-start mb-6">
-          <div className="flex items-center gap-4">
-            <div className={`w-12 h-12 rounded-xl flex items-center justify-center ${account.isLocked ? "bg-amber-500/10" : "bg-primary/10"}`}>
-              {account.type === 'm3u_url' ? <LinkIcon className={`w-6 h-6 ${account.isLocked ? "text-amber-500" : "text-primary"}`} /> :
-               account.type === 'xtream' ? <Server className={`w-6 h-6 ${account.isLocked ? "text-amber-500" : "text-primary"}`} /> :
-               <HardDrive className={`w-6 h-6 ${account.isLocked ? "text-amber-500" : "text-primary"}`} />}
-            </div>
-            <div>
-              <div className="flex items-center gap-2">
-                <h3 className="text-xl font-bold text-foreground">{account.name}</h3>
-                {account.isLocked && (
-                  <span className="flex items-center gap-1 px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-500 text-[10px] font-bold uppercase tracking-wider border border-amber-500/30">
-                    <Lock className="w-2.5 h-2.5" /> Locked
-                  </span>
-                )}
-              </div>
-              <div className="flex items-center gap-2 mt-1">
-                <span className="px-2 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider bg-secondary text-secondary-foreground">
-                  {account.type.replace('_', ' ')}
+  const accentFrom = locked ? "from-amber-500" : "from-primary";
+  const accentTo   = locked ? "to-orange-400"  : "to-purple-500";
+  const iconColor  = locked ? "text-amber-400"  : "text-primary";
+  const iconBg     = locked ? "bg-amber-500/10 border-amber-500/20" : "bg-primary/10 border-primary/20";
+
+  const typeIcon =
+    account.type === "m3u_url"   ? <LinkIcon className={`w-5 h-5 ${iconColor}`} /> :
+    account.type === "xtream"    ? <Server   className={`w-5 h-5 ${iconColor}`} /> :
+                                   <HardDrive className={`w-5 h-5 ${iconColor}`} />;
+
+  const typeLabel =
+    account.type === "m3u_url" ? "M3U URL" :
+    account.type === "xtream"  ? "Xtream"  : "M3U File";
+
+  const stats = [
+    { tab: "channels", label: "CH",     count: account.channelCount ?? 0, color: "text-blue-400",   bg: "bg-blue-500/8" },
+    { tab: "movies",   label: "Movies", count: account.movieCount   ?? 0, color: "text-purple-400", bg: "bg-purple-500/8" },
+    { tab: "series",   label: "Series", count: account.seriesCount  ?? 0, color: "text-amber-400",  bg: "bg-amber-500/8" },
+  ];
+
+  return (
+    <div className={`group relative rounded-2xl overflow-hidden border transition-all duration-300
+      bg-gradient-to-br from-card to-card/60
+      ${locked ? "border-amber-500/30 hover:border-amber-500/60 hover:shadow-[0_0_24px_rgba(245,158,11,0.12)]"
+               : "border-border/40 hover:border-primary/40 hover:shadow-[0_0_24px_rgba(225,29,72,0.10)]"}`}>
+
+      {/* top gradient bar */}
+      <div className={`absolute top-0 left-0 right-0 h-[2px] bg-gradient-to-r ${accentFrom} ${accentTo} opacity-70`} />
+
+      {/* subtle glow bg */}
+      <div className={`absolute -top-10 -right-10 w-32 h-32 rounded-full blur-2xl opacity-[0.06] bg-gradient-to-br ${accentFrom} ${accentTo}`} />
+
+      <div className="relative p-4 flex flex-col gap-3">
+
+        {/* ── Header row ── */}
+        <div className="flex items-center gap-3">
+          {/* icon */}
+          <div className={`w-10 h-10 rounded-xl border flex items-center justify-center shrink-0 ${iconBg}`}>
+            {typeIcon}
+          </div>
+
+          {/* name + meta */}
+          <div className="flex-1 min-w-0">
+            <div className="flex items-center gap-1.5 flex-wrap">
+              <h3 className="text-base font-bold text-foreground leading-tight truncate">{account.name}</h3>
+              {locked && (
+                <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-md bg-amber-500/15 border border-amber-500/25 text-amber-400 text-[9px] font-bold uppercase tracking-wider">
+                  <Lock className="w-2 h-2" /> Locked
                 </span>
-                {account.lastSyncedAt && (
-                  <span className="text-xs text-muted-foreground">
-                    Synced {formatDistanceToNow(new Date(account.lastSyncedAt), { addSuffix: true })}
-                  </span>
-                )}
-              </div>
+              )}
+            </div>
+            <div className="flex items-center gap-1.5 mt-0.5 flex-wrap">
+              <span className={`px-1.5 py-0.5 rounded-md text-[9px] font-bold uppercase tracking-wider border
+                ${locked ? "bg-amber-500/10 border-amber-500/20 text-amber-400/80"
+                         : "bg-primary/10 border-primary/20 text-primary/80"}`}>
+                {typeLabel}
+              </span>
+              {account.lastSyncedAt && (
+                <span className="text-[10px] text-muted-foreground/60 flex items-center gap-1">
+                  <RefreshCw className="w-2.5 h-2.5" />
+                  {formatDistanceToNow(new Date(account.lastSyncedAt), { addSuffix: true })}
+                </span>
+              )}
             </div>
           </div>
 
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <Button variant="ghost" size="icon" className="h-8 w-8 text-muted-foreground hover:text-foreground">
-                <MoreVertical className="w-4 h-4" />
-              </Button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end" className="w-52">
-              <DropdownMenuItem onClick={() => onEdit(account)}>
-                <Pencil className="w-4 h-4 mr-2 text-blue-400" /> Edit Playlist
-              </DropdownMenuItem>
-              <DropdownMenuSeparator />
-              <DropdownMenuItem onClick={() => onSync(account.id)} disabled={syncingId === account.id}>
-                <RefreshCw className={`w-4 h-4 mr-2 text-green-400 ${syncingId === account.id ? "animate-spin" : ""}`} />
-                {syncingId === account.id ? "Syncing..." : "Sync Now"}
-              </DropdownMenuItem>
-              <DropdownMenuSeparator />
-              <DropdownMenuItem onClick={() => onLock(account)}>
-                {account.isLocked
-                  ? <><Unlock className="w-4 h-4 mr-2 text-amber-400" /> Unlock Playlist</>
-                  : <><Lock className="w-4 h-4 mr-2 text-amber-400" /> Lock Playlist</>}
-              </DropdownMenuItem>
-              <DropdownMenuItem onClick={() => onHide(account)}>
-                <EyeOff className="w-4 h-4 mr-2 text-purple-400" /> Hide Playlist
-              </DropdownMenuItem>
-              <DropdownMenuSeparator />
-              <DropdownMenuItem onClick={() => onDelete(account.id)} className="text-destructive focus:bg-destructive/10">
-                <Trash2 className="w-4 h-4 mr-2" /> Delete
-              </DropdownMenuItem>
-            </DropdownMenuContent>
-          </DropdownMenu>
+          {/* actions */}
+          <div className="flex items-center gap-1 shrink-0">
+            <button
+              onClick={() => onSync(account.id)}
+              disabled={isSyncing}
+              className="w-7 h-7 rounded-lg flex items-center justify-center text-muted-foreground hover:text-green-400 hover:bg-green-500/10 border border-transparent hover:border-green-500/20 transition-all active:scale-90 disabled:opacity-40"
+              title="Sync"
+            >
+              <RefreshCw className={`w-3.5 h-3.5 ${isSyncing ? "animate-spin text-green-400" : ""}`} />
+            </button>
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <button className="w-7 h-7 rounded-lg flex items-center justify-center text-muted-foreground hover:text-foreground hover:bg-secondary border border-transparent hover:border-border/50 transition-all active:scale-90">
+                  <MoreVertical className="w-3.5 h-3.5" />
+                </button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" className="w-48">
+                <DropdownMenuItem onClick={() => onEdit(account)}>
+                  <Pencil className="w-4 h-4 mr-2 text-blue-400" /> Edit
+                </DropdownMenuItem>
+                <DropdownMenuSeparator />
+                <DropdownMenuItem onClick={() => onLock(account)}>
+                  {locked
+                    ? <><Unlock className="w-4 h-4 mr-2 text-amber-400" /> Unlock</>
+                    : <><Lock   className="w-4 h-4 mr-2 text-amber-400" /> Lock</>}
+                </DropdownMenuItem>
+                <DropdownMenuItem onClick={() => onHide(account)}>
+                  <EyeOff className="w-4 h-4 mr-2 text-purple-400" /> Hide
+                </DropdownMenuItem>
+                <DropdownMenuSeparator />
+                <DropdownMenuItem onClick={() => onDelete(account.id)} className="text-destructive focus:bg-destructive/10">
+                  <Trash2 className="w-4 h-4 mr-2" /> Delete
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
+          </div>
         </div>
 
-        <StatBoxes account={account} />
-      </div>
+        {/* ── Stats row ── */}
+        <div className="grid grid-cols-3 gap-2">
+          {stats.map((s) => (
+            <button
+              key={s.tab}
+              onClick={() => navigate(`/playlists/${account.id}?tab=${s.tab}`)}
+              className={`flex flex-col items-center gap-0.5 py-2.5 rounded-xl border border-border/30 hover:border-border/60 ${s.bg} transition-all active:scale-95`}
+            >
+              <span className={`text-lg font-bold tabular-nums leading-none ${s.color}`}>
+                {s.count.toLocaleString()}
+              </span>
+              <span className="text-[9px] font-semibold uppercase tracking-widest text-muted-foreground/60">{s.label}</span>
+            </button>
+          ))}
+        </div>
 
+      </div>
     </div>
   );
 }
