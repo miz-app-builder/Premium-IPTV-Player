@@ -8,7 +8,7 @@ import {
   seasonsTable,
   episodesTable,
 } from "@workspace/db";
-import { eq, sql, ne } from "drizzle-orm";
+import { eq, sql, ne, and } from "drizzle-orm";
 import { CreateAccountBody, SyncAccountParams, GetAccountParams, DeleteAccountParams } from "@workspace/api-zod";
 const router = Router();
 
@@ -185,10 +185,11 @@ router.post("/accounts/:id/sync", async (req, res) => {
           });
           movieCount++;
         } else if (entry.streamUrl.includes("/series/") || entry.group?.toLowerCase().includes("series")) {
+          // Check only within this account to avoid cross-account name collisions
           const existingSeries = await db
             .select()
             .from(seriesTable)
-            .where(eq(seriesTable.name, entry.name))
+            .where(and(eq(seriesTable.accountId, account.id), eq(seriesTable.name, entry.name)))
             .limit(1);
           if (existingSeries.length === 0) {
             const [s] = await db.insert(seriesTable).values({
@@ -315,6 +316,16 @@ router.post("/accounts/:id/sync", async (req, res) => {
     res.status(400).json({ error: "Failed to sync playlist. Check your URL or credentials." });
     return;
   }
+
+  // Use actual DB counts to avoid discrepancies from deduplication or partial failures
+  const [dbChannelCount, dbMovieCount, dbSeriesCount] = await Promise.all([
+    db.select({ count: sql<number>`count(*)` }).from(channelsTable).where(eq(channelsTable.accountId, account.id)),
+    db.select({ count: sql<number>`count(*)` }).from(moviesTable).where(eq(moviesTable.accountId, account.id)),
+    db.select({ count: sql<number>`count(*)` }).from(seriesTable).where(eq(seriesTable.accountId, account.id)),
+  ]);
+  channelCount = Number(dbChannelCount[0]?.count ?? 0);
+  movieCount   = Number(dbMovieCount[0]?.count ?? 0);
+  seriesCount  = Number(dbSeriesCount[0]?.count ?? 0);
 
   await db
     .update(accountsTable)

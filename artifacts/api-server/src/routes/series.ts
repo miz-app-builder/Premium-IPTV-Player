@@ -7,7 +7,7 @@ import {
   favoritesTable,
   watchProgressTable,
 } from "@workspace/db";
-import { eq, and, ilike, sql, desc, inArray } from "drizzle-orm";
+import { eq, and, ilike, sql, desc, inArray, notInArray } from "drizzle-orm";
 import {
   ListSeriesQueryParams,
   ListSeriesCategoriesQueryParams,
@@ -15,8 +15,14 @@ import {
   ListSeasonsParams,
   ListEpisodesParams,
 } from "@workspace/api-zod";
+import { accountsTable } from "@workspace/db";
 
 const router = Router();
+
+async function getHiddenAccountIds(): Promise<number[]> {
+  const rows = await db.select({ id: accountsTable.id }).from(accountsTable).where(eq(accountsTable.isHidden, true));
+  return rows.map((r) => r.id);
+}
 
 async function enrichSeries(rows: typeof seriesTable.$inferSelect[]) {
   const favorites = await db
@@ -61,13 +67,17 @@ router.get("/series", async (req, res) => {
   }
   const { accountId, category, search, favoritesOnly, limit, offset } = parsed.data;
 
-  const favorites = await db
-    .select()
-    .from(favoritesTable)
-    .where(eq(favoritesTable.itemType, "series"));
+  const [favorites, hiddenIds] = await Promise.all([
+    db.select().from(favoritesTable).where(eq(favoritesTable.itemType, "series")),
+    getHiddenAccountIds(),
+  ]);
   const favSet = new Set(favorites.map((f) => f.itemId));
 
   const conditions = [];
+  // Always exclude series from hidden accounts (unless a specific accountId is requested)
+  if (!accountId && hiddenIds.length > 0) {
+    conditions.push(notInArray(seriesTable.accountId, hiddenIds));
+  }
   if (accountId) conditions.push(eq(seriesTable.accountId, accountId));
   if (category) conditions.push(eq(seriesTable.category, category));
   if (search) conditions.push(ilike(seriesTable.name, `%${search}%`));
@@ -97,9 +107,12 @@ router.get("/series/categories", async (req, res) => {
   const parsed = ListSeriesCategoriesQueryParams.safeParse({
     accountId: req.query.accountId ? Number(req.query.accountId) : undefined,
   });
+  const hiddenIds = await getHiddenAccountIds();
   const conditions = [];
   if (parsed.success && parsed.data.accountId) {
     conditions.push(eq(seriesTable.accountId, parsed.data.accountId));
+  } else if (hiddenIds.length > 0) {
+    conditions.push(notInArray(seriesTable.accountId, hiddenIds));
   }
   const where = conditions.length > 0 ? and(...conditions) : undefined;
 
