@@ -10,6 +10,7 @@ export const channelsTable = pgTable("channels", {
   groupTitle: text("group_title"),
   logoUrl: text("logo_url"),
   streamUrl: text("stream_url").notNull(),
+  manuallyAdded: boolean("manually_added").notNull().default(false),
   createdAt: timestamp("created_at").notNull().defaultNow(),
 });
 

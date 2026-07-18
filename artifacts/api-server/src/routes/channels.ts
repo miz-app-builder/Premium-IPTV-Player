@@ -160,6 +160,7 @@ router.post("/channels", async (req, res) => {
       streamUrl: streamUrl.trim(),
       groupTitle: typeof groupTitle === "string" && groupTitle.trim() ? groupTitle.trim() : null,
       logoUrl: typeof logoUrl === "string" && logoUrl.trim() ? logoUrl.trim() : null,
+      manuallyAdded: true,
     })
     .returning();
   res.status(201).json(formatChannel(ch));

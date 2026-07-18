@@ -1,4 +1,4 @@
-import { pgTable, serial, text, integer, timestamp } from "drizzle-orm/pg-core";
+import { pgTable, serial, text, integer, timestamp, boolean } from "drizzle-orm/pg-core";
 import { accountsTable } from "./accounts";
 
 export const moviesTable = pgTable("movies", {
@@ -13,6 +13,7 @@ export const moviesTable = pgTable("movies", {
   description: text("description"),
   releaseDate: text("release_date"),
   durationSeconds: integer("duration_seconds"),
+  manuallyAdded: boolean("manually_added").notNull().default(false),
   createdAt: timestamp("created_at").notNull().defaultNow(),
 });
 
@@ -27,6 +28,7 @@ export const seriesTable = pgTable("series", {
   streamUrl: text("stream_url"),          // nullable — direct URL (YouTube, MP4, HLS, etc.)
   description: text("description"),
   releaseDate: text("release_date"),
+  manuallyAdded: boolean("manually_added").notNull().default(false),
   createdAt: timestamp("created_at").notNull().defaultNow(),
 });
 

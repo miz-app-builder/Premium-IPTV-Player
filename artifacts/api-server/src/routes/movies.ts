@@ -131,6 +131,7 @@ router.post("/movies", async (req, res) => {
       category: typeof category === "string" && category.trim() ? category.trim() : undefined,
       posterUrl: (typeof posterUrl === "string" && posterUrl.trim() ? posterUrl.trim() : undefined) as any,
       description: (typeof description === "string" && description.trim() ? description.trim() : undefined) as any,
+      manuallyAdded: true,
     })
     .returning();
   const [enriched] = await enrichMovies([m]);

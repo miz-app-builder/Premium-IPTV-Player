@@ -201,10 +201,10 @@ router.post("/accounts/:id/sync", async (req, res) => {
       }
       const entries = parseM3U(text);
 
-      // Remove old content for this account only
-      await db.delete(channelsTable).where(eq(channelsTable.accountId, account.id));
-      await db.delete(moviesTable).where(eq(moviesTable.accountId, account.id));
-      await db.delete(seriesTable).where(eq(seriesTable.accountId, account.id));
+      // Remove synced content only — preserve manually added items
+      await db.delete(channelsTable).where(and(eq(channelsTable.accountId, account.id), eq(channelsTable.manuallyAdded, false)));
+      await db.delete(moviesTable).where(and(eq(moviesTable.accountId, account.id), eq(moviesTable.manuallyAdded, false)));
+      await db.delete(seriesTable).where(and(eq(seriesTable.accountId, account.id), eq(seriesTable.manuallyAdded, false)));
 
       for (const entry of entries) {
         if (!entry.streamUrl) continue;
@@ -254,10 +254,10 @@ router.post("/accounts/:id/sync", async (req, res) => {
     } else if (account.type === "xtream" && account.serverUrl && account.username && account.password) {
       const base = `${account.serverUrl}/player_api.php?username=${encodeURIComponent(account.username)}&password=${encodeURIComponent(account.password)}`;
 
-      // Remove old content for this account only
-      await db.delete(channelsTable).where(eq(channelsTable.accountId, account.id));
-      await db.delete(moviesTable).where(eq(moviesTable.accountId, account.id));
-      await db.delete(seriesTable).where(eq(seriesTable.accountId, account.id));
+      // Remove synced content only — preserve manually added items
+      await db.delete(channelsTable).where(and(eq(channelsTable.accountId, account.id), eq(channelsTable.manuallyAdded, false)));
+      await db.delete(moviesTable).where(and(eq(moviesTable.accountId, account.id), eq(moviesTable.manuallyAdded, false)));
+      await db.delete(seriesTable).where(and(eq(seriesTable.accountId, account.id), eq(seriesTable.manuallyAdded, false)));
 
       const [liveCats, liveStreams, vodStreams, seriesStreams] = await Promise.allSettled([
         fetch(`${base}&action=get_live_categories`, { signal: AbortSignal.timeout(15000) }).then((r) => r.json()),
