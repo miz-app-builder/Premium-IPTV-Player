@@ -750,7 +750,7 @@ function ChannelsTab({ accountId }: { accountId: number }) {
               imageUrl={ch.logoUrl}
               onEdit={setEditItem}
               onDelete={setDeleteId}
-              onPlay={() => navigate(`/player?channelId=${ch.id}`)}
+              onPlay={() => ch.streamUrl && navigate(`/player?url=${encodeURIComponent(ch.streamUrl)}&title=${encodeURIComponent(ch.name)}&type=channel&id=${ch.id}&from=/playlists`)}
             />
           ))}
           {items.length < total && (
@@ -831,7 +831,7 @@ function MoviesTab({ accountId }: { accountId: number }) {
               imageUrl={m.posterUrl}
               onEdit={setEditItem}
               onDelete={setDeleteId}
-              onPlay={() => navigate(`/player?movieId=${m.id}`)}
+              onPlay={() => m.streamUrl && navigate(`/player?url=${encodeURIComponent(m.streamUrl)}&title=${encodeURIComponent(m.name)}&type=movie&id=${m.id}&from=/playlists`)}
             />
           ))}
           {items.length < total && (
