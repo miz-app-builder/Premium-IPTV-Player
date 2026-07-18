@@ -14,7 +14,7 @@ import {
   getListEpisodesQueryKey
 } from "@workspace/api-client-react";
 import { useQueryClient } from "@tanstack/react-query";
-import { Search, Clapperboard, Heart, Play, ChevronDown, X, LayoutGrid, List, Layers, Clock, CheckCircle2 } from "lucide-react";
+import { Search, Clapperboard, Heart, Play, ChevronDown, X, LayoutGrid, List, Layers, Clock, CheckCircle2, RotateCcw } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { useToast } from "@/hooks/use-toast";
@@ -616,14 +616,23 @@ function SeriesDetailSheet({ id, open, onOpenChange, onToggleFavorite }: any) {
                               };
                               sessionStorage.setItem("vodPlaylist", JSON.stringify(playlist));
                               const title = `${series.name} - ${episode.name || `Episode ${episode.episodeNum}`}`;
+                              // Resume at saved position (or 0 for fresh play)
                               navigate(`/player?url=${encodeURIComponent(episode.streamUrl)}&title=${encodeURIComponent(title)}&type=episode&id=${episode.id}&resume=${episode.progressSeconds ?? 0}&dur=${episode.durationSeconds ?? 0}&from=/series`);
                             });
                           }}
                         >
-                          <div className="w-12 h-12 rounded-lg bg-secondary/80 flex flex-col items-center justify-center shrink-0 group-hover:bg-primary/20 transition-colors">
+                          {/* Episode number badge — checkmark overlay if nearly finished */}
+                          <div className="w-12 h-12 rounded-lg bg-secondary/80 flex flex-col items-center justify-center shrink-0 group-hover:bg-primary/20 transition-colors relative">
                             <span className="text-[10px] font-bold text-muted-foreground uppercase leading-none mb-1 group-hover:text-primary/70">Ep</span>
                             <span className="text-lg font-bold leading-none group-hover:text-primary">{episode.episodeNum}</span>
+                            {episode.progressSeconds && episode.durationSeconds && (episode.progressSeconds / episode.durationSeconds) > 0.9 ? (
+                              <div className="absolute -top-1 -right-1 w-4 h-4 rounded-full bg-primary flex items-center justify-center">
+                                <CheckCircle2 className="w-3 h-3 text-white" />
+                              </div>
+                            ) : null}
                           </div>
+
+                          {/* Info + progress bar */}
                           <div className="flex-1 min-w-0">
                             <h4 className="font-semibold truncate group-hover:text-primary transition-colors">
                               {episode.name || `Episode ${episode.episodeNum}`}
@@ -635,15 +644,57 @@ function SeriesDetailSheet({ id, open, onOpenChange, onToggleFavorite }: any) {
                                 </span>
                               )}
                               {episode.progressSeconds && episode.durationSeconds ? (
-                                <span className="flex items-center gap-1 text-primary">
+                                <span className="flex items-center gap-1 text-primary font-medium">
                                   <Play className="w-3 h-3 fill-current" />
-                                  {Math.floor((episode.progressSeconds / episode.durationSeconds) * 100)}% played
+                                  {Math.floor((episode.progressSeconds / episode.durationSeconds) * 100)}% watched
                                 </span>
                               ) : null}
                             </div>
+                            {/* Visual progress bar — same style as movies */}
+                            {episode.progressSeconds && episode.durationSeconds ? (
+                              <div className="mt-2 h-1 rounded-full bg-secondary overflow-hidden">
+                                <div
+                                  className="h-full bg-primary rounded-full shadow-[0_0_6px_rgba(225,29,72,0.5)]"
+                                  style={{ width: `${Math.min((episode.progressSeconds / episode.durationSeconds) * 100, 100)}%` }}
+                                />
+                              </div>
+                            ) : null}
                           </div>
-                          <div className="w-10 h-10 rounded-full bg-secondary flex items-center justify-center opacity-0 group-hover:opacity-100 transition-all scale-75 group-hover:scale-100">
-                            <Play className="w-4 h-4 text-foreground ml-0.5" />
+
+                          {/* Action buttons */}
+                          <div className="flex items-center gap-1.5 shrink-0">
+                            {/* "From Start" button — only shown on hover when episode has progress */}
+                            {episode.progressSeconds ? (
+                              <button
+                                title="Play from start"
+                                className="w-8 h-8 rounded-full bg-secondary/80 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-all hover:bg-secondary"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  checkLock((series as any).accountId, () => {
+                                    const playlist = {
+                                      items: episodes.map((ep: any) => ({
+                                        id: ep.id,
+                                        name: `${series.name} - ${ep.name || `Episode ${ep.episodeNum}`}`,
+                                        streamUrl: ep.streamUrl,
+                                        type: "episode",
+                                        accountId: (series as any).accountId,
+                                      })),
+                                      currentIndex: epIdx,
+                                    };
+                                    sessionStorage.setItem("vodPlaylist", JSON.stringify(playlist));
+                                    const title = `${series.name} - ${episode.name || `Episode ${episode.episodeNum}`}`;
+                                    // Force resume=0 to restart from beginning
+                                    navigate(`/player?url=${encodeURIComponent(episode.streamUrl)}&title=${encodeURIComponent(title)}&type=episode&id=${episode.id}&resume=0&dur=${episode.durationSeconds ?? 0}&from=/series`);
+                                  });
+                                }}
+                              >
+                                <RotateCcw className="w-3.5 h-3.5 text-muted-foreground" />
+                              </button>
+                            ) : null}
+                            {/* Play / Resume indicator — primary tint when resuming */}
+                            <div className={`w-10 h-10 rounded-full flex items-center justify-center opacity-0 group-hover:opacity-100 transition-all scale-75 group-hover:scale-100 ${episode.progressSeconds ? "bg-primary/20 border border-primary/40" : "bg-secondary"}`}>
+                              <Play className={`w-4 h-4 ml-0.5 ${episode.progressSeconds ? "text-primary fill-primary/40" : "text-foreground"}`} />
+                            </div>
                           </div>
                         </div>
                       ))
