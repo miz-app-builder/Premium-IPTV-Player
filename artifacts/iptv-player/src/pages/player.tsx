@@ -1932,7 +1932,7 @@ export default function PlayerPage() {
                         appearance: "none", cursor: "pointer", outline: "none",
                       }}
                     >
-                      <option value="">Movies {filteredMoviesList.length > 0 ? filteredMoviesList.length : allMoviesList.length > 0 ? allMoviesList.length : ""}</option>
+                      <option value="">All Movies</option>
                       {(mvCategories as any[])?.map((cat: any) => (
                         <option key={cat.name} value={cat.name}>{cat.name || "Other"}</option>
                       ))}
