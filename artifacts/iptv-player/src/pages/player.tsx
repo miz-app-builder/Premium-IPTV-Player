@@ -270,8 +270,8 @@ export default function PlayerPage() {
   const { data: chCategories } = useListChannelCategories(undefined, { query: { enabled: type === "channel", queryKey: getListChannelCategoriesQueryKey() } });
 
   // ── Series / Movies list for VOD bottom panel ─────────────────────────────
-  const { data: seriesListData } = useListSeries(undefined, { query: { enabled: type === "episode" } });
-  const { data: moviesListData } = useListMovies(undefined, { query: { enabled: type === "movie" } });
+  const { data: seriesListData } = useListSeries(undefined, { query: { enabled: type === "episode" || fromPage === "/series" } });
+  const { data: moviesListData } = useListMovies(undefined, { query: { enabled: type === "movie" && fromPage !== "/series" } });
   const allSeriesList: any[] = (seriesListData as any)?.items ?? [];
   const allMoviesList: any[] = (moviesListData as any)?.items ?? [];
 
