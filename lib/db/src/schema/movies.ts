@@ -9,7 +9,7 @@ export const moviesTable = pgTable("movies", {
   name: text("name").notNull(),
   category: text("category"),
   posterUrl: text("poster_url"),
-  streamUrl: text("stream_url").notNull(),
+  streamUrl: text("stream_url"),          // nullable — manually added movies may omit URL
   description: text("description"),
   releaseDate: text("release_date"),
   durationSeconds: integer("duration_seconds"),
@@ -24,6 +24,7 @@ export const seriesTable = pgTable("series", {
   name: text("name").notNull(),
   category: text("category"),
   posterUrl: text("poster_url"),
+  streamUrl: text("stream_url"),          // nullable — direct URL (YouTube, MP4, HLS, etc.)
   description: text("description"),
   releaseDate: text("release_date"),
   createdAt: timestamp("created_at").notNull().defaultNow(),

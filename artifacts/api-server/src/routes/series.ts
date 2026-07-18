@@ -37,6 +37,7 @@ async function enrichSeries(rows: typeof seriesTable.$inferSelect[]) {
     name: s.name,
     category: s.category,
     posterUrl: s.posterUrl,
+    streamUrl: s.streamUrl ?? null,
     description: s.description,
     releaseDate: s.releaseDate,
     isFavorite: favSet.has(s.id),
@@ -116,7 +117,7 @@ router.get("/series/categories", async (req, res) => {
 
 // POST /series — manually add a series to a playlist
 router.post("/series", async (req, res) => {
-  const { accountId, name, category, posterUrl, description } = req.body as Record<string, unknown>;
+  const { accountId, name, category, posterUrl, description, streamUrl } = req.body as Record<string, unknown>;
   if (typeof accountId !== "number" || typeof name !== "string" || !name.trim()) {
     res.status(400).json({ error: "accountId and name are required" });
     return;
@@ -129,23 +130,25 @@ router.post("/series", async (req, res) => {
       category: typeof category === "string" && category.trim() ? category.trim() : null,
       posterUrl: typeof posterUrl === "string" && posterUrl.trim() ? posterUrl.trim() : null,
       description: typeof description === "string" && description.trim() ? description.trim() : null,
+      streamUrl: typeof streamUrl === "string" && streamUrl.trim() ? streamUrl.trim() : null,
     })
     .returning();
-  res.status(201).json(s);
+  res.status(201).json({ ...s, streamUrl: s.streamUrl ?? null });
 });
 
-// PATCH /series/:id — update name / category
+// PATCH /series/:id — update name / category / streamUrl
 router.patch("/series/:id", async (req, res) => {
   const id = Number(req.params.id);
   if (isNaN(id)) { res.status(400).json({ error: "Invalid id" }); return; }
-  const { name, category } = req.body as Record<string, unknown>;
+  const { name, category, streamUrl } = req.body as Record<string, unknown>;
   const updates: Partial<typeof seriesTable.$inferInsert> = {};
   if (typeof name === "string" && name.trim()) updates.name = name.trim();
   if (category !== undefined) updates.category = typeof category === "string" ? category : null;
+  if (streamUrl !== undefined) updates.streamUrl = typeof streamUrl === "string" && streamUrl.trim() ? streamUrl.trim() : null;
   if (Object.keys(updates).length === 0) { res.status(400).json({ error: "No fields to update" }); return; }
   const [s] = await db.update(seriesTable).set(updates).where(eq(seriesTable.id, id)).returning();
   if (!s) { res.status(404).json({ error: "Not found" }); return; }
-  res.json(s);
+  res.json({ ...s, streamUrl: s.streamUrl ?? null });
 });
 
 // DELETE /series/:id
@@ -196,6 +199,7 @@ router.get("/series/:id", async (req, res) => {
     name: s.name,
     category: s.category,
     posterUrl: s.posterUrl,
+    streamUrl: s.streamUrl ?? null,
     description: s.description,
     releaseDate: s.releaseDate,
     isFavorite: !!fav,

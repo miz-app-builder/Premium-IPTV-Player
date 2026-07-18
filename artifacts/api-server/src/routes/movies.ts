@@ -122,16 +122,12 @@ router.post("/movies", async (req, res) => {
     res.status(400).json({ error: "accountId and name are required" });
     return;
   }
-  if (typeof streamUrl !== "string" || !streamUrl.trim()) {
-    res.status(400).json({ error: "streamUrl is required" });
-    return;
-  }
   const [m] = await db
     .insert(moviesTable)
     .values({
       accountId,
       name: name.trim(),
-      streamUrl: streamUrl.trim(),
+      streamUrl: typeof streamUrl === "string" && streamUrl.trim() ? streamUrl.trim() : null,
       category: typeof category === "string" && category.trim() ? category.trim() : null,
       posterUrl: typeof posterUrl === "string" && posterUrl.trim() ? posterUrl.trim() : null,
       description: typeof description === "string" && description.trim() ? description.trim() : null,

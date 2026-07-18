@@ -17,6 +17,7 @@ import { useSkipDuration } from "@/hooks/use-skip-duration";
 import { useLockGate } from "@/hooks/use-lock-gate";
 import { useToast } from "@/hooks/use-toast";
 import { useMiniPlayer } from "@/contexts/mini-player-context";
+import { detectUrlType, extractYouTubeId } from "@/lib/url-type";
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 interface PlaylistItem {
@@ -128,6 +129,10 @@ export default function PlayerPage() {
   const [currentUrl, setCurrentUrl]         = useState(initUrl);
   const [currentTitle, setCurrentTitle]     = useState(initTitle);
   const [currentChannelId, setCurrentChannelId] = useState<number | null>(itemId);
+
+  // Derived URL type — selects renderer: YouTube iframe, HLS/native video, FTP info, web URL
+  const urlType = detectUrlType(currentUrl);
+  const youtubeId = urlType === "youtube" ? extractYouTubeId(currentUrl) : null;
 
   // ── Playlist ──────────────────────────────────────────────────────────────
   const [playlist, setPlaylist] = useState<Playlist | null>(null);
@@ -354,7 +359,15 @@ export default function PlayerPage() {
 
   // ── HLS / native ─────────────────────────────────────────────────────────
   useEffect(() => {
-    if (!currentUrl || !videoRef.current) return;
+    if (!currentUrl) return;
+    // YouTube, FTP, and web URLs don't use the <video> element — skip HLS setup
+    const uType = detectUrlType(currentUrl);
+    if (uType === "youtube" || uType === "ftp" || uType === "web" || uType === "unknown") {
+      setIsBuffering(false);
+      setError(null);
+      return;
+    }
+    if (!videoRef.current) return;
     const video = videoRef.current;
     let hls: Hls | null = null;
     setIsBuffering(true); setError(null); setProgress(0); setDuration(0);
@@ -1107,6 +1120,33 @@ export default function PlayerPage() {
     </div>
   ) : null;
 
+  // FTP / Web URL — can't play in browser; show copy + open options
+  const FtpWebOverlay = (urlType === "ftp" || urlType === "web") ? (
+    <div style={{ position: "absolute", inset: 0, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", background: "rgba(0,0,0,0.92)", zIndex: 50 }}>
+      <div style={{ padding: 28, borderRadius: 16, background: "rgba(255,255,255,0.05)", border: "1px solid rgba(255,255,255,0.15)", textAlign: "center", maxWidth: 400, margin: "0 16px" }}>
+        <div style={{ fontSize: 12, fontWeight: 700, color: "rgba(255,255,255,0.45)", textTransform: "uppercase", letterSpacing: 1, marginBottom: 10 }}>
+          {urlType === "ftp" ? "FTP Link" : "Web URL"}
+        </div>
+        <p style={{ color: "#bbb", marginBottom: 16, fontSize: 11, wordBreak: "break-all", fontFamily: "monospace", lineHeight: 1.6, maxHeight: 60, overflow: "hidden" }}>{currentUrl}</p>
+        <p style={{ color: "rgba(255,255,255,0.35)", fontSize: 12, marginBottom: 20 }}>
+          {urlType === "ftp"
+            ? "FTP links cannot play in a browser. Copy the URL to use in your FTP client."
+            : "This URL will open in an external browser tab."}
+        </p>
+        <div style={{ display: "flex", gap: 12, justifyContent: "center", flexWrap: "wrap" }}>
+          <button onClick={() => { navigator.clipboard?.writeText(currentUrl); toast({ title: "URL copied!" }); }}
+            style={{ display: "inline-flex", alignItems: "center", gap: 8, padding: "10px 20px", borderRadius: 10, background: "rgba(255,255,255,0.1)", border: "1px solid rgba(255,255,255,0.2)", color: "white", cursor: "pointer", fontSize: 14, fontWeight: 600 }}>
+            Copy URL
+          </button>
+          <button onClick={() => window.open(currentUrl, "_blank")}
+            style={{ display: "inline-flex", alignItems: "center", gap: 8, padding: "10px 20px", borderRadius: 10, background: "hsl(var(--primary))", border: "none", color: "white", cursor: "pointer", fontSize: 14, fontWeight: 600 }}>
+            Open in Browser
+          </button>
+        </div>
+      </div>
+    </div>
+  ) : null;
+
   const SkipFlashOverlay = skipFlash ? (
     <div style={{ position: "absolute", top: 0, bottom: 0, [skipFlash.side === "left" ? "left" : "right"]: 0, width: "40%", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 8, background: "rgba(255,255,255,0.08)", borderRadius: skipFlash.side === "left" ? "0 999px 999px 0" : "999px 0 0 999px", zIndex: 15, pointerEvents: "none", animation: "fadeIn 0.15s ease" }}>
       {skipFlash.side === "left" ? <SkipBack style={{ width: 38, height: 38, color: "white" }} /> : <SkipForward style={{ width: 38, height: 38, color: "white" }} />}
@@ -1233,30 +1273,44 @@ export default function PlayerPage() {
             ref={ambientCanvasRef}
             width={64} height={36}
             style={{
-              display: isAmbientMode ? "block" : "none",
+              display: isAmbientMode && urlType !== "youtube" ? "block" : "none",
               position: "absolute", inset: "-15%", width: "130%", height: "130%",
               filter: "blur(35px)", opacity: 0.85, pointerEvents: "none", zIndex: 0,
             }}
           />
-          <video
-            ref={videoRef}
-            style={{ ...getVideoStyle(), display: "block", position: "relative", zIndex: 1 }}
-            autoPlay playsInline
-            {...({ "webkit-playsinline": "", "x5-playsinline": "" } as any)}
-          />
+          {/* Renderer: YouTube iframe / FTP-web (nothing) / native video */}
+          {urlType === "youtube" && youtubeId ? (
+            <iframe
+              key={youtubeId}
+              src={`https://www.youtube.com/embed/${youtubeId}?autoplay=1&rel=0&modestbranding=1`}
+              style={{ position: "absolute", inset: 0, width: "100%", height: "100%", border: "none", zIndex: 1 }}
+              allow="autoplay; fullscreen; picture-in-picture"
+              allowFullScreen
+            />
+          ) : (urlType !== "ftp" && urlType !== "web") ? (
+            <video
+              ref={videoRef}
+              style={{ ...getVideoStyle(), display: "block", position: "relative", zIndex: 1 }}
+              autoPlay playsInline
+              {...({ "webkit-playsinline": "", "x5-playsinline": "" } as any)}
+            />
+          ) : null}
 
-          {/* Gesture overlay */}
-          <div
-            style={{ position: "absolute", inset: 0, zIndex: 10 }}
-            onClick={handleScreenTap}
-            onTouchStart={handleTouchStart}
-            onTouchEnd={handleTouchEnd}
-          />
+          {/* Gesture overlay — not needed for YouTube (iframe has own controls) */}
+          {urlType !== "youtube" && (
+            <div
+              style={{ position: "absolute", inset: 0, zIndex: 10 }}
+              onClick={handleScreenTap}
+              onTouchStart={handleTouchStart}
+              onTouchEnd={handleTouchEnd}
+            />
+          )}
 
           {SkipFlashOverlay}
           {SeekHintOverlay}
-          {BufferingOverlay}
-          {AutoplayOverlay}
+          {FtpWebOverlay}
+          {urlType !== "youtube" && BufferingOverlay}
+          {urlType !== "youtube" && AutoplayOverlay}
           {ErrorOverlay}
 
           {/* ── Controls overlay — shown on tap, auto-hides ──────────── */}
@@ -1691,36 +1745,50 @@ export default function PlayerPage() {
 
       {/* Ambient canvas — landscape, behind video */}
       <canvas
-        ref={isAmbientMode && !(isMobile && isPortrait) ? ambientCanvasRef : undefined}
+        ref={isAmbientMode && !(isMobile && isPortrait) && urlType !== "youtube" ? ambientCanvasRef : undefined}
         width={64} height={36}
         style={{
-          display: isAmbientMode ? "block" : "none",
+          display: isAmbientMode && urlType !== "youtube" ? "block" : "none",
           position: "absolute", inset: "-10%", width: "120%", height: "120%",
           filter: "blur(50px)", opacity: 0.8, pointerEvents: "none", zIndex: 0,
         }}
       />
 
-      {/* Video */}
-      <video
-        ref={videoRef}
-        style={{ ...getVideoStyle(), display: "block", position: "relative", zIndex: 1 }}
-        autoPlay playsInline
-        {...({ "webkit-playsinline": "", "x5-playsinline": "" } as any)}
-      />
+      {/* Renderer: YouTube iframe / FTP-web (nothing) / native video */}
+      {urlType === "youtube" && youtubeId ? (
+        <iframe
+          key={youtubeId}
+          src={`https://www.youtube.com/embed/${youtubeId}?autoplay=1&rel=0&modestbranding=1`}
+          style={{ position: "absolute", inset: 0, width: "100%", height: "100%", border: "none", zIndex: 1 }}
+          allow="autoplay; fullscreen; picture-in-picture"
+          allowFullScreen
+        />
+      ) : (urlType !== "ftp" && urlType !== "web") ? (
+        <video
+          ref={videoRef}
+          style={{ ...getVideoStyle(), display: "block", position: "relative", zIndex: 1 }}
+          autoPlay playsInline
+          {...({ "webkit-playsinline": "", "x5-playsinline": "" } as any)}
+        />
+      ) : null}
 
-      {/* Gesture overlay */}
-      <div
-        style={{ position: "absolute", inset: 0, zIndex: 10 }}
-        onClick={handleScreenTap}
-        onTouchStart={handleTouchStart}
-        onTouchEnd={handleTouchEnd}
-      />
+      {/* Gesture overlay — not needed for YouTube (iframe has own controls) */}
+      {urlType !== "youtube" && (
+        <div
+          style={{ position: "absolute", inset: 0, zIndex: 10 }}
+          onClick={handleScreenTap}
+          onTouchStart={handleTouchStart}
+          onTouchEnd={handleTouchEnd}
+        />
+      )}
+
+      {FtpWebOverlay}
 
       {SkipFlashOverlay}
       {SeekHintOverlay}
 
-      {/* Buffering */}
-      {isBuffering && !error && !isAutoplayBlocked && (
+      {/* Buffering — only for native video, not YouTube */}
+      {urlType !== "youtube" && isBuffering && !error && !isAutoplayBlocked && (
         <div style={{ position: "absolute", inset: 0, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", pointerEvents: showRetry ? "auto" : "none", zIndex: 20, gap: 20 }}>
           <Loader2 style={{ width: 56, height: 56, color: "hsl(var(--primary))", animation: "spin 1s linear infinite" }} />
           {showRetry && (
@@ -1731,8 +1799,8 @@ export default function PlayerPage() {
         </div>
       )}
 
-      {/* Autoplay blocked */}
-      {isAutoplayBlocked && !error && (
+      {/* Autoplay blocked — only for native video */}
+      {urlType !== "youtube" && isAutoplayBlocked && !error && (
         <div style={{ position: "absolute", inset: 0, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", zIndex: 20, gap: 16, cursor: "pointer" }}
           onClick={() => { videoRef.current?.play().catch(() => {}); setIsAutoplayBlocked(false); }}>
           <div style={{ width: 80, height: 80, borderRadius: "50%", background: "hsl(var(--primary))", boxShadow: "0 0 40px rgba(225,29,72,0.7)", display: "flex", alignItems: "center", justifyContent: "center", animation: "pulse 1.5s ease-in-out infinite" }}>

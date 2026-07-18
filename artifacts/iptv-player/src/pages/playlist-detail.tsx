@@ -13,7 +13,9 @@ import {
 import {
   ArrowLeft, Search, Tv, Film, Clapperboard, Trash2,
   ChevronDown, X, Play, Pencil, Plus, Tag, Link as LinkIcon, Image as ImageIcon,
+  Youtube,
 } from "lucide-react";
+import { detectUrlType, urlTypeLabel, urlTypeBadgeClass } from "@/lib/url-type";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -118,7 +120,7 @@ function useAddMovie() {
   const queryClient = useQueryClient();
   const { toast } = useToast();
   return useMutation({
-    mutationFn: (data: { accountId: number; name: string; streamUrl: string; category?: string; posterUrl?: string; description?: string }) =>
+    mutationFn: (data: { accountId: number; name: string; streamUrl?: string; category?: string; posterUrl?: string; description?: string }) =>
       fetch(`/api/movies`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -136,7 +138,7 @@ function useAddSeries() {
   const queryClient = useQueryClient();
   const { toast } = useToast();
   return useMutation({
-    mutationFn: (data: { accountId: number; name: string; category?: string; posterUrl?: string; description?: string }) =>
+    mutationFn: (data: { accountId: number; name: string; streamUrl?: string; category?: string; posterUrl?: string; description?: string }) =>
       fetch(`/api/series`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -206,7 +208,7 @@ function AddItemDialog({
       );
     } else {
       addSeries.mutate(
-        { accountId, name: n, category: catStr || undefined, posterUrl: posterUrl.trim() || undefined, description: description.trim() || undefined },
+        { accountId, name: n, streamUrl: s || undefined, category: catStr || undefined, posterUrl: posterUrl.trim() || undefined, description: description.trim() || undefined },
         { onSuccess: () => { onAdded(); onOpenChange(false); } }
       );
     }
@@ -247,8 +249,8 @@ function AddItemDialog({
             />
           </div>
 
-          {/* Stream URL — required for channel & movie, not for series */}
-          {(mode === "channel" || mode === "movie") && (
+          {/* Stream / Video URL — required for channel, optional for movie & series */}
+          {mode === "channel" && (
             <div className="space-y-2">
               <Label className="flex items-center gap-1.5">
                 <LinkIcon className="w-3.5 h-3.5" /> Stream URL <span className="text-destructive">*</span>
@@ -260,6 +262,41 @@ function AddItemDialog({
                 placeholder="https://example.com/stream.m3u8"
                 required
               />
+            </div>
+          )}
+
+          {(mode === "movie" || mode === "series") && (
+            <div className="space-y-2">
+              <Label className="flex items-center gap-1.5">
+                <LinkIcon className="w-3.5 h-3.5" />
+                Stream / Video URL
+                <span className="text-muted-foreground text-xs">(optional)</span>
+              </Label>
+              <Input
+                className="h-11 bg-secondary/50 font-mono text-sm"
+                value={streamUrl}
+                onChange={e => setStreamUrl(e.target.value)}
+                placeholder="YouTube, FTP, MP4, M3U8, or any web URL…"
+              />
+              {/* Real-time URL type detection badge */}
+              {streamUrl.trim() && (() => {
+                const uType = detectUrlType(streamUrl.trim());
+                if (uType === "unknown") return null;
+                return (
+                  <div className="flex items-center gap-1.5">
+                    {uType === "youtube" && <Youtube className="w-3.5 h-3.5 text-red-400" />}
+                    <span className={`text-[11px] font-medium px-2 py-0.5 rounded-full border ${urlTypeBadgeClass(uType)}`}>
+                      {urlTypeLabel(uType)}
+                    </span>
+                    {uType === "ftp" && (
+                      <span className="text-[11px] text-muted-foreground">— will show copy/open option in player</span>
+                    )}
+                    {uType === "web" && (
+                      <span className="text-[11px] text-muted-foreground">— will open in browser</span>
+                    )}
+                  </div>
+                );
+              })()}
             </div>
           )}
 
@@ -318,7 +355,7 @@ function AddItemDialog({
 
           <DialogFooter>
             <Button type="button" variant="ghost" onClick={() => onOpenChange(false)}>Cancel</Button>
-            <Button type="submit" disabled={!name.trim() || ((mode !== "series") && !streamUrl.trim()) || isPending}>
+            <Button type="submit" disabled={!name.trim() || (mode === "channel" && !streamUrl.trim()) || isPending}>
               {isPending ? "Adding…" : `Add ${titles[mode].split(" ")[1]}`}
             </Button>
           </DialogFooter>

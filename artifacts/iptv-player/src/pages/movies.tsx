@@ -3,17 +3,20 @@ import { Link, useLocation } from "wouter";
 import { 
   useListMovies, 
   useListMovieCategories, 
+  useListAccounts,
   useAddFavorite, 
   useRemoveFavorite,
   getListMoviesQueryKey
 } from "@workspace/api-client-react";
 import { useQueryClient } from "@tanstack/react-query";
-import { Search, Film, Heart, Play, ChevronDown, X, LayoutGrid, List, Clock } from "lucide-react";
+import { Search, Film, Heart, Play, ChevronDown, X, LayoutGrid, List, Clock, Plus, Link2 } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { useToast } from "@/hooks/use-toast";
 import { Sheet, SheetContent } from "@/components/ui/sheet";
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { useLockGate } from "@/hooks/use-lock-gate";
+import { detectUrlType, urlTypeLabel, urlTypeBadgeClass } from "@/lib/url-type";
 
 export default function MoviesPage() {
   const [, navigate] = useLocation();
@@ -25,6 +28,15 @@ export default function MoviesPage() {
   const [mobileView, setMobileView] = useState<"grid" | "list">("grid");
   const [showFavoritesOnly, setShowFavoritesOnly] = useState(false);
   const { checkLock, LockDialog } = useLockGate();
+
+  // ── Add Movie dialog state ──────────────────────────────────────────────
+  const [addOpen, setAddOpen] = useState(false);
+  const [addName, setAddName] = useState("");
+  const [addUrl, setAddUrl] = useState("");
+  const [addCategory, setAddCategory] = useState("");
+  const [addPoster, setAddPoster] = useState("");
+  const [addSubmitting, setAddSubmitting] = useState(false);
+  const addUrlType = detectUrlType(addUrl);
 
   // JS-based breakpoint — reliable unlike Tailwind v4 md: classes
   const [isMobile, setIsMobile] = useState(() => window.innerWidth < 768);
@@ -40,6 +52,7 @@ export default function MoviesPage() {
   }, [search]);
 
   const { data: categoriesData } = useListMovieCategories();
+  const { data: accountsData } = useListAccounts();
 
   const queryParams = useMemo(() => ({
     search: debouncedSearch || undefined,
@@ -58,6 +71,35 @@ export default function MoviesPage() {
 
   const queryClient = useQueryClient();
   const { toast } = useToast();
+
+  // ── Add Movie submit ────────────────────────────────────────────────────
+  const handleAddMovie = async () => {
+    if (!addName.trim()) return;
+    setAddSubmitting(true);
+    try {
+      const accountId = accountsData?.[0]?.id ?? 1;
+      const res = await fetch("/api/movies", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          accountId,
+          name: addName.trim(),
+          streamUrl: addUrl.trim() || null,
+          category: addCategory.trim() || null,
+          posterUrl: addPoster.trim() || null,
+        }),
+      });
+      if (!res.ok) throw new Error("Failed");
+      queryClient.invalidateQueries({ queryKey: getListMoviesQueryKey() });
+      toast({ title: "Movie added" });
+      setAddOpen(false);
+      setAddName(""); setAddUrl(""); setAddCategory(""); setAddPoster("");
+    } catch {
+      toast({ title: "Failed to add movie", variant: "destructive" });
+    } finally {
+      setAddSubmitting(false);
+    }
+  };
 
   const addFavorite = useAddFavorite({
     mutation: {
@@ -131,14 +173,20 @@ export default function MoviesPage() {
             <h1 className="text-3xl font-bold tracking-tight">Movies</h1>
             <p className="text-muted-foreground mt-1">Explore your VOD library</p>
           </div>
-          <div className="relative w-full md:w-96 shrink-0">
-            <Search className="absolute left-4 top-1/2 -translate-y-1/2 w-5 h-5 text-muted-foreground" />
-            <Input
-              placeholder="Search movies..."
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              className="w-full h-12 pl-12 bg-card border-border/50 rounded-xl focus-visible:ring-primary shadow-sm"
-            />
+          <div className="flex items-center gap-3">
+            <Button variant="outline" size="sm" className="h-10 px-4 gap-2 border-border/50" onClick={() => setAddOpen(true)}>
+              <Plus className="w-4 h-4" />
+              Add Movie
+            </Button>
+            <div className="relative w-full md:w-96 shrink-0">
+              <Search className="absolute left-4 top-1/2 -translate-y-1/2 w-5 h-5 text-muted-foreground" />
+              <Input
+                placeholder="Search movies..."
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                className="w-full h-12 pl-12 bg-card border-border/50 rounded-xl focus-visible:ring-primary shadow-sm"
+              />
+            </div>
           </div>
         </div>
       )}
@@ -224,6 +272,11 @@ export default function MoviesPage() {
                 ? <List style={{ width: 16, height: 16, color: "hsl(var(--foreground))" }} />
                 : <LayoutGrid style={{ width: 16, height: 16, color: "hsl(var(--foreground))" }} />
               }
+            </button>
+
+            {/* Add Movie */}
+            <button onClick={() => setAddOpen(true)} style={iconBtnStyle(false)} title="Add Movie">
+              <Plus style={{ width: 16, height: 16, color: "hsl(var(--foreground))" }} />
             </button>
           </div>
 
@@ -566,6 +619,78 @@ export default function MoviesPage() {
           )}
         </SheetContent>
       </Sheet>
+
+      {/* ── Add Movie Dialog ─────────────────────────────────────────────── */}
+      <Dialog open={addOpen} onOpenChange={setAddOpen}>
+        <DialogContent className="sm:max-w-md bg-background border-border/60">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <Film className="w-5 h-5 text-primary" />
+              Add Movie
+            </DialogTitle>
+          </DialogHeader>
+          <div className="space-y-4 py-2">
+            {/* Title */}
+            <div className="space-y-1.5">
+              <label className="text-sm font-medium">Title <span className="text-primary">*</span></label>
+              <Input
+                placeholder="Movie name"
+                value={addName}
+                onChange={e => setAddName(e.target.value)}
+                className="bg-card border-border/50 focus-visible:ring-primary"
+              />
+            </div>
+            {/* Stream URL */}
+            <div className="space-y-1.5">
+              <label className="text-sm font-medium flex items-center gap-2">
+                <Link2 className="w-3.5 h-3.5" />
+                Stream URL
+                {addUrlType !== "unknown" && addUrl.trim() && (
+                  <span className={`text-xs px-2 py-0.5 rounded-full border font-semibold ${urlTypeBadgeClass(addUrlType)}`}>
+                    {urlTypeLabel(addUrlType)}
+                  </span>
+                )}
+              </label>
+              <Input
+                placeholder="https://... or youtube.com/watch?v=..."
+                value={addUrl}
+                onChange={e => setAddUrl(e.target.value)}
+                className="bg-card border-border/50 focus-visible:ring-primary font-mono text-sm"
+              />
+            </div>
+            {/* Category */}
+            <div className="space-y-1.5">
+              <label className="text-sm font-medium">Category</label>
+              <Input
+                placeholder="e.g. Action, Drama..."
+                value={addCategory}
+                onChange={e => setAddCategory(e.target.value)}
+                className="bg-card border-border/50 focus-visible:ring-primary"
+              />
+            </div>
+            {/* Poster URL */}
+            <div className="space-y-1.5">
+              <label className="text-sm font-medium">Poster URL</label>
+              <Input
+                placeholder="https://...poster.jpg"
+                value={addPoster}
+                onChange={e => setAddPoster(e.target.value)}
+                className="bg-card border-border/50 focus-visible:ring-primary font-mono text-sm"
+              />
+            </div>
+          </div>
+          <DialogFooter className="gap-2">
+            <Button variant="outline" onClick={() => setAddOpen(false)} className="border-border/50">Cancel</Button>
+            <Button
+              onClick={handleAddMovie}
+              disabled={!addName.trim() || addSubmitting}
+              className="bg-primary hover:bg-primary/90"
+            >
+              {addSubmitting ? "Adding..." : "Add Movie"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }
