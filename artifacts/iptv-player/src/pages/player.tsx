@@ -531,7 +531,7 @@ export default function PlayerPage() {
         if (type !== "channel") video.currentTime = resumeSecs > 5 ? resumeSecs : 0;
         tryPlay();
       }, { once: true });
-      video.addEventListener("error", () => setError("Failed to load media stream."), { once: true });
+      // Note: error handling is done by the persistent onError in the video events effect below
     } else {
       setError("Video format not supported in this browser.");
     }
@@ -558,10 +558,13 @@ export default function PlayerPage() {
     };
     const onPlaying   = () => { setIsBuffering(false); setShowRetry(false); setIsAutoplayBlocked(false); clearBuf(); };
     const onError     = () => {
-      // If not an explicit .m3u8, the URL was pattern-matched or force-tried.
-      // Fall back to web overlay instead of hard error so user gets options.
-      const isExplicitHls = currentUrlRef.current.toLowerCase().includes(".m3u8");
-      if (!isExplicitHls && detectedUrlType !== "direct-video") {
+      // Use currentUrlRef for a fresh (non-stale) URL — the closure over detectedUrlType
+      // can become stale if currentUrl changes without itemId/type changing.
+      const activeUrl = currentUrlRef.current;
+      if (!activeUrl) return; // cleanup fired with empty URL — ignore spurious error
+      const isExplicitHls = activeUrl.toLowerCase().includes(".m3u8");
+      const activeType = detectUrlType(activeUrl);
+      if (!isExplicitHls && activeType !== "direct-video") {
         setHlsFallbackToWeb(true);
       } else {
         setError("Failed to load media stream.");
