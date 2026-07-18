@@ -12,7 +12,7 @@ import { Slider } from "@/components/ui/slider";
 import { Input } from "@/components/ui/input";
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { useInfiniteQuery, useQueryClient } from "@tanstack/react-query";
-import { listChannels, useListChannelCategories, useUpdateProgress, useGetChannel, getGetChannelQueryKey, getListChannelCategoriesQueryKey, useAddFavorite, useRemoveFavorite } from "@workspace/api-client-react";
+import { listChannels, useListChannelCategories, useUpdateProgress, useGetChannel, getGetChannelQueryKey, getListChannelCategoriesQueryKey, useAddFavorite, useRemoveFavorite, useListSeries, useListMovies } from "@workspace/api-client-react";
 import { useSkipDuration } from "@/hooks/use-skip-duration";
 import { useLockGate } from "@/hooks/use-lock-gate";
 import { useToast } from "@/hooks/use-toast";
@@ -268,6 +268,12 @@ export default function PlayerPage() {
 
   // ── Categories for filter dropdown ───────────────────────────────────────
   const { data: chCategories } = useListChannelCategories(undefined, { query: { enabled: type === "channel", queryKey: getListChannelCategoriesQueryKey() } });
+
+  // ── Series / Movies list for VOD bottom panel ─────────────────────────────
+  const { data: seriesListData } = useListSeries(undefined, { query: { enabled: type === "episode" } });
+  const { data: moviesListData } = useListMovies(undefined, { query: { enabled: type === "movie" } });
+  const allSeriesList: any[] = (seriesListData as any)?.items ?? [];
+  const allMoviesList: any[] = (moviesListData as any)?.items ?? [];
 
   // ── All-channels query (portrait list — filterable, full 12k+) ────────────
   const {
@@ -1538,8 +1544,8 @@ export default function PlayerPage() {
           borderTop: "1px solid rgba(255,255,255,0.07)",
         }}>
 
-          {/* ── VOD playlist panel (movies & episodes) ──────────────────────── */}
-          {(type === "movie" || type === "episode") && playlist && playlist.items.length > 0 && (
+          {/* ── Series list panel (episode player) ──────────────────────────── */}
+          {type === "episode" && (
             <div style={{ flex: 1, display: "flex", flexDirection: "column", overflow: "hidden" }}>
               {/* Header */}
               <div style={{
@@ -1550,25 +1556,116 @@ export default function PlayerPage() {
                 flexShrink: 0,
                 display: "flex", alignItems: "center", gap: 8,
               }}>
-                <span style={{ color: "rgba(255,255,255,0.9)", fontWeight: 700, fontSize: 13 }}>
-                  {type === "episode" ? "Episodes" : "Movies"}
-                </span>
-                <span style={{ fontSize: 11, color: "rgba(255,255,255,0.35)", background: "rgba(255,255,255,0.07)", borderRadius: 999, padding: "2px 8px" }}>
-                  {playlist.currentIndex + 1} / {playlist.items.length}
-                </span>
+                <span style={{ color: "rgba(255,255,255,0.9)", fontWeight: 700, fontSize: 13 }}>Series</span>
+                {allSeriesList.length > 0 && (
+                  <span style={{ fontSize: 11, color: "rgba(255,255,255,0.35)", background: "rgba(255,255,255,0.07)", borderRadius: 999, padding: "2px 8px" }}>
+                    {allSeriesList.length}
+                  </span>
+                )}
               </div>
-
-              {/* Scrollable list */}
               <div style={{ flex: 1, overflowY: "auto", paddingBottom: safeBottom }}>
-                {playlist.items.map((item, idx) => {
-                  const isCurrent = idx === playlist.currentIndex;
+                {allSeriesList.map((s: any) => {
+                  // current series = the one whose episodes are in the playlist
+                  const isCurrent = playlist?.items?.some((it) => it.name.startsWith(s.name));
+                  const initial = s.name.charAt(0).toUpperCase();
                   return (
                     <div
-                      key={item.id}
-                      onClick={() => !isCurrent && goToItem(item, idx)}
+                      key={s.id}
+                      onClick={() => navigate("/series")}
                       role="button"
                       tabIndex={0}
-                      onKeyDown={(e) => e.key === "Enter" && !isCurrent && goToItem(item, idx)}
+                      onKeyDown={(e) => e.key === "Enter" && navigate("/series")}
+                      style={{
+                        width: "100%", display: "flex", alignItems: "center", gap: 10,
+                        padding: "10px 12px",
+                        background: isCurrent ? "rgba(225,29,72,0.12)" : "transparent",
+                        borderLeft: isCurrent ? "3px solid hsl(var(--primary))" : "3px solid transparent",
+                        borderBottom: "1px solid rgba(255,255,255,0.04)",
+                        cursor: "pointer",
+                        transition: "background 0.15s", outline: "none",
+                      }}
+                    >
+                      {/* Avatar / poster */}
+                      <div style={{
+                        width: 36, height: 36, borderRadius: 8, flexShrink: 0,
+                        background: isCurrent ? "hsl(var(--primary))" : "rgba(255,255,255,0.08)",
+                        display: "flex", alignItems: "center", justifyContent: "center",
+                        fontSize: 14, fontWeight: 700,
+                        color: isCurrent ? "white" : "rgba(255,255,255,0.5)",
+                        overflow: "hidden",
+                      }}>
+                        {s.posterUrl
+                          ? <img src={s.posterUrl} alt="" style={{ width: "100%", height: "100%", objectFit: "cover" }} />
+                          : initial}
+                      </div>
+                      {/* Name + meta */}
+                      <div style={{ flex: 1, minWidth: 0 }}>
+                        <div style={{
+                          fontSize: 13, fontWeight: isCurrent ? 700 : 400,
+                          overflow: "hidden", whiteSpace: "nowrap", textOverflow: "ellipsis",
+                          color: isCurrent ? "white" : "rgba(255,255,255,0.8)",
+                        }}>
+                          {s.name}
+                        </div>
+                        {isCurrent && (
+                          <div style={{ fontSize: 9, color: "hsl(var(--primary))", fontWeight: 700, marginTop: 2, letterSpacing: 0.5 }}>
+                            NOW PLAYING
+                          </div>
+                        )}
+                      </div>
+                      {/* NOW badge */}
+                      {isCurrent && (
+                        <span style={{ fontSize: 8, fontWeight: 700, letterSpacing: 0.8, padding: "2px 7px", borderRadius: 999, background: "hsl(var(--primary))", color: "white", flexShrink: 0 }}>
+                          NOW
+                        </span>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
+          {/* ── Movies list panel (movie player) ─────────────────────────────── */}
+          {type === "movie" && (
+            <div style={{ flex: 1, display: "flex", flexDirection: "column", overflow: "hidden" }}>
+              {/* Header */}
+              <div style={{
+                paddingLeft: safeSide, paddingRight: safeSide,
+                paddingTop: 10, paddingBottom: 10,
+                background: "#0d0d0d",
+                borderBottom: "1px solid rgba(255,255,255,0.06)",
+                flexShrink: 0,
+                display: "flex", alignItems: "center", gap: 8,
+              }}>
+                <span style={{ color: "rgba(255,255,255,0.9)", fontWeight: 700, fontSize: 13 }}>Movies</span>
+                {allMoviesList.length > 0 && (
+                  <span style={{ fontSize: 11, color: "rgba(255,255,255,0.35)", background: "rgba(255,255,255,0.07)", borderRadius: 999, padding: "2px 8px" }}>
+                    {allMoviesList.length}
+                  </span>
+                )}
+              </div>
+              <div style={{ flex: 1, overflowY: "auto", paddingBottom: safeBottom }}>
+                {allMoviesList.map((m: any) => {
+                  const isCurrent = m.streamUrl === currentUrl;
+                  const initial = m.name.charAt(0).toUpperCase();
+                  const playMovie = () => {
+                    if (isCurrent) return;
+                    const idx = allMoviesList.findIndex((x: any) => x.id === m.id);
+                    const newPlaylist = {
+                      items: allMoviesList.map((x: any) => ({ id: x.id, name: x.name, streamUrl: x.streamUrl, type: "movie", accountId: x.accountId })),
+                      currentIndex: idx,
+                    };
+                    sessionStorage.setItem("vodPlaylist", JSON.stringify(newPlaylist));
+                    navigate(`/player?url=${encodeURIComponent(m.streamUrl)}&title=${encodeURIComponent(m.name)}&type=movie&id=${m.id}&resume=${m.progressSeconds ?? 0}&dur=${m.durationSeconds ?? 0}&from=/movies`);
+                  };
+                  return (
+                    <div
+                      key={m.id}
+                      onClick={playMovie}
+                      role="button"
+                      tabIndex={0}
+                      onKeyDown={(e) => e.key === "Enter" && playMovie()}
                       style={{
                         width: "100%", display: "flex", alignItems: "center", gap: 10,
                         padding: "10px 12px",
@@ -1579,29 +1676,31 @@ export default function PlayerPage() {
                         transition: "background 0.15s", outline: "none",
                       }}
                     >
-                      {/* Index / play icon */}
+                      {/* Avatar */}
                       <div style={{
-                        width: 32, height: 32, borderRadius: 8, flexShrink: 0,
-                        background: isCurrent ? "hsl(var(--primary))" : "rgba(255,255,255,0.07)",
+                        width: 36, height: 36, borderRadius: 8, flexShrink: 0,
+                        background: isCurrent ? "hsl(var(--primary))" : "rgba(255,255,255,0.08)",
                         display: "flex", alignItems: "center", justifyContent: "center",
-                        fontSize: 12, fontWeight: 700,
-                        color: isCurrent ? "white" : "rgba(255,255,255,0.45)",
+                        fontSize: 14, fontWeight: 700,
+                        color: isCurrent ? "white" : "rgba(255,255,255,0.5)",
+                        overflow: "hidden",
                       }}>
-                        {isCurrent
-                          ? isBuffering && !error
-                            ? <Loader2 style={{ width: 14, height: 14, animation: "spin 1s linear infinite" }} />
-                            : <Play style={{ width: 13, height: 13, marginLeft: 1 }} />
-                          : idx + 1}
+                        {m.posterUrl
+                          ? <img src={m.posterUrl} alt="" style={{ width: "100%", height: "100%", objectFit: "cover" }} />
+                          : isCurrent
+                            ? isBuffering && !error
+                              ? <Loader2 style={{ width: 14, height: 14, animation: "spin 1s linear infinite" }} />
+                              : <Play style={{ width: 13, height: 13, marginLeft: 1 }} />
+                            : initial}
                       </div>
-
                       {/* Name */}
                       <div style={{ flex: 1, minWidth: 0 }}>
                         <div style={{
                           fontSize: 13, fontWeight: isCurrent ? 700 : 400,
                           overflow: "hidden", whiteSpace: "nowrap", textOverflow: "ellipsis",
-                          color: isCurrent ? "white" : "rgba(255,255,255,0.75)",
+                          color: isCurrent ? "white" : "rgba(255,255,255,0.8)",
                         }}>
-                          {item.name}
+                          {m.name}
                         </div>
                         {isCurrent && (
                           <div style={{ fontSize: 9, color: "hsl(var(--primary))", fontWeight: 700, marginTop: 2, letterSpacing: 0.5 }}>
@@ -1609,7 +1708,6 @@ export default function PlayerPage() {
                           </div>
                         )}
                       </div>
-
                       {/* NOW badge */}
                       {isCurrent && (
                         <span style={{ fontSize: 8, fontWeight: 700, letterSpacing: 0.8, padding: "2px 7px", borderRadius: 999, background: "hsl(var(--primary))", color: "white", flexShrink: 0 }}>
