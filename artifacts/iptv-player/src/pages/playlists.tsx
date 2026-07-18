@@ -17,6 +17,7 @@ import {
   Pencil, ShieldCheck, FileText, Upload, Info, Tv, Film, Clapperboard,
 } from "lucide-react";
 import { useLocation } from "wouter";
+import { checkAccountStreams } from "@/lib/stream-check";
 import { Button } from "@/components/ui/button";
 import { useMobileHeaderAction } from "@/components/layout/mobile-header-action";
 import { Input } from "@/components/ui/input";
@@ -479,11 +480,13 @@ export default function PlaylistsPage() {
 
   const syncAccount = useSyncAccount({
     mutation: {
-      onSuccess: () => {
+      onSuccess: (_data: unknown, variables: { id: number }) => {
         toast({ title: "Sync successful", description: "Your playlist content has been updated." });
         setSyncingId(null);
         queryClient.invalidateQueries({ queryKey: getListAccountsQueryKey() });
         queryClient.invalidateQueries({ queryKey: getGetDashboardQueryKey() });
+        // Background stream health check — force=true so changed streams get re-probed
+        checkAccountStreams(variables.id, { force: true }).catch(() => {});
       },
       onError: (err: any) => {
         setSyncingId(null);
@@ -733,13 +736,19 @@ function AddAccountDialog({ open, onOpenChange }: { open: boolean, onOpenChange:
 
   const createAccount = useCreateAccount({
     mutation: {
-      onSuccess: () => {
+      onSuccess: (data: any) => {
         toast({ title: "Playlist added successfully", description: "Syncing content... this may take a few minutes." });
         queryClient.invalidateQueries({ queryKey: getListAccountsQueryKey() });
         queryClient.invalidateQueries({ queryKey: getGetDashboardQueryKey() });
         onOpenChange(false);
         setName(""); setUrl(""); setServerUrl(""); setUsername(""); setPassword("");
         setSelectedFile(null); setFileChannelCount(null); setFileError(null);
+        // Trigger background stream check after giving the server time to sync content
+        if (data?.id) {
+          setTimeout(() => {
+            checkAccountStreams(data.id, { force: false }).catch(() => {});
+          }, 8000);
+        }
       },
       onError: (err: any) => {
         toast({ title: "Failed to add playlist", description: err.error || "An error occurred", variant: "destructive" });

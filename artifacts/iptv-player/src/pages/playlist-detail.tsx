@@ -16,6 +16,7 @@ import {
   Youtube, MoreVertical,
 } from "lucide-react";
 import { detectUrlType, urlTypeLabel, urlTypeBadgeClass } from "@/lib/url-type";
+import { getStreamStatus, runStreamChecks, STREAM_CHECKS_UPDATED } from "@/lib/stream-check";
 import { ImageUrlOrUpload } from "@/components/image-url-or-upload";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -732,14 +733,6 @@ function CategoryBadges({ subtitle }: { subtitle?: string }) {
   );
 }
 
-// ── Stream status helpers (written by player on success/failure) ──────────────
-function getStreamStatus(itemType: "channel" | "movie" | "series", id: number): "ok" | "error" | "untested" {
-  if (itemType === "series") return "untested"; // series navigate to detail, not tracked
-  if (localStorage.getItem(`stream_ok_${itemType}_${id}`)) return "ok";
-  if (localStorage.getItem(`stream_err_${itemType}_${id}`)) return "error";
-  return "untested";
-}
-
 function ItemRow({
   id, name, subtitle, imageUrl, streamUrl, description, itemType, onEdit, onDelete, onPlay,
 }: {
@@ -751,11 +744,15 @@ function ItemRow({
 }) {
   const [status, setStatus] = useState<"ok" | "error" | "untested">(() => getStreamStatus(itemType, id));
 
-  // Refresh status when user returns to this page after playing
+  // Refresh status on window focus (after playing) AND when background checks update
   useEffect(() => {
-    const onFocus = () => setStatus(getStreamStatus(itemType, id));
-    window.addEventListener("focus", onFocus);
-    return () => window.removeEventListener("focus", onFocus);
+    const refresh = () => setStatus(getStreamStatus(itemType, id));
+    window.addEventListener("focus", refresh);
+    window.addEventListener(STREAM_CHECKS_UPDATED, refresh);
+    return () => {
+      window.removeEventListener("focus", refresh);
+      window.removeEventListener(STREAM_CHECKS_UPDATED, refresh);
+    };
   }, [itemType, id]);
 
   const hasUrl    = !!streamUrl;
@@ -871,6 +868,14 @@ function ChannelsTab({ accountId }: { accountId: number }) {
   const items = (data as any)?.items ?? [];
   const total = (data as any)?.total ?? 0;
 
+  // Background stream check for untested items whenever the list loads
+  useEffect(() => {
+    if (items.length > 0) {
+      runStreamChecks("channel", items, { force: false }).catch(() => {});
+    }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [data]);
+
   return (
     <div className="space-y-3">
       <div className="flex items-center gap-2">
@@ -953,6 +958,14 @@ function MoviesTab({ accountId }: { accountId: number }) {
 
   const items = (data as any)?.items ?? [];
   const total = (data as any)?.total ?? 0;
+
+  // Background stream check for untested items whenever the list loads
+  useEffect(() => {
+    if (items.length > 0) {
+      runStreamChecks("movie", items, { force: false }).catch(() => {});
+    }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [data]);
 
   return (
     <div className="space-y-3">
