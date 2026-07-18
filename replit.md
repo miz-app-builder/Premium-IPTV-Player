@@ -34,7 +34,7 @@ _Describe the high-level user-facing capabilities of this app once they exist._
 
 ## User preferences
 
-_Populate as you build — explicit user instructions worth remembering across sessions._
+- **সব কাজ mobile view-এর জন্য।** যতক্ষণ না user explicitly বলবে, সব UI/layout/feature কাজ mobile view মাথায় রেখে করতে হবে।
 
 ## Gotchas
 
