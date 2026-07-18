@@ -371,11 +371,63 @@ export default function PlayerPage() {
 
     if (Hls.isSupported() && (currentUrl.includes(".m3u8") || currentUrl.includes("/hls/"))) {
       const isVod = type !== "channel";
+
+      // ── VOD Manifest Patcher ─────────────────────────────────────────────────
+      // Many IPTV providers serve movie/episode streams as live-type HLS manifests
+      // (no EXT-X-ENDLIST tag). HLS.js then treats them as live, seeks to live edge,
+      // and reports only the rolling buffer window as duration (e.g. 81 seconds).
+      // Fix: wrap the default HLS.js loader to intercept playlist responses,
+      // detect live-type manifests, and inject EXT-X-ENDLIST so HLS.js treats
+      // the stream as proper VOD with full seeking and correct duration.
+      const makeVodPatchingLoader = () => {
+        // Hls.DefaultConfig.loader is the built-in XhrLoader — always defined.
+        // We wrap it rather than extending Hls.DefaultConfig.pLoader (which is
+        // undefined by default and causes a runtime crash).
+        const DefaultLoader = Hls.DefaultConfig.loader as any;
+        return class VodPatchingLoader {
+          private inner: any;
+          constructor(config: any) { this.inner = new DefaultLoader(config); }
+          get stats()   { return this.inner.stats; }
+          get context() { return this.inner.context; }
+          destroy() { this.inner.destroy(); }
+          abort()   { this.inner.abort(); }
+          load(context: any, hlsCfg: any, callbacks: any) {
+            if (context.type === "manifest" || context.type === "level") {
+              const origSuccess = callbacks.onSuccess;
+              callbacks.onSuccess = (response: any, stats: any, ctx: any, net: any) => {
+                const text: string = typeof response.data === "string" ? response.data : "";
+                if (
+                  text &&
+                  !text.includes("#EXT-X-ENDLIST") &&
+                  !text.includes("PLAYLIST-TYPE:VOD") &&
+                  !text.includes("PLAYLIST-TYPE:EVENT")
+                ) {
+                  // Sum all EXTINF durations to compute the real total duration
+                  const extinfs = Array.from(text.matchAll(/#EXTINF:([\d.]+)/g)) as RegExpMatchArray[];
+                  if (extinfs.length > 2) {
+                    const totalSecs = extinfs.reduce((s: number, m: RegExpMatchArray) => s + parseFloat(m[1] as string), 0);
+                    if (totalSecs > 60) {
+                      // Patch: append EXT-X-ENDLIST so HLS.js treats this as a finite VOD
+                      response.data = text.trimEnd() + "\n#EXT-X-ENDLIST\n";
+                      // Update player duration immediately from manifest fragment sum
+                      setDuration(totalSecs);
+                    }
+                  }
+                }
+                origSuccess(response, stats, ctx, net);
+              };
+            }
+            this.inner.load(context, hlsCfg, callbacks);
+          }
+        };
+      };
+
       hls = new Hls(isVod ? {
         // VOD config — force start from position 0, never seek to live edge
+        pLoader: makeVodPatchingLoader() as any,  // ← patches live-manifest VOD to real VOD
         enableWorker: true,
         lowLatencyMode: false,
-        startPosition: 0,          // ← critical: prevents HLS.js seeking to live edge on live-type manifests
+        startPosition: 0,          // ← prevents HLS.js seeking to live edge on live-type manifests
         backBufferLength: 60,
         maxBufferLength: 30,
         maxMaxBufferLength: 120,
@@ -411,6 +463,17 @@ export default function PlayerPage() {
         if (hls!.subtitleTracks.length > 0) {
           setHlsSubtitleTracks(hls!.subtitleTracks.map((t) => ({ id: t.id, name: t.name || `Sub ${t.id}` })));
           setSelectedSubtitle(-1);
+        }
+      });
+      // ── LEVEL_LOADED: update duration as HLS.js discovers segments ───────────
+      // For manifests where patcher already injected EXT-X-ENDLIST, HLS.js will
+      // now compute totalduration from all segments. Also catches multi-level manifests.
+      hls.on(Hls.Events.LEVEL_LOADED, (_, data) => {
+        if (isVod && data.details) {
+          const totalDur = data.details.totalduration;
+          if (totalDur && isFinite(totalDur) && totalDur > 60) {
+            setDuration(prev => Math.max(prev, totalDur));
+          }
         }
       });
       hls.on(Hls.Events.ERROR, (_, data) => {
