@@ -131,7 +131,12 @@ export default function PlayerPage() {
   const [currentChannelId, setCurrentChannelId] = useState<number | null>(itemId);
 
   // Derived URL type — selects renderer: YouTube iframe, HLS/native video, FTP info, web URL
-  const urlType = detectUrlType(currentUrl);
+  // forcePlayAsStream lets the user override "web" detection and attempt HLS/direct playback
+  const [forcePlayAsStream, setForcePlayAsStream] = useState(false);
+  const detectedUrlType = detectUrlType(currentUrl);
+  const urlType = (forcePlayAsStream && detectedUrlType === "web") ? "hls" : detectedUrlType;
+  // Reset stream-force when URL changes
+  useEffect(() => { setForcePlayAsStream(false); }, [currentUrl]);
   const youtubeId = urlType === "youtube" ? extractYouTubeId(currentUrl) : null;
 
   // ── Playlist ──────────────────────────────────────────────────────────────
@@ -1120,28 +1125,44 @@ export default function PlayerPage() {
     </div>
   ) : null;
 
-  // FTP / Web URL — can't play in browser; show copy + open options
-  const FtpWebOverlay = (urlType === "ftp" || urlType === "web") ? (
+  // FTP / Web URL — can't play directly; show copy + open options (+ Try as Stream for web)
+  const FtpWebOverlay = (detectedUrlType === "ftp" || (detectedUrlType === "web" && !forcePlayAsStream)) ? (
     <div style={{ position: "absolute", inset: 0, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", background: "rgba(0,0,0,0.92)", zIndex: 50 }}>
-      <div style={{ padding: 28, borderRadius: 16, background: "rgba(255,255,255,0.05)", border: "1px solid rgba(255,255,255,0.15)", textAlign: "center", maxWidth: 400, margin: "0 16px" }}>
-        <div style={{ fontSize: 12, fontWeight: 700, color: "rgba(255,255,255,0.45)", textTransform: "uppercase", letterSpacing: 1, marginBottom: 10 }}>
-          {urlType === "ftp" ? "FTP Link" : "Web URL"}
+      <div style={{ padding: 28, borderRadius: 16, background: "rgba(255,255,255,0.05)", border: "1px solid rgba(255,255,255,0.15)", textAlign: "center", maxWidth: 420, margin: "0 16px" }}>
+        {/* Icon */}
+        <div style={{ width: 48, height: 48, borderRadius: "50%", background: detectedUrlType === "ftp" ? "rgba(251,191,36,0.12)" : "rgba(168,85,247,0.12)", border: `1px solid ${detectedUrlType === "ftp" ? "rgba(251,191,36,0.3)" : "rgba(168,85,247,0.3)"}`, display: "flex", alignItems: "center", justifyContent: "center", margin: "0 auto 14px" }}>
+          <span style={{ fontSize: 22 }}>{detectedUrlType === "ftp" ? "📁" : "🌐"}</span>
         </div>
-        <p style={{ color: "#bbb", marginBottom: 16, fontSize: 11, wordBreak: "break-all", fontFamily: "monospace", lineHeight: 1.6, maxHeight: 60, overflow: "hidden" }}>{currentUrl}</p>
-        <p style={{ color: "rgba(255,255,255,0.35)", fontSize: 12, marginBottom: 20 }}>
-          {urlType === "ftp"
+        {/* Label */}
+        <div style={{ fontSize: 11, fontWeight: 700, color: detectedUrlType === "ftp" ? "rgba(251,191,36,0.7)" : "rgba(168,85,247,0.8)", textTransform: "uppercase", letterSpacing: 1.5, marginBottom: 8 }}>
+          {detectedUrlType === "ftp" ? "FTP Link" : "Web URL"}
+        </div>
+        {/* URL pill */}
+        <div style={{ background: "rgba(0,0,0,0.4)", border: "1px solid rgba(255,255,255,0.1)", borderRadius: 8, padding: "8px 12px", marginBottom: 14, overflow: "hidden" }}>
+          <p style={{ color: "#9ca3af", margin: 0, fontSize: 11, wordBreak: "break-all", fontFamily: "monospace", lineHeight: 1.5, display: "-webkit-box", WebkitLineClamp: 3, WebkitBoxOrient: "vertical", overflow: "hidden" }}>{currentUrl}</p>
+        </div>
+        {/* Description */}
+        <p style={{ color: "rgba(255,255,255,0.35)", fontSize: 12, marginBottom: 20, lineHeight: 1.5 }}>
+          {detectedUrlType === "ftp"
             ? "FTP links cannot play in a browser. Copy the URL to use in your FTP client."
-            : "This URL will open in an external browser tab."}
+            : "This looks like a web page URL. Open it in your browser, or try playing it as a stream."}
         </p>
-        <div style={{ display: "flex", gap: 12, justifyContent: "center", flexWrap: "wrap" }}>
+        {/* Buttons */}
+        <div style={{ display: "flex", gap: 10, justifyContent: "center", flexWrap: "wrap" }}>
           <button onClick={() => { navigator.clipboard?.writeText(currentUrl); toast({ title: "URL copied!" }); }}
-            style={{ display: "inline-flex", alignItems: "center", gap: 8, padding: "10px 20px", borderRadius: 10, background: "rgba(255,255,255,0.1)", border: "1px solid rgba(255,255,255,0.2)", color: "white", cursor: "pointer", fontSize: 14, fontWeight: 600 }}>
-            Copy URL
+            style={{ display: "inline-flex", alignItems: "center", gap: 7, padding: "9px 18px", borderRadius: 10, background: "rgba(255,255,255,0.08)", border: "1px solid rgba(255,255,255,0.18)", color: "white", cursor: "pointer", fontSize: 13, fontWeight: 600 }}>
+            📋 Copy URL
           </button>
           <button onClick={() => window.open(currentUrl, "_blank")}
-            style={{ display: "inline-flex", alignItems: "center", gap: 8, padding: "10px 20px", borderRadius: 10, background: "hsl(var(--primary))", border: "none", color: "white", cursor: "pointer", fontSize: 14, fontWeight: 600 }}>
-            Open in Browser
+            style={{ display: "inline-flex", alignItems: "center", gap: 7, padding: "9px 18px", borderRadius: 10, background: "rgba(255,255,255,0.08)", border: "1px solid rgba(255,255,255,0.18)", color: "white", cursor: "pointer", fontSize: 13, fontWeight: 600 }}>
+            🔗 Open in Browser
           </button>
+          {detectedUrlType === "web" && (
+            <button onClick={() => setForcePlayAsStream(true)}
+              style={{ display: "inline-flex", alignItems: "center", gap: 7, padding: "9px 18px", borderRadius: 10, background: "hsl(var(--primary))", border: "none", color: "white", cursor: "pointer", fontSize: 13, fontWeight: 600 }}>
+              ▶ Try as Stream
+            </button>
+          )}
         </div>
       </div>
     </div>

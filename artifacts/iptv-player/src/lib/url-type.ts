@@ -34,6 +34,17 @@ export function extractYouTubeId(url: string): string | null {
 
 const DIRECT_VIDEO_EXTS = [".mp4", ".mkv", ".avi", ".webm", ".ts", ".mov", ".flv", ".wmv", ".m4v", ".ogv"];
 
+// Patterns that strongly suggest an HLS/streaming endpoint even without a .m3u8 extension.
+// e.g. /watch/<long-token>  /stream/<id>  /live/<channel>  /playlist/<id>  /index.m3u8
+const STREAM_PATH_PATTERNS = [
+  /\/watch\/[a-zA-Z0-9_\-]{10,}/,   // /watch/<long token>
+  /\/stream\/[a-zA-Z0-9_\-]{4,}/,   // /stream/<id>
+  /\/live\/[a-zA-Z0-9_\-]{4,}/,     // /live/<channel>
+  /\/playlist\/[a-zA-Z0-9_\-]{4,}/, // /playlist/<id>
+  /\/hls\//,                          // /hls/ path segment
+  /\/manifest\b/,                     // /manifest endpoint
+];
+
 export function detectUrlType(url: string): UrlType {
   if (!url || !url.trim()) return "unknown";
   const lower = url.toLowerCase().split("?")[0]; // strip query string for ext checks
@@ -42,7 +53,14 @@ export function detectUrlType(url: string): UrlType {
   if (lower.startsWith("ftp://")) return "ftp";
   if (lower.includes(".m3u8") || lower.includes("/hls/")) return "hls";
   if (DIRECT_VIDEO_EXTS.some((ext) => lower.endsWith(ext))) return "direct-video";
-  if (lower.startsWith("http://") || lower.startsWith("https://")) return "web";
+  if (lower.startsWith("http://") || lower.startsWith("https://")) {
+    // Check for streaming path patterns — classify as HLS to attempt playback
+    try {
+      const pathname = new URL(url).pathname;
+      if (STREAM_PATH_PATTERNS.some((re) => re.test(pathname))) return "hls";
+    } catch { /* ignore */ }
+    return "web";
+  }
   return "unknown";
 }
 
