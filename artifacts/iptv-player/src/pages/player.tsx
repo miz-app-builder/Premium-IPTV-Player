@@ -1544,8 +1544,8 @@ export default function PlayerPage() {
           borderTop: "1px solid rgba(255,255,255,0.07)",
         }}>
 
-          {/* ── Series list panel (episode player) ──────────────────────────── */}
-          {type === "episode" && (
+          {/* ── Series list panel (episode player OR series-sourced movie) ──── */}
+          {(type === "episode" || (type === "movie" && fromPage === "/series")) && (
             <div style={{ flex: 1, display: "flex", flexDirection: "column", overflow: "hidden" }}>
               {/* Header */}
               <div style={{
@@ -1626,8 +1626,8 @@ export default function PlayerPage() {
             </div>
           )}
 
-          {/* ── Movies list panel (movie player) ─────────────────────────────── */}
-          {type === "movie" && (
+          {/* ── Movies list panel (movie player — not from series) ───────────── */}
+          {type === "movie" && fromPage !== "/series" && (
             <div style={{ flex: 1, display: "flex", flexDirection: "column", overflow: "hidden" }}>
               {/* Header */}
               <div style={{
