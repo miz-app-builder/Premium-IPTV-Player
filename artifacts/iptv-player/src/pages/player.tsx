@@ -133,10 +133,15 @@ export default function PlayerPage() {
   // Derived URL type — selects renderer: YouTube iframe, HLS/native video, FTP info, web URL
   // forcePlayAsStream lets the user override "web" detection and attempt HLS/direct playback
   const [forcePlayAsStream, setForcePlayAsStream] = useState(false);
+  // hlsFallbackToWeb: set when HLS fails on a non-.m3u8 URL → fall back to web overlay instead of error
+  const [hlsFallbackToWeb, setHlsFallbackToWeb] = useState(false);
   const detectedUrlType = detectUrlType(currentUrl);
-  const urlType = (forcePlayAsStream && detectedUrlType === "web") ? "hls" : detectedUrlType;
-  // Reset stream-force when URL changes
-  useEffect(() => { setForcePlayAsStream(false); }, [currentUrl]);
+  const urlType = hlsFallbackToWeb
+    ? "web"
+    : (forcePlayAsStream && detectedUrlType === "web") ? "hls"
+    : detectedUrlType;
+  // Reset overrides when URL changes
+  useEffect(() => { setForcePlayAsStream(false); setHlsFallbackToWeb(false); }, [currentUrl]);
   const youtubeId = urlType === "youtube" ? extractYouTubeId(currentUrl) : null;
 
   // ── Playlist ──────────────────────────────────────────────────────────────
@@ -501,9 +506,16 @@ export default function PlayerPage() {
           else {
             hls?.destroy(); hls = null;
             hlsRef.current = null;
-            video.src = currentUrl; video.load();
-            video.addEventListener("loadedmetadata", tryPlay, { once: true });
-            video.addEventListener("error", () => setError("Failed to load stream."), { once: true });
+            // If URL isn't an explicit .m3u8, it was pattern-matched or force-played.
+            // Fall back to web overlay gracefully instead of showing a hard error.
+            const isExplicitHls = currentUrl.toLowerCase().includes(".m3u8");
+            if (!isExplicitHls) {
+              setHlsFallbackToWeb(true);
+            } else {
+              video.src = currentUrl; video.load();
+              video.addEventListener("loadedmetadata", tryPlay, { once: true });
+              video.addEventListener("error", () => setError("Failed to load stream."), { once: true });
+            }
           }
         }
       });
@@ -541,7 +553,17 @@ export default function PlayerPage() {
       bufferingTimeoutRef.current = setTimeout(() => setShowRetry(true), 15000);
     };
     const onPlaying   = () => { setIsBuffering(false); setShowRetry(false); setIsAutoplayBlocked(false); clearBuf(); };
-    const onError     = () => { setError("Failed to load media stream."); clearBuf(); };
+    const onError     = () => {
+      // If not an explicit .m3u8, the URL was pattern-matched or force-tried.
+      // Fall back to web overlay instead of hard error so user gets options.
+      const isExplicitHls = currentUrlRef.current.toLowerCase().includes(".m3u8");
+      if (!isExplicitHls && detectedUrlType !== "direct-video") {
+        setHlsFallbackToWeb(true);
+      } else {
+        setError("Failed to load media stream.");
+      }
+      clearBuf();
+    };
     const onEnterPiP  = () => setIsPiP(true);
     const onLeavePiP  = () => setIsPiP(false);
 
@@ -1126,7 +1148,7 @@ export default function PlayerPage() {
   ) : null;
 
   // FTP / Web URL — can't play directly; show copy + open options (+ Try as Stream for web)
-  const FtpWebOverlay = (detectedUrlType === "ftp" || (detectedUrlType === "web" && !forcePlayAsStream)) ? (
+  const FtpWebOverlay = (detectedUrlType === "ftp" || hlsFallbackToWeb || (detectedUrlType === "web" && !forcePlayAsStream)) ? (
     <div style={{ position: "absolute", inset: 0, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", background: "rgba(0,0,0,0.92)", zIndex: 50 }}>
       <div style={{ padding: 28, borderRadius: 16, background: "rgba(255,255,255,0.05)", border: "1px solid rgba(255,255,255,0.15)", textAlign: "center", maxWidth: 420, margin: "0 16px" }}>
         {/* Icon */}
