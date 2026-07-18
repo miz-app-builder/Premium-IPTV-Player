@@ -1529,7 +1529,7 @@ export default function PlayerPage() {
           )}
         </div>
 
-        {/* ── Channel List panel ────────────────────────────── */}
+        {/* ── Bottom panel: Channel list (live) OR VOD playlist (movie/episode) ── */}
         <div style={{
           flex: 1,
           background: "#111",
@@ -1537,6 +1537,91 @@ export default function PlayerPage() {
           overflow: "hidden",
           borderTop: "1px solid rgba(255,255,255,0.07)",
         }}>
+
+          {/* ── VOD playlist panel (movies & episodes) ──────────────────────── */}
+          {(type === "movie" || type === "episode") && playlist && playlist.items.length > 0 && (
+            <div style={{ flex: 1, display: "flex", flexDirection: "column", overflow: "hidden" }}>
+              {/* Header */}
+              <div style={{
+                paddingLeft: safeSide, paddingRight: safeSide,
+                paddingTop: 10, paddingBottom: 10,
+                background: "#0d0d0d",
+                borderBottom: "1px solid rgba(255,255,255,0.06)",
+                flexShrink: 0,
+                display: "flex", alignItems: "center", gap: 8,
+              }}>
+                <span style={{ color: "rgba(255,255,255,0.9)", fontWeight: 700, fontSize: 13 }}>
+                  {type === "episode" ? "Episodes" : "Movies"}
+                </span>
+                <span style={{ fontSize: 11, color: "rgba(255,255,255,0.35)", background: "rgba(255,255,255,0.07)", borderRadius: 999, padding: "2px 8px" }}>
+                  {playlist.currentIndex + 1} / {playlist.items.length}
+                </span>
+              </div>
+
+              {/* Scrollable list */}
+              <div style={{ flex: 1, overflowY: "auto", paddingBottom: safeBottom }}>
+                {playlist.items.map((item, idx) => {
+                  const isCurrent = idx === playlist.currentIndex;
+                  return (
+                    <div
+                      key={item.id}
+                      onClick={() => !isCurrent && goToItem(item, idx)}
+                      role="button"
+                      tabIndex={0}
+                      onKeyDown={(e) => e.key === "Enter" && !isCurrent && goToItem(item, idx)}
+                      style={{
+                        width: "100%", display: "flex", alignItems: "center", gap: 10,
+                        padding: "10px 12px",
+                        background: isCurrent ? "rgba(225,29,72,0.12)" : "transparent",
+                        borderLeft: isCurrent ? "3px solid hsl(var(--primary))" : "3px solid transparent",
+                        borderBottom: "1px solid rgba(255,255,255,0.04)",
+                        cursor: isCurrent ? "default" : "pointer",
+                        transition: "background 0.15s", outline: "none",
+                      }}
+                    >
+                      {/* Index / play icon */}
+                      <div style={{
+                        width: 32, height: 32, borderRadius: 8, flexShrink: 0,
+                        background: isCurrent ? "hsl(var(--primary))" : "rgba(255,255,255,0.07)",
+                        display: "flex", alignItems: "center", justifyContent: "center",
+                        fontSize: 12, fontWeight: 700,
+                        color: isCurrent ? "white" : "rgba(255,255,255,0.45)",
+                      }}>
+                        {isCurrent
+                          ? isBuffering && !error
+                            ? <Loader2 style={{ width: 14, height: 14, animation: "spin 1s linear infinite" }} />
+                            : <Play style={{ width: 13, height: 13, marginLeft: 1 }} />
+                          : idx + 1}
+                      </div>
+
+                      {/* Name */}
+                      <div style={{ flex: 1, minWidth: 0 }}>
+                        <div style={{
+                          fontSize: 13, fontWeight: isCurrent ? 700 : 400,
+                          overflow: "hidden", whiteSpace: "nowrap", textOverflow: "ellipsis",
+                          color: isCurrent ? "white" : "rgba(255,255,255,0.75)",
+                        }}>
+                          {item.name}
+                        </div>
+                        {isCurrent && (
+                          <div style={{ fontSize: 9, color: "hsl(var(--primary))", fontWeight: 700, marginTop: 2, letterSpacing: 0.5 }}>
+                            NOW PLAYING
+                          </div>
+                        )}
+                      </div>
+
+                      {/* NOW badge */}
+                      {isCurrent && (
+                        <span style={{ fontSize: 8, fontWeight: 700, letterSpacing: 0.8, padding: "2px 7px", borderRadius: 999, background: "hsl(var(--primary))", color: "white", flexShrink: 0 }}>
+                          NOW
+                        </span>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
 
           {/* ── Channel list — full API data with infinite scroll ──────────── */}
           {type === "channel" && (
