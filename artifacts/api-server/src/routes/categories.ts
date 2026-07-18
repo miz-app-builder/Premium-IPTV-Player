@@ -14,6 +14,7 @@ const DEFAULT_CATEGORIES = [
   { name: "Kids",          type: "channel", color: "#f59e0b", isDefault: 1 },
   { name: "Documentary",   type: "channel", color: "#10b981", isDefault: 1 },
   { name: "Music",         type: "channel", color: "#ec4899", isDefault: 1 },
+  { name: "Bangla",        type: "channel", color: "#22c55e", isDefault: 1 },
   // Movie / Series genres
   { name: "Action",        type: "movie",   color: "#ef4444", isDefault: 1 },
   { name: "Comedy",        type: "movie",   color: "#f59e0b", isDefault: 1 },
@@ -23,6 +24,7 @@ const DEFAULT_CATEGORIES = [
   { name: "Romance",       type: "movie",   color: "#ec4899", isDefault: 1 },
   { name: "Sci-Fi",        type: "movie",   color: "#06b6d4", isDefault: 1 },
   { name: "Animation",     type: "movie",   color: "#10b981", isDefault: 1 },
+  { name: "Bangla",        type: "movie",   color: "#22c55e", isDefault: 1 },
   // Series (same set, different type tag)
   { name: "Action",        type: "series",  color: "#ef4444", isDefault: 1 },
   { name: "Comedy",        type: "series",  color: "#f59e0b", isDefault: 1 },
@@ -30,6 +32,7 @@ const DEFAULT_CATEGORIES = [
   { name: "Thriller",      type: "series",  color: "#8b5cf6", isDefault: 1 },
   { name: "Sci-Fi",        type: "series",  color: "#06b6d4", isDefault: 1 },
   { name: "Animation",     type: "series",  color: "#10b981", isDefault: 1 },
+  { name: "Bangla",        type: "series",  color: "#22c55e", isDefault: 1 },
 ];
 
 let seeded = false;
