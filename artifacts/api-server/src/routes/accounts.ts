@@ -36,7 +36,40 @@ router.get("/accounts", async (req, res) => {
   const accounts = includeHidden
     ? await db.select().from(accountsTable).orderBy(accountsTable.createdAt)
     : await db.select().from(accountsTable).where(eq(accountsTable.isHidden, false)).orderBy(accountsTable.createdAt);
-  res.json(accounts.map(formatAccount));
+
+  if (accounts.length === 0) {
+    res.json([]);
+    return;
+  }
+
+  const accountIds = accounts.map((a) => a.id);
+
+  // Fetch live counts from the actual content tables
+  const [channelCounts, movieCounts, seriesCounts] = await Promise.all([
+    db.select({ accountId: channelsTable.accountId, count: sql<number>`count(*)` })
+      .from(channelsTable)
+      .where(sql`${channelsTable.accountId} IN (${sql.join(accountIds.map((id) => sql`${id}`), sql`, `)})`)
+      .groupBy(channelsTable.accountId),
+    db.select({ accountId: moviesTable.accountId, count: sql<number>`count(*)` })
+      .from(moviesTable)
+      .where(sql`${moviesTable.accountId} IN (${sql.join(accountIds.map((id) => sql`${id}`), sql`, `)})`)
+      .groupBy(moviesTable.accountId),
+    db.select({ accountId: seriesTable.accountId, count: sql<number>`count(*)` })
+      .from(seriesTable)
+      .where(sql`${seriesTable.accountId} IN (${sql.join(accountIds.map((id) => sql`${id}`), sql`, `)})`)
+      .groupBy(seriesTable.accountId),
+  ]);
+
+  const chMap = new Map(channelCounts.map((r) => [r.accountId, Number(r.count)]));
+  const mvMap = new Map(movieCounts.map((r) => [r.accountId, Number(r.count)]));
+  const srMap = new Map(seriesCounts.map((r) => [r.accountId, Number(r.count)]));
+
+  res.json(accounts.map((a) => ({
+    ...formatAccount(a),
+    channelCount: chMap.get(a.id) ?? 0,
+    movieCount:   mvMap.get(a.id) ?? 0,
+    seriesCount:  srMap.get(a.id) ?? 0,
+  })));
 });
 
 // POST /accounts
