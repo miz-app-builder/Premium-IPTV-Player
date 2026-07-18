@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo } from "react";
+import { useState, useEffect, useMemo, useRef } from "react";
 import { useParams, useSearch, useLocation } from "wouter";
 import { useQueryClient, useMutation, useQuery } from "@tanstack/react-query";
 import {
@@ -12,7 +12,7 @@ import {
 } from "@workspace/api-client-react";
 import {
   ArrowLeft, Search, Tv, Film, Clapperboard, Trash2,
-  ChevronDown, X, Play, Pencil,
+  ChevronDown, X, Play, Pencil, Plus, Tag,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -28,6 +28,9 @@ import {
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 type Tab = "channels" | "movies" | "series";
+type ItemType = "channel" | "movie" | "series";
+
+interface Category { id: number; name: string; type: string; color: string | null; isDefault: number; }
 
 interface Account {
   id: number;
@@ -139,23 +142,184 @@ function useDeleteSeries() {
 // ─── Edit Item Dialog ─────────────────────────────────────────────────────────
 interface EditItem { id: number; name: string; subtitle: string; }
 
+// Parse comma-separated category string → array of trimmed names
+function parseCats(raw: string): string[] {
+  return raw.split(",").map(s => s.trim()).filter(Boolean);
+}
+// Serialize array → comma-separated string
+function serializeCats(cats: string[]): string {
+  return cats.join(", ");
+}
+
+function CategoryPicker({
+  itemType,
+  selected,
+  onChange,
+}: {
+  itemType: ItemType;
+  selected: string[];
+  onChange: (cats: string[]) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const [customInput, setCustomInput] = useState("");
+  const dropdownRef = useRef<HTMLDivElement>(null);
+
+  // Fetch categories for this item type (also fetch "all" to include universal ones)
+  const { data: categories = [] } = useQuery<Category[]>({
+    queryKey: ["categories-picker", itemType],
+    queryFn: () =>
+      fetch(`/api/categories`).then(r => r.json()).then((all: Category[]) =>
+        all.filter(c => c.type === itemType || c.type === "all")
+      ),
+    staleTime: 30_000,
+  });
+
+  // Close dropdown when clicking outside
+  useEffect(() => {
+    if (!open) return;
+    const handler = (e: MouseEvent) => {
+      if (dropdownRef.current && !dropdownRef.current.contains(e.target as Node)) {
+        setOpen(false);
+      }
+    };
+    document.addEventListener("mousedown", handler);
+    return () => document.removeEventListener("mousedown", handler);
+  }, [open]);
+
+  const toggle = (name: string) => {
+    if (selected.includes(name)) {
+      onChange(selected.filter(s => s !== name));
+    } else {
+      onChange([...selected, name]);
+    }
+  };
+
+  const addCustom = () => {
+    const val = customInput.trim();
+    if (!val) return;
+    if (!selected.includes(val)) onChange([...selected, val]);
+    setCustomInput("");
+  };
+
+  return (
+    <div className="space-y-2" ref={dropdownRef}>
+      {/* Selected chips */}
+      <div
+        className={`min-h-[44px] flex flex-wrap gap-1.5 px-3 py-2 rounded-xl border bg-secondary/50 cursor-pointer transition-colors ${
+          open ? "border-primary/50 ring-2 ring-primary/20" : "border-border/50 hover:border-border"
+        }`}
+        onClick={() => setOpen(v => !v)}
+      >
+        {selected.length === 0 ? (
+          <span className="text-sm text-muted-foreground self-center flex items-center gap-1.5">
+            <Tag className="w-3.5 h-3.5" /> Select categories…
+          </span>
+        ) : (
+          selected.map(cat => {
+            const match = categories.find(c => c.name === cat);
+            return (
+              <span
+                key={cat}
+                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-semibold border"
+                style={
+                  match?.color
+                    ? { background: match.color + "22", borderColor: match.color + "55", color: match.color }
+                    : { background: "hsl(var(--secondary))", borderColor: "hsl(var(--border))", color: "hsl(var(--foreground))" }
+                }
+                onClick={e => { e.stopPropagation(); toggle(cat); }}
+              >
+                {cat}
+                <X className="w-2.5 h-2.5 cursor-pointer" />
+              </span>
+            );
+          })
+        )}
+        <ChevronDown className={`w-4 h-4 text-muted-foreground ml-auto self-center shrink-0 transition-transform duration-200 ${open ? "rotate-180" : ""}`} />
+      </div>
+
+      {/* Dropdown */}
+      {open && (
+        <div className="rounded-xl border border-border/70 bg-popover shadow-xl overflow-hidden z-50">
+          {/* Category list */}
+          <div className="max-h-48 overflow-y-auto p-1.5 space-y-0.5">
+            {categories.length === 0 ? (
+              <p className="text-xs text-muted-foreground text-center py-4">
+                No categories yet — add them in Settings
+              </p>
+            ) : (
+              categories.map(cat => {
+                const isSelected = selected.includes(cat.name);
+                return (
+                  <button
+                    key={cat.id}
+                    type="button"
+                    className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-sm transition-colors text-left ${
+                      isSelected
+                        ? "bg-primary/15 text-foreground"
+                        : "hover:bg-secondary/60 text-foreground"
+                    }`}
+                    onClick={() => toggle(cat.name)}
+                  >
+                    {/* Color dot */}
+                    <span
+                      className="w-2.5 h-2.5 rounded-full shrink-0"
+                      style={{ background: cat.color ?? "hsl(var(--muted-foreground))" }}
+                    />
+                    <span className="flex-1 truncate">{cat.name}</span>
+                    {isSelected && (
+                      <span className="w-4 h-4 rounded-full bg-primary flex items-center justify-center shrink-0">
+                        <svg className="w-2.5 h-2.5 text-primary-foreground" viewBox="0 0 10 8" fill="none">
+                          <path d="M1 4l3 3 5-6" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"/>
+                        </svg>
+                      </span>
+                    )}
+                  </button>
+                );
+              })
+            )}
+          </div>
+
+          {/* Custom input */}
+          <div className="border-t border-border/50 p-2 flex gap-2">
+            <Input
+              className="h-8 text-xs bg-secondary/50 flex-1"
+              placeholder="Custom name…"
+              value={customInput}
+              onChange={e => setCustomInput(e.target.value)}
+              onKeyDown={e => { if (e.key === "Enter") { e.preventDefault(); addCustom(); } }}
+            />
+            <Button type="button" size="sm" variant="outline" className="h-8 px-2" onClick={addCustom} disabled={!customInput.trim()}>
+              <Plus className="w-3.5 h-3.5" />
+            </Button>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
 function EditItemDialog({
-  open, onOpenChange, item, categoryLabel, onSave, isPending,
+  open, onOpenChange, item, categoryLabel, itemType, onSave, isPending,
 }: {
   open: boolean; onOpenChange: (o: boolean) => void;
-  item: EditItem | null; categoryLabel: string;
+  item: EditItem | null; categoryLabel: string; itemType: ItemType;
   onSave: (id: number, name: string, category: string) => void;
   isPending: boolean;
 }) {
   const [name, setName] = useState("");
-  const [category, setCategory] = useState("");
+  const [selectedCats, setSelectedCats] = useState<string[]>([]);
 
   useEffect(() => {
     if (open && item) {
       setName(item.name);
-      setCategory(item.subtitle);
+      setSelectedCats(parseCats(item.subtitle));
     }
   }, [open, item]);
+
+  const handleSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (item && name.trim()) onSave(item.id, name.trim(), serializeCats(selectedCats));
+  };
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -165,10 +329,7 @@ function EditItemDialog({
             <Pencil className="w-4 h-4 text-primary" /> Edit Item
           </DialogTitle>
         </DialogHeader>
-        <form
-          onSubmit={e => { e.preventDefault(); if (item && name.trim()) onSave(item.id, name.trim(), category.trim()); }}
-          className="space-y-4 mt-1"
-        >
+        <form onSubmit={handleSubmit} className="space-y-4 mt-1">
           <div className="space-y-2">
             <Label>Name</Label>
             <Input
@@ -181,11 +342,10 @@ function EditItemDialog({
           </div>
           <div className="space-y-2">
             <Label>{categoryLabel}</Label>
-            <Input
-              className="h-11 bg-secondary/50"
-              value={category}
-              onChange={e => setCategory(e.target.value)}
-              placeholder={`Enter ${categoryLabel.toLowerCase()}`}
+            <CategoryPicker
+              itemType={itemType}
+              selected={selectedCats}
+              onChange={setSelectedCats}
             />
           </div>
           <DialogFooter>
@@ -201,6 +361,24 @@ function EditItemDialog({
 }
 
 // ─── Item Row ─────────────────────────────────────────────────────────────────
+function CategoryBadges({ subtitle }: { subtitle?: string }) {
+  if (!subtitle) return null;
+  const cats = parseCats(subtitle);
+  if (cats.length === 0) return null;
+  return (
+    <div className="flex flex-wrap gap-1 mt-0.5">
+      {cats.map(cat => (
+        <span
+          key={cat}
+          className="inline-block px-1.5 py-px rounded-full text-[10px] font-semibold bg-secondary/70 text-muted-foreground border border-border/40 leading-tight"
+        >
+          {cat}
+        </span>
+      ))}
+    </div>
+  );
+}
+
 function ItemRow({
   id, name, subtitle, imageUrl, onEdit, onDelete, onPlay,
 }: {
@@ -223,7 +401,7 @@ function ItemRow({
       {/* Text */}
       <div className="flex-1 min-w-0">
         <p className="text-sm font-medium text-foreground truncate leading-tight">{name}</p>
-        {subtitle && <p className="text-xs text-muted-foreground truncate mt-0.5">{subtitle}</p>}
+        <CategoryBadges subtitle={subtitle} />
       </div>
 
       {/* Actions */}
@@ -302,6 +480,7 @@ function ChannelsTab({ accountId }: { accountId: number }) {
         onOpenChange={o => { if (!o) setEditItem(null); }}
         item={editItem}
         categoryLabel="Group / Category"
+        itemType="channel"
         onSave={(id, name, category) => {
           editChannel.mutate({ id, name, groupTitle: category }, { onSuccess: () => setEditItem(null) });
         }}
@@ -362,6 +541,7 @@ function MoviesTab({ accountId }: { accountId: number }) {
         onOpenChange={o => { if (!o) setEditItem(null); }}
         item={editItem}
         categoryLabel="Category"
+        itemType="movie"
         onSave={(id, name, category) => {
           editMovie.mutate({ id, name, category }, { onSuccess: () => setEditItem(null) });
         }}
@@ -422,6 +602,7 @@ function SeriesTab({ accountId }: { accountId: number }) {
         onOpenChange={o => { if (!o) setEditItem(null); }}
         item={editItem}
         categoryLabel="Category"
+        itemType="series"
         onSave={(id, name, category) => {
           editSeries.mutate({ id, name, category }, { onSuccess: () => setEditItem(null) });
         }}
