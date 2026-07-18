@@ -514,7 +514,7 @@ export default function MoviesPage() {
                         currentIndex: displayedMovies.findIndex((m: any) => m.id === selectedMovie.id),
                       };
                       sessionStorage.setItem("vodPlaylist", JSON.stringify(playlist));
-                      navigate(`/player?url=${encodeURIComponent(selectedMovie.streamUrl)}&title=${encodeURIComponent(selectedMovie.name)}&type=movie&from=/movies`);
+                      navigate(`/player?url=${encodeURIComponent(selectedMovie.streamUrl)}&title=${encodeURIComponent(selectedMovie.name)}&type=movie&id=${selectedMovie.id}&resume=${selectedMovie.progressSeconds ?? 0}&from=/movies`);
                     });
                   }}>
                     <Play className="w-5 h-5 mr-2 fill-current" />

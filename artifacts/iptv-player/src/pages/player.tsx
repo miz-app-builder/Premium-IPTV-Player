@@ -67,12 +67,14 @@ export default function PlayerPage() {
   const { setMiniPlayer } = useMiniPlayer();
 
   const searchParams = new URLSearchParams(window.location.search);
-  const initUrl   = searchParams.get("url") || "";
-  const initTitle = searchParams.get("title") || "Unknown Content";
-  const type      = (searchParams.get("type") as "channel" | "movie" | "episode") || "movie";
-  const itemIdStr = searchParams.get("id");
-  const itemId    = itemIdStr ? parseInt(itemIdStr) : null;
-  const fromPage  = searchParams.get("from") || (type === "channel" ? "/live" : "/");
+  const initUrl    = searchParams.get("url") || "";
+  const initTitle  = searchParams.get("title") || "Unknown Content";
+  const type       = (searchParams.get("type") as "channel" | "movie" | "episode") || "movie";
+  const itemIdStr  = searchParams.get("id");
+  const itemId     = itemIdStr ? parseInt(itemIdStr) : null;
+  const fromPage   = searchParams.get("from") || (type === "channel" ? "/live" : "/");
+  const resumeStr  = searchParams.get("resume");
+  const resumeSecs = resumeStr ? parseFloat(resumeStr) : 0;
 
   const { skipSeconds } = useSkipDuration();
   const { checkLock, LockDialog } = useLockGate();
@@ -364,15 +366,33 @@ export default function PlayerPage() {
     };
 
     if (Hls.isSupported() && (currentUrl.includes(".m3u8") || currentUrl.includes("/hls/"))) {
-      hls = new Hls({
-        enableWorker: true, lowLatencyMode: true,
-        backBufferLength: 30, maxBufferLength: 20, maxMaxBufferLength: 40,
+      const isVod = type !== "channel";
+      hls = new Hls(isVod ? {
+        // VOD config — no low-latency tricks, let the stream play from position 0
+        enableWorker: true,
+        lowLatencyMode: false,
+        backBufferLength: 60,
+        maxBufferLength: 30,
+        maxMaxBufferLength: 120,
+        maxBufferSize: 40 * 1000 * 1000,
+        fragLoadingMaxRetry: 4, manifestLoadingMaxRetry: 3, levelLoadingMaxRetry: 3,
+      } : {
+        // Live config — low latency for channel streams
+        enableWorker: true,
+        lowLatencyMode: true,
+        backBufferLength: 30,
+        maxBufferLength: 20,
+        maxMaxBufferLength: 40,
         maxBufferSize: 20 * 1000 * 1000,
         fragLoadingMaxRetry: 4, manifestLoadingMaxRetry: 3, levelLoadingMaxRetry: 3,
       });
       hls.loadSource(currentUrl);
       hls.attachMedia(video);
       hls.on(Hls.Events.MANIFEST_PARSED, (_evt, data) => {
+        // For VOD: seek to saved resume position before playing
+        if (isVod && resumeSecs > 5) {
+          video.currentTime = resumeSecs;
+        }
         tryPlay();
         // Populate quality levels
         setHlsLevels(hls!.levels.map((lvl, i) => ({ height: lvl.height, index: i })));
@@ -404,7 +424,10 @@ export default function PlayerPage() {
     } else if (video.canPlayType("application/vnd.apple.mpegurl") || currentUrl.includes(".mp4") || currentUrl.includes(".mkv")) {
       hlsRef.current = null;
       video.src = currentUrl; video.load();
-      video.addEventListener("loadedmetadata", tryPlay, { once: true });
+      video.addEventListener("loadedmetadata", () => {
+        if (type !== "channel" && resumeSecs > 5) video.currentTime = resumeSecs;
+        tryPlay();
+      }, { once: true });
     } else {
       setError("Video format not supported in this browser.");
     }
@@ -462,7 +485,9 @@ export default function PlayerPage() {
     return () => document.removeEventListener("fullscreenchange", onChange);
   }, []);
 
-  const isLive = type === "channel" || duration === Infinity || isNaN(duration) || duration === 0;
+  // type is the authoritative source: channels are live, movies/episodes are VOD.
+  // Fallback to duration check only when type is ambiguous.
+  const isLive = type === "channel" || (type !== "movie" && type !== "episode" && (duration === Infinity || isNaN(duration) || duration === 0));
 
   // ── Keep isPlayingRef in sync so timer callbacks always read the latest value ─
   useEffect(() => { isPlayingRef.current = isPlaying; }, [isPlaying]);

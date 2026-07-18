@@ -616,7 +616,7 @@ function SeriesDetailSheet({ id, open, onOpenChange, onToggleFavorite }: any) {
                               };
                               sessionStorage.setItem("vodPlaylist", JSON.stringify(playlist));
                               const title = `${series.name} - ${episode.name || `Episode ${episode.episodeNum}`}`;
-                              navigate(`/player?url=${encodeURIComponent(episode.streamUrl)}&title=${encodeURIComponent(title)}&type=episode&from=/series`);
+                              navigate(`/player?url=${encodeURIComponent(episode.streamUrl)}&title=${encodeURIComponent(title)}&type=episode&id=${episode.id}&resume=${episode.progressSeconds ?? 0}&from=/series`);
                             });
                           }}
                         >
