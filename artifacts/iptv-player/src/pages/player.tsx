@@ -133,6 +133,8 @@ export default function PlayerPage() {
   // Derived URL type — selects renderer: YouTube iframe, HLS/native video, FTP info, web URL
   // forcePlayAsStream lets the user override "web" detection and attempt HLS/direct playback
   const [forcePlayAsStream, setForcePlayAsStream] = useState(false);
+  // showIframeEmbed: show the web URL inside a fullscreen iframe within the player
+  const [showIframeEmbed, setShowIframeEmbed] = useState(false);
   // hlsFallbackToWeb: set when HLS fails on a non-.m3u8 URL → fall back to web overlay instead of error
   const [hlsFallbackToWeb, setHlsFallbackToWeb] = useState(false);
   const detectedUrlType = detectUrlType(currentUrl);
@@ -141,7 +143,7 @@ export default function PlayerPage() {
     : (forcePlayAsStream && detectedUrlType === "web") ? "hls"
     : detectedUrlType;
   // Reset overrides when URL changes
-  useEffect(() => { setForcePlayAsStream(false); setHlsFallbackToWeb(false); }, [currentUrl]);
+  useEffect(() => { setForcePlayAsStream(false); setHlsFallbackToWeb(false); setShowIframeEmbed(false); }, [currentUrl]);
   const youtubeId = urlType === "youtube" ? extractYouTubeId(currentUrl) : null;
 
   // ── Playlist ──────────────────────────────────────────────────────────────
@@ -1179,14 +1181,53 @@ export default function PlayerPage() {
             style={{ display: "inline-flex", alignItems: "center", gap: 7, padding: "9px 18px", borderRadius: 10, background: "rgba(255,255,255,0.08)", border: "1px solid rgba(255,255,255,0.18)", color: "white", cursor: "pointer", fontSize: 13, fontWeight: 600 }}>
             🔗 Open in Browser
           </button>
-          {detectedUrlType === "web" && (
-            <button onClick={() => setForcePlayAsStream(true)}
-              style={{ display: "inline-flex", alignItems: "center", gap: 7, padding: "9px 18px", borderRadius: 10, background: "hsl(var(--primary))", border: "none", color: "white", cursor: "pointer", fontSize: 13, fontWeight: 600 }}>
-              ▶ Try as Stream
-            </button>
+          {(detectedUrlType === "web" || hlsFallbackToWeb) && (
+            <>
+              <button onClick={() => setShowIframeEmbed(true)}
+                style={{ display: "inline-flex", alignItems: "center", gap: 7, padding: "9px 18px", borderRadius: 10, background: "hsl(var(--primary))", border: "none", color: "white", cursor: "pointer", fontSize: 13, fontWeight: 600 }}>
+                📺 Watch in App
+              </button>
+              <button onClick={() => { setHlsFallbackToWeb(false); setForcePlayAsStream(true); }}
+                style={{ display: "inline-flex", alignItems: "center", gap: 7, padding: "9px 18px", borderRadius: 10, background: "rgba(255,255,255,0.08)", border: "1px solid rgba(255,255,255,0.18)", color: "white", cursor: "pointer", fontSize: 13, fontWeight: 600 }}>
+                ▶ Try as Stream
+              </button>
+            </>
           )}
         </div>
       </div>
+    </div>
+  ) : null;
+
+  // Iframe embed overlay — shows when user clicks "Watch in App"
+  const IframeEmbedOverlay = showIframeEmbed ? (
+    <div style={{ position: "absolute", inset: 0, zIndex: 60, background: "#000", display: "flex", flexDirection: "column" }}>
+      {/* Top bar */}
+      <div style={{ display: "flex", alignItems: "center", gap: 10, padding: "8px 12px", background: "rgba(0,0,0,0.8)", borderBottom: "1px solid rgba(255,255,255,0.1)", flexShrink: 0 }}>
+        <button
+          onClick={() => setShowIframeEmbed(false)}
+          style={{ display: "inline-flex", alignItems: "center", gap: 6, padding: "6px 12px", borderRadius: 8, background: "rgba(255,255,255,0.1)", border: "1px solid rgba(255,255,255,0.2)", color: "white", cursor: "pointer", fontSize: 12, fontWeight: 600 }}
+        >
+          <ArrowLeft style={{ width: 13, height: 13 }} /> Back
+        </button>
+        <span style={{ fontSize: 13, color: "rgba(255,255,255,0.6)", fontWeight: 600, flex: 1, overflow: "hidden", whiteSpace: "nowrap", textOverflow: "ellipsis" }}>
+          {currentTitle}
+        </span>
+        <button
+          onClick={() => window.open(currentUrl, "_blank")}
+          style={{ display: "inline-flex", alignItems: "center", gap: 6, padding: "6px 12px", borderRadius: 8, background: "rgba(255,255,255,0.08)", border: "1px solid rgba(255,255,255,0.15)", color: "rgba(255,255,255,0.7)", cursor: "pointer", fontSize: 11 }}
+        >
+          🔗 Open in Browser
+        </button>
+      </div>
+      {/* iframe */}
+      <iframe
+        src={currentUrl}
+        style={{ flex: 1, border: "none", width: "100%", background: "#000" }}
+        allow="autoplay; fullscreen; picture-in-picture; encrypted-media"
+        allowFullScreen
+        referrerPolicy="no-referrer-when-downgrade"
+        title={currentTitle}
+      />
     </div>
   ) : null;
 
@@ -1352,6 +1393,7 @@ export default function PlayerPage() {
           {SkipFlashOverlay}
           {SeekHintOverlay}
           {FtpWebOverlay}
+          {IframeEmbedOverlay}
           {urlType !== "youtube" && BufferingOverlay}
           {urlType !== "youtube" && AutoplayOverlay}
           {ErrorOverlay}
@@ -1826,6 +1868,7 @@ export default function PlayerPage() {
       )}
 
       {FtpWebOverlay}
+      {IframeEmbedOverlay}
 
       {SkipFlashOverlay}
       {SeekHintOverlay}
