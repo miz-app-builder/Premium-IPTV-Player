@@ -1672,7 +1672,11 @@ export default function PlayerPage() {
                 } : {}),
               }}>
                 {allSeriesList.map((s: any) => {
-                  const isCurrent = playlist?.items?.some((it) => it.name.startsWith(s.name));
+                  // Direct series play: type=movie, id=series.id
+                  // Episode play: playlist items named "<seriesName> - Episode X"
+                  const isCurrent =
+                    (type === "movie" && fromPage === "/series" && s.id === itemId) ||
+                    (!!playlist?.items?.some((it) => it.name.startsWith(s.name + " -") || it.name === s.name));
                   const initial = s.name.charAt(0).toUpperCase();
                   const onClick = () => navigate("/series");
 
