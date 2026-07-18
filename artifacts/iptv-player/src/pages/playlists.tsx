@@ -584,10 +584,11 @@ export default function PlaylistsPage() {
             ))}
             <button
               onClick={() => setIsAddOpen(true)}
-              className="shrink-0 ml-1 pl-2 border-l border-border/40 flex items-center justify-center w-7 h-7 rounded-lg bg-primary text-primary-foreground shadow-[0_0_10px_rgba(225,29,72,0.4)] active:scale-95 transition-transform"
+              className="shrink-0 ml-1 pl-2 border-l border-border/40 flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-primary/90 hover:bg-primary text-primary-foreground text-[11px] font-bold tracking-wide shadow-[0_0_12px_rgba(225,29,72,0.35)] hover:shadow-[0_0_18px_rgba(225,29,72,0.55)] active:scale-95 transition-all duration-150"
               aria-label="Add Playlist"
             >
-              <Plus className="w-3.5 h-3.5" />
+              <Plus className="w-3 h-3" />
+              <span className="hidden sm:inline">Add</span>
             </button>
           </div>
         );
