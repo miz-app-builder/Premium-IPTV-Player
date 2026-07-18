@@ -440,17 +440,8 @@ export default function PlaylistsPage() {
   const { setAction, clearAction } = useMobileHeaderAction();
 
   useEffect(() => {
-    setAction(
-      <button
-        onClick={() => setIsAddOpen(true)}
-        className="w-8 h-8 rounded-full bg-primary flex items-center justify-center shadow-[0_0_12px_rgba(225,29,72,0.4)] active:scale-95 transition-transform"
-        aria-label="Add Playlist"
-      >
-        <Plus className="w-4 h-4 text-primary-foreground" />
-      </button>
-    );
     return () => clearAction();
-  }, [setAction, clearAction]);
+  }, [clearAction]);
 
   const queryClient = useQueryClient();
   const { toast } = useToast();
@@ -591,6 +582,13 @@ export default function PlaylistsPage() {
                 <span className="text-[10px] text-muted-foreground hidden sm:inline">{s.label}</span>
               </div>
             ))}
+            <button
+              onClick={() => setIsAddOpen(true)}
+              className="shrink-0 ml-1 pl-2 border-l border-border/40 flex items-center justify-center w-7 h-7 rounded-lg bg-primary text-primary-foreground shadow-[0_0_10px_rgba(225,29,72,0.4)] active:scale-95 transition-transform"
+              aria-label="Add Playlist"
+            >
+              <Plus className="w-3.5 h-3.5" />
+            </button>
           </div>
         );
       })()}
