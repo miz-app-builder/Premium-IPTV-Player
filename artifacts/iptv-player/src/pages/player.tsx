@@ -222,6 +222,7 @@ export default function PlayerPage() {
   const [srSearch,     setSrSearch]     = useState("");
   const [srSearchOpen, setSrSearchOpen] = useState(false);
   const [srView,       setSrView]       = useState<"list" | "grid">("list");
+  const [srFavOnly,    setSrFavOnly]    = useState(false);
 
   // Debounce channel search
   useEffect(() => {
@@ -283,8 +284,9 @@ export default function PlayerPage() {
   const rawSeriesList: any[] = (seriesListData as any)?.items ?? [];
   const allMoviesList: any[] = (moviesListData as any)?.items ?? [];
 
-  // Apply series category filter + search client-side
+  // Apply series category / favorites / search filter client-side
   const allSeriesList = rawSeriesList.filter((s: any) => {
+    if (srFavOnly && !s.isFavorite) return false;
     if (srCategory && s.category !== srCategory) return false;
     if (srSearch && !s.name.toLowerCase().includes(srSearch.toLowerCase())) return false;
     return true;
@@ -1592,6 +1594,15 @@ export default function PlayerPage() {
                     </select>
                     <ChevronDown style={{ position: "absolute", right: 8, top: "50%", transform: "translateY(-50%)", width: 14, height: 14, pointerEvents: "none", color: "rgba(255,255,255,0.4)" }} />
                   </div>
+
+                  {/* Favorites */}
+                  <button
+                    onClick={() => { setSrFavOnly(p => !p); setSrCategory(undefined); }}
+                    style={{ width: 38, height: 38, borderRadius: 10, border: "1px solid rgba(255,255,255,0.12)", background: srFavOnly ? "hsl(var(--primary))" : "rgba(255,255,255,0.07)", color: srFavOnly ? "white" : "rgba(255,255,255,0.6)", display: "flex", alignItems: "center", justifyContent: "center", cursor: "pointer", flexShrink: 0 }}
+                    title="Favorites"
+                  >
+                    <Heart style={{ width: 15, height: 15, fill: srFavOnly ? "currentColor" : "none" }} />
+                  </button>
 
                   {/* Search toggle */}
                   <button
