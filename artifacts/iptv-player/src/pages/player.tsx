@@ -1742,13 +1742,21 @@ export default function PlayerPage() {
                           {s.name}
                         </div>
                         <div style={{ display: "flex", alignItems: "center", gap: 4, marginTop: 2 }}>
-                          <span style={{ display: "inline-flex", alignItems: "center", gap: 2, fontSize: 8, fontWeight: 700, color: "#f87171", letterSpacing: 0.6, flexShrink: 0 }}>
-                            <Radio style={{ width: 7, height: 7 }} /> SERIES
-                          </span>
-                          {s.category && (
-                            <span style={{ fontSize: 9, color: "rgba(255,255,255,0.38)", overflow: "hidden", whiteSpace: "nowrap", textOverflow: "ellipsis" }}>
-                              {s.category}
+                          {isCurrent ? (
+                            <span style={{ fontSize: 9, fontWeight: 700, color: "hsl(var(--primary))", letterSpacing: 0.5 }}>
+                              NOW PLAYING
                             </span>
+                          ) : (
+                            <>
+                              <span style={{ display: "inline-flex", alignItems: "center", gap: 2, fontSize: 8, fontWeight: 700, color: "#f87171", letterSpacing: 0.6, flexShrink: 0 }}>
+                                <Radio style={{ width: 7, height: 7 }} /> SERIES
+                              </span>
+                              {s.category && (
+                                <span style={{ fontSize: 9, color: "rgba(255,255,255,0.38)", overflow: "hidden", whiteSpace: "nowrap", textOverflow: "ellipsis" }}>
+                                  {s.category}
+                                </span>
+                              )}
+                            </>
                           )}
                         </div>
                       </div>
