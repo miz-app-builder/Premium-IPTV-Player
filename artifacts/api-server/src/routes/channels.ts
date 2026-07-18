@@ -164,14 +164,15 @@ router.post("/channels", async (req, res) => {
   res.status(201).json(formatChannel(ch));
 });
 
-// PATCH /channels/:id — update name / groupTitle
+// PATCH /channels/:id — update name / groupTitle / streamUrl
 router.patch("/channels/:id", async (req, res) => {
   const id = Number(req.params.id);
   if (isNaN(id)) { res.status(400).json({ error: "Invalid id" }); return; }
-  const { name, groupTitle } = req.body as Record<string, unknown>;
+  const { name, groupTitle, streamUrl } = req.body as Record<string, unknown>;
   const updates: Partial<typeof channelsTable.$inferInsert> = {};
   if (typeof name === "string" && name.trim()) updates.name = name.trim();
   if (groupTitle !== undefined) updates.groupTitle = typeof groupTitle === "string" ? groupTitle : null;
+  if (typeof streamUrl === "string" && streamUrl.trim()) updates.streamUrl = streamUrl.trim();
   if (Object.keys(updates).length === 0) { res.status(400).json({ error: "No fields to update" }); return; }
   const [ch] = await db.update(channelsTable).set(updates).where(eq(channelsTable.id, id)).returning();
   if (!ch) { res.status(404).json({ error: "Not found" }); return; }

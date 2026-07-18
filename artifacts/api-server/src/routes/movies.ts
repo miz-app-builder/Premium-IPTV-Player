@@ -137,14 +137,15 @@ router.post("/movies", async (req, res) => {
   res.status(201).json(enriched);
 });
 
-// PATCH /movies/:id — update name / category
+// PATCH /movies/:id — update name / category / streamUrl
 router.patch("/movies/:id", async (req, res) => {
   const id = Number(req.params.id);
   if (isNaN(id)) { res.status(400).json({ error: "Invalid id" }); return; }
-  const { name, category } = req.body as Record<string, unknown>;
+  const { name, category, streamUrl } = req.body as Record<string, unknown>;
   const updates: Partial<typeof moviesTable.$inferInsert> = {};
   if (typeof name === "string" && name.trim()) updates.name = name.trim();
   if (category !== undefined) updates.category = typeof category === "string" ? category : null;
+  if (streamUrl !== undefined) updates.streamUrl = typeof streamUrl === "string" && streamUrl.trim() ? streamUrl.trim() : null;
   if (Object.keys(updates).length === 0) { res.status(400).json({ error: "No fields to update" }); return; }
   const [m] = await db.update(moviesTable).set(updates).where(eq(moviesTable.id, id)).returning();
   if (!m) { res.status(404).json({ error: "Not found" }); return; }
