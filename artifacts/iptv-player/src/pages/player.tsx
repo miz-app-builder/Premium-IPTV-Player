@@ -257,11 +257,26 @@ export default function PlayerPage() {
 
   // ── Movies panel filter state ─────────────────────────────────────────────
   const [mvCategory,   setMvCategory]   = useState<string | undefined>(undefined);
+  const [mvCatOpen,    setMvCatOpen]    = useState(false);
   const [mvSearch,     setMvSearch]     = useState("");
   const [mvDebSearch,  setMvDebSearch]  = useState("");
   const [mvSearchOpen, setMvSearchOpen] = useState(false);
   const [mvView,       setMvView]       = useState<"list" | "grid">("list");
   const [mvFavOnly,    setMvFavOnly]    = useState(false);
+  const mvCatRef = useRef<HTMLDivElement>(null);
+
+  // Close category dropdown on outside tap
+  useEffect(() => {
+    if (!mvCatOpen) return;
+    const handler = (e: MouseEvent | TouchEvent) => {
+      if (mvCatRef.current && !mvCatRef.current.contains(e.target as Node)) {
+        setMvCatOpen(false);
+      }
+    };
+    document.addEventListener("mousedown", handler);
+    document.addEventListener("touchstart", handler);
+    return () => { document.removeEventListener("mousedown", handler); document.removeEventListener("touchstart", handler); };
+  }, [mvCatOpen]);
 
   // Debounce channel search
   useEffect(() => {
@@ -1919,25 +1934,70 @@ export default function PlayerPage() {
               }}>
                 {/* Row 1: category dropdown + icons */}
                 <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-                  {/* Category dropdown */}
-                  <div style={{ position: "relative", flex: 1, minWidth: 0 }}>
-                    <select
-                      value={mvCategory ?? ""}
-                      onChange={(e) => { setMvCategory(e.target.value || undefined); setMvFavOnly(false); }}
+                  {/* Category dropdown — custom dark */}
+                  <div ref={mvCatRef} style={{ position: "relative", flex: 1, minWidth: 0 }}>
+                    {/* Trigger button */}
+                    <button
+                      onClick={() => setMvCatOpen(p => !p)}
                       style={{
                         width: "100%", height: 38, borderRadius: 10,
-                        border: "1px solid rgba(255,255,255,0.12)",
-                        background: "rgba(255,255,255,0.07)", color: "white",
+                        border: mvCatOpen ? "1px solid rgba(255,255,255,0.28)" : "1px solid rgba(255,255,255,0.12)",
+                        background: mvCatOpen ? "rgba(255,255,255,0.11)" : "rgba(255,255,255,0.07)",
+                        color: mvCategory ? "white" : "rgba(255,255,255,0.55)",
                         fontSize: 13, paddingLeft: 10, paddingRight: 28,
-                        appearance: "none", cursor: "pointer", outline: "none",
+                        display: "flex", alignItems: "center", cursor: "pointer",
+                        outline: "none", textAlign: "left",
                       }}
                     >
-                      <option value="">All Movies</option>
-                      {(mvCategories as any[])?.map((cat: any) => (
-                        <option key={cat.name} value={cat.name}>{cat.name || "Other"}</option>
-                      ))}
-                    </select>
-                    <ChevronDown style={{ position: "absolute", right: 8, top: "50%", transform: "translateY(-50%)", width: 14, height: 14, pointerEvents: "none", color: "rgba(255,255,255,0.4)" }} />
+                      <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", flex: 1 }}>
+                        {mvCategory ?? "All Movies"}
+                      </span>
+                    </button>
+                    <ChevronDown style={{
+                      position: "absolute", right: 8, top: "50%",
+                      transform: mvCatOpen ? "translateY(-50%) rotate(180deg)" : "translateY(-50%)",
+                      width: 14, height: 14, pointerEvents: "none",
+                      color: "rgba(255,255,255,0.4)", transition: "transform 0.2s",
+                    }} />
+                    {/* Dropdown list */}
+                    {mvCatOpen && (
+                      <div style={{
+                        position: "absolute", top: "calc(100% + 4px)", left: 0, right: 0,
+                        background: "#1c1c1e", border: "1px solid rgba(255,255,255,0.12)",
+                        borderRadius: 12, overflow: "hidden", overflowY: "auto",
+                        maxHeight: 260, zIndex: 120,
+                        boxShadow: "0 8px 32px rgba(0,0,0,0.6)",
+                      }}>
+                        <button
+                          onClick={() => { setMvCategory(undefined); setMvFavOnly(false); setMvCatOpen(false); }}
+                          style={{
+                            width: "100%", padding: "11px 14px", textAlign: "left",
+                            background: !mvCategory ? "rgba(225,29,72,0.18)" : "transparent",
+                            color: !mvCategory ? "#f43f5e" : "rgba(255,255,255,0.85)",
+                            fontSize: 13, fontWeight: !mvCategory ? 600 : 400,
+                            border: "none", borderBottom: "1px solid rgba(255,255,255,0.06)",
+                            cursor: "pointer", display: "block",
+                          }}
+                        >All Movies</button>
+                        {(mvCategories as any[])?.map((cat: any) => {
+                          const active = mvCategory === cat.name;
+                          return (
+                            <button
+                              key={cat.name}
+                              onClick={() => { setMvCategory(cat.name); setMvFavOnly(false); setMvCatOpen(false); }}
+                              style={{
+                                width: "100%", padding: "11px 14px", textAlign: "left",
+                                background: active ? "rgba(225,29,72,0.18)" : "transparent",
+                                color: active ? "#f43f5e" : "rgba(255,255,255,0.85)",
+                                fontSize: 13, fontWeight: active ? 600 : 400,
+                                border: "none", borderBottom: "1px solid rgba(255,255,255,0.04)",
+                                cursor: "pointer", display: "block",
+                              }}
+                            >{cat.name || "Other"}</button>
+                          );
+                        })}
+                      </div>
+                    )}
                   </div>
 
                   {/* Favorites */}
