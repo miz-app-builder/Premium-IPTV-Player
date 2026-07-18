@@ -10,10 +10,17 @@ interface ImageUrlOrUploadProps {
 }
 
 /**
- * A dual-mode image input: type a URL OR upload a file.
- * - Typing a URL clears any previously uploaded file reference.
- * - Uploading a file replaces the URL with the server-returned URL.
- * - A small preview is shown when a valid value is present.
+ * Dual-mode image input: type a URL OR pick a file from device.
+ *
+ * Upload path (local-first):
+ *   1. FileReader reads the file as a base64 data URL — no server involved.
+ *   2. The data URL is stored directly in the logoUrl / posterUrl field in DB.
+ *
+ * URL path:
+ *   Just type/paste any https:// URL.
+ *
+ * The two modes are mutually exclusive — picking a file clears any typed URL
+ * and vice-versa.
  */
 export function ImageUrlOrUpload({
   value,
@@ -21,34 +28,44 @@ export function ImageUrlOrUpload({
   placeholder = "https://example.com/image.jpg",
 }: ImageUrlOrUploadProps) {
   const fileRef = useRef<HTMLInputElement>(null);
-  const [uploading, setUploading] = useState(false);
+  const [reading, setReading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
-    setError(null);
-    setUploading(true);
-    try {
-      const fd = new FormData();
-      fd.append("file", file);
-      const res = await fetch("/api/uploads/images", { method: "POST", body: fd });
-      if (!res.ok) throw new Error("Upload failed");
-      const { url } = await res.json();
-      onChange(url);
-    } catch {
-      setError("Upload failed — try a URL instead");
-    } finally {
-      setUploading(false);
-      // reset so same file can be re-selected
+
+    // 5 MB guard — base64 overhead is ~33%, so ~3.75 MB actual image
+    if (file.size > 5 * 1024 * 1024) {
+      setError("Image too large (max 5 MB) — use a URL instead");
       if (fileRef.current) fileRef.current.value = "";
+      return;
     }
+
+    setError(null);
+    setReading(true);
+
+    const reader = new FileReader();
+    reader.onload = () => {
+      onChange(reader.result as string); // data:image/... base64 string
+      setReading(false);
+    };
+    reader.onerror = () => {
+      setError("Could not read file — try a URL instead");
+      setReading(false);
+    };
+    reader.readAsDataURL(file);
+
+    // reset so same file can be re-selected
+    if (fileRef.current) fileRef.current.value = "";
   };
 
   const clear = () => {
     onChange("");
     setError(null);
   };
+
+  const isDataUrl = value.startsWith("data:");
 
   return (
     <div className="space-y-2">
@@ -72,35 +89,48 @@ export function ImageUrlOrUpload({
         </div>
       )}
 
-      {/* URL input */}
-      <div className="flex gap-2">
-        <div className="relative flex-1">
-          <ImageIcon className="absolute left-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-muted-foreground pointer-events-none" />
-          <Input
-            className="h-11 bg-secondary/50 pl-8 font-mono text-xs"
-            value={value}
-            onChange={e => { setError(null); onChange(e.target.value); }}
-            placeholder={placeholder}
-          />
-        </div>
+      {/* URL input — hidden when a local file is loaded (data URL) */}
+      {!isDataUrl && (
+        <div className="flex gap-2">
+          <div className="relative flex-1">
+            <ImageIcon className="absolute left-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-muted-foreground pointer-events-none" />
+            <Input
+              className="h-11 bg-secondary/50 pl-8 font-mono text-xs"
+              value={value}
+              onChange={e => { setError(null); onChange(e.target.value); }}
+              placeholder={placeholder}
+            />
+          </div>
 
-        {/* Upload button */}
-        <Button
+          {/* Upload button */}
+          <Button
+            type="button"
+            variant="outline"
+            size="icon"
+            className="h-11 w-11 shrink-0 border-dashed border-border/70 hover:border-primary/50 hover:bg-primary/5"
+            onClick={() => fileRef.current?.click()}
+            disabled={reading}
+            title="Upload image from device (saved locally)"
+          >
+            {reading ? (
+              <Loader2 className="w-4 h-4 animate-spin text-primary" />
+            ) : (
+              <Upload className="w-4 h-4 text-muted-foreground" />
+            )}
+          </Button>
+        </div>
+      )}
+
+      {/* When a local file is loaded — show a "switch to URL" option */}
+      {isDataUrl && (
+        <button
           type="button"
-          variant="outline"
-          size="icon"
-          className="h-11 w-11 shrink-0 border-dashed border-border/70 hover:border-primary/50 hover:bg-primary/5"
-          onClick={() => fileRef.current?.click()}
-          disabled={uploading}
-          title="Upload image from device"
+          onClick={clear}
+          className="text-xs text-muted-foreground underline underline-offset-2 hover:text-foreground transition-colors"
         >
-          {uploading ? (
-            <Loader2 className="w-4 h-4 animate-spin text-primary" />
-          ) : (
-            <Upload className="w-4 h-4 text-muted-foreground" />
-          )}
-        </Button>
-      </div>
+          Use a URL instead
+        </button>
+      )}
 
       {/* Hidden file input */}
       <input
