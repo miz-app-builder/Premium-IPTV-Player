@@ -12,7 +12,7 @@ import { Slider } from "@/components/ui/slider";
 import { Input } from "@/components/ui/input";
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { useInfiniteQuery, useQueryClient } from "@tanstack/react-query";
-import { listChannels, useListChannelCategories, useUpdateProgress, useGetChannel, getGetChannelQueryKey, getListChannelCategoriesQueryKey, useAddFavorite, useRemoveFavorite, useListSeries, useListMovies, useListSeriesCategories } from "@workspace/api-client-react";
+import { listChannels, useListChannelCategories, useUpdateProgress, useGetChannel, getGetChannelQueryKey, getListChannelCategoriesQueryKey, useAddFavorite, useRemoveFavorite, useListSeries, useListMovies, useListSeriesCategories, getListSeriesQueryKey } from "@workspace/api-client-react";
 import { useSkipDuration } from "@/hooks/use-skip-duration";
 import { useLockGate } from "@/hooks/use-lock-gate";
 import { useToast } from "@/hooks/use-toast";
