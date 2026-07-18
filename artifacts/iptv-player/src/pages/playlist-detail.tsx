@@ -169,8 +169,7 @@ function AddItemDialog({
 }) {
   const [name, setName] = useState("");
   const [streamUrl, setStreamUrl] = useState("");
-  const [groupTitle, setGroupTitle] = useState("");
-  const [category, setCategory] = useState("");
+  const [selectedCats, setSelectedCats] = useState<string[]>([]);
   const [posterUrl, setPosterUrl] = useState("");
   const [logoUrl, setLogoUrl] = useState("");
   const [description, setDescription] = useState("");
@@ -183,7 +182,7 @@ function AddItemDialog({
 
   useEffect(() => {
     if (open) {
-      setName(""); setStreamUrl(""); setGroupTitle(""); setCategory("");
+      setName(""); setStreamUrl(""); setSelectedCats([]);
       setPosterUrl(""); setLogoUrl(""); setDescription("");
     }
   }, [open, mode]);
@@ -193,20 +192,21 @@ function AddItemDialog({
     const n = name.trim();
     const s = streamUrl.trim();
     if (!n) return;
+    const catStr = serializeCats(selectedCats);
 
     if (mode === "channel") {
       addChannel.mutate(
-        { accountId, name: n, streamUrl: s, groupTitle: groupTitle.trim() || undefined, logoUrl: logoUrl.trim() || undefined },
+        { accountId, name: n, streamUrl: s, groupTitle: catStr || undefined, logoUrl: logoUrl.trim() || undefined },
         { onSuccess: () => { onAdded(); onOpenChange(false); } }
       );
     } else if (mode === "movie") {
       addMovie.mutate(
-        { accountId, name: n, streamUrl: s, category: category.trim() || undefined, posterUrl: posterUrl.trim() || undefined, description: description.trim() || undefined },
+        { accountId, name: n, streamUrl: s, category: catStr || undefined, posterUrl: posterUrl.trim() || undefined, description: description.trim() || undefined },
         { onSuccess: () => { onAdded(); onOpenChange(false); } }
       );
     } else {
       addSeries.mutate(
-        { accountId, name: n, category: category.trim() || undefined, posterUrl: posterUrl.trim() || undefined, description: description.trim() || undefined },
+        { accountId, name: n, category: catStr || undefined, posterUrl: posterUrl.trim() || undefined, description: description.trim() || undefined },
         { onSuccess: () => { onAdded(); onOpenChange(false); } }
       );
     }
@@ -223,9 +223,11 @@ function AddItemDialog({
     series: <Clapperboard className="w-4 h-4 text-amber-400" />,
   };
 
+  const itemType: ItemType = mode === "channel" ? "channel" : mode === "movie" ? "movie" : "series";
+
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-[440px]">
+      <DialogContent className="sm:max-w-[440px] max-h-[90vh] overflow-y-auto">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
             {icons[mode]} {titles[mode]}
@@ -261,31 +263,21 @@ function AddItemDialog({
             </div>
           )}
 
-          {/* Group/Category */}
-          {mode === "channel" && (
-            <div className="space-y-2">
-              <Label className="flex items-center gap-1.5"><Tag className="w-3.5 h-3.5" /> Group / Category <span className="text-muted-foreground text-xs">(optional)</span></Label>
-              <Input
-                className="h-11 bg-secondary/50"
-                value={groupTitle}
-                onChange={e => setGroupTitle(e.target.value)}
-                placeholder="e.g. News, Sports"
-              />
-            </div>
-          )}
-          {(mode === "movie" || mode === "series") && (
-            <div className="space-y-2">
-              <Label className="flex items-center gap-1.5"><Tag className="w-3.5 h-3.5" /> Category <span className="text-muted-foreground text-xs">(optional)</span></Label>
-              <Input
-                className="h-11 bg-secondary/50"
-                value={category}
-                onChange={e => setCategory(e.target.value)}
-                placeholder="e.g. Action, Drama"
-              />
-            </div>
-          )}
+          {/* Group / Category — CategoryPicker (same as Edit dialog) */}
+          <div className="space-y-2">
+            <Label className="flex items-center gap-1.5">
+              <Tag className="w-3.5 h-3.5" />
+              {mode === "channel" ? "Group / Category" : "Category"}
+              <span className="text-muted-foreground text-xs">(optional)</span>
+            </Label>
+            <CategoryPicker
+              itemType={itemType}
+              selected={selectedCats}
+              onChange={setSelectedCats}
+            />
+          </div>
 
-          {/* Logo / Poster URL */}
+          {/* Logo URL (channel only) */}
           {mode === "channel" && (
             <div className="space-y-2">
               <Label className="flex items-center gap-1.5"><ImageIcon className="w-3.5 h-3.5" /> Logo URL <span className="text-muted-foreground text-xs">(optional)</span></Label>
@@ -297,6 +289,8 @@ function AddItemDialog({
               />
             </div>
           )}
+
+          {/* Poster URL (movie & series) */}
           {(mode === "movie" || mode === "series") && (
             <div className="space-y-2">
               <Label className="flex items-center gap-1.5"><ImageIcon className="w-3.5 h-3.5" /> Poster URL <span className="text-muted-foreground text-xs">(optional)</span></Label>
