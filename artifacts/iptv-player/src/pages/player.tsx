@@ -2015,8 +2015,9 @@ export default function PlayerPage() {
                       setCurrentUrl(m.streamUrl);
                       setCurrentTitle(m.name);
                       setCurrentChannelId(m.id);
-                      // Clear search / fav filters → full playlist view so auto-scroll works
+                      // Clear all filters → full playlist view so auto-scroll works
                       setMvFavOnly(false);
+                      setMvCategory(undefined);
                       setMvSearch("");
                       setMvDebSearch("");
                       setMvSearchOpen(false);
