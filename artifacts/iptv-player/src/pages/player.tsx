@@ -522,7 +522,8 @@ export default function PlayerPage() {
         }
       });
       hlsRef.current = hls;
-    } else if (video.canPlayType("application/vnd.apple.mpegurl") || currentUrl.includes(".mp4") || currentUrl.includes(".mkv")) {
+    } else if (video.canPlayType("application/vnd.apple.mpegurl") || uType === "direct-video") {
+      // Handle all direct video types (.mp4, .mkv, .avi, .webm, .ts, .mov, .flv, etc.)
       hlsRef.current = null;
       video.src = currentUrl; video.load();
       video.addEventListener("loadedmetadata", () => {
@@ -530,6 +531,7 @@ export default function PlayerPage() {
         if (type !== "channel") video.currentTime = resumeSecs > 5 ? resumeSecs : 0;
         tryPlay();
       }, { once: true });
+      video.addEventListener("error", () => setError("Failed to load media stream."), { once: true });
     } else {
       setError("Video format not supported in this browser.");
     }
@@ -1134,13 +1136,18 @@ export default function PlayerPage() {
 
   const ErrorOverlay = error ? (
     <div style={{ position: "absolute", inset: 0, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", background: "rgba(0,0,0,0.85)", zIndex: 50 }}>
-      <div style={{ padding: 24, borderRadius: 16, background: "rgba(220,38,38,0.15)", border: "1px solid rgba(220,38,38,0.4)", textAlign: "center", maxWidth: 320, margin: "0 16px" }}>
+      <div style={{ padding: 24, borderRadius: 16, background: "rgba(220,38,38,0.15)", border: "1px solid rgba(220,38,38,0.4)", textAlign: "center", maxWidth: 340, margin: "0 16px" }}>
         <h3 style={{ fontSize: 18, fontWeight: 700, color: "white", marginBottom: 8 }}>Playback Error</h3>
         <p style={{ color: "#ccc", marginBottom: 20, fontSize: 13 }}>{error}</p>
         <div style={{ display: "flex", gap: 10, justifyContent: "center", flexWrap: "wrap" }}>
           <button onClick={retryPlayback} style={{ display: "inline-flex", alignItems: "center", gap: 6, padding: "9px 18px", borderRadius: 10, background: "hsl(var(--primary))", border: "none", color: "white", cursor: "pointer", fontSize: 13, fontWeight: 600 }}>
             <RotateCcw style={{ width: 14, height: 14 }} /> Retry
           </button>
+          {detectedUrlType === "direct-video" && (
+            <button onClick={() => window.open(currentUrl, "_blank")} style={{ display: "inline-flex", alignItems: "center", gap: 6, padding: "9px 18px", borderRadius: 10, background: "rgba(255,255,255,0.1)", border: "1px solid rgba(255,255,255,0.2)", color: "white", cursor: "pointer", fontSize: 13, fontWeight: 600 }}>
+              🔗 Open in Browser
+            </button>
+          )}
           <button onClick={() => navigate(fromPage)} style={{ display: "inline-flex", alignItems: "center", gap: 6, padding: "9px 18px", borderRadius: 10, background: "rgba(255,255,255,0.1)", border: "1px solid rgba(255,255,255,0.2)", color: "white", cursor: "pointer", fontSize: 13, fontWeight: 600 }}>
             <ArrowLeft style={{ width: 14, height: 14 }} /> Go Back
           </button>
