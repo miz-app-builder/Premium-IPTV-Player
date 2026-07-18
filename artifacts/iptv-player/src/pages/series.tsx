@@ -14,9 +14,8 @@ import {
   getListEpisodesQueryKey
 } from "@workspace/api-client-react";
 import { useQueryClient } from "@tanstack/react-query";
-import { Search, Clapperboard, Heart, Play, ChevronDown, X, LayoutGrid, List, Layers, Clock, CheckCircle2, RotateCcw, Youtube, Plus } from "lucide-react";
-import { detectUrlType, urlTypeLabel, urlTypeBadgeClass } from "@/lib/url-type";
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
+import { Search, Clapperboard, Heart, Play, ChevronDown, X, LayoutGrid, List, Layers, Clock, CheckCircle2, RotateCcw, Youtube } from "lucide-react";
+import { detectUrlType } from "@/lib/url-type";
 import { useListAccounts } from "@workspace/api-client-react";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
@@ -34,15 +33,6 @@ export default function SeriesPage() {
   const [mobileSearchOpen, setMobileSearchOpen] = useState(false);
   const [mobileView, setMobileView] = useState<"grid" | "list">("grid");
   const [showFavoritesOnly, setShowFavoritesOnly] = useState(false);
-
-  // ── Add Series dialog state ─────────────────────────────────────────────
-  const [addOpen, setAddOpen] = useState(false);
-  const [addName, setAddName] = useState("");
-  const [addUrl, setAddUrl] = useState("");
-  const [addCategory, setAddCategory] = useState("");
-  const [addPoster, setAddPoster] = useState("");
-  const [addSubmitting, setAddSubmitting] = useState(false);
-  const addUrlType = detectUrlType(addUrl);
 
   // JS-based breakpoint — reliable unlike Tailwind v4 md: classes
   const [isMobile, setIsMobile] = useState(() => window.innerWidth < 768);
@@ -77,35 +67,6 @@ export default function SeriesPage() {
   const queryClient = useQueryClient();
   const { toast } = useToast();
   const { data: accountsData } = useListAccounts();
-
-  // ── Add Series submit ────────────────────────────────────────────────────
-  const handleAddSeries = async () => {
-    if (!addName.trim()) return;
-    setAddSubmitting(true);
-    try {
-      const accountId = accountsData?.[0]?.id ?? 1;
-      const res = await fetch("/api/series", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          accountId,
-          name: addName.trim(),
-          streamUrl: addUrl.trim() || null,
-          category: addCategory.trim() || null,
-          posterUrl: addPoster.trim() || null,
-        }),
-      });
-      if (!res.ok) throw new Error("Failed");
-      queryClient.invalidateQueries({ queryKey: getListSeriesQueryKey() });
-      toast({ title: "Series added" });
-      setAddOpen(false);
-      setAddName(""); setAddUrl(""); setAddCategory(""); setAddPoster("");
-    } catch {
-      toast({ title: "Failed to add series", variant: "destructive" });
-    } finally {
-      setAddSubmitting(false);
-    }
-  };
 
   const addFavorite = useAddFavorite({
     mutation: {
@@ -182,10 +143,6 @@ export default function SeriesPage() {
             <p className="text-muted-foreground mt-1">Binge your favorite shows</p>
           </div>
           <div className="flex items-center gap-3">
-            <Button variant="outline" size="sm" className="h-10 px-4 gap-2 border-border/50" onClick={() => setAddOpen(true)}>
-              <Plus className="w-4 h-4" />
-              Add Series
-            </Button>
             <div className="relative w-full md:w-96 shrink-0">
               <Search className="absolute left-4 top-1/2 -translate-y-1/2 w-5 h-5 text-muted-foreground" />
               <Input
@@ -282,10 +239,6 @@ export default function SeriesPage() {
               }
             </button>
 
-            {/* Add Series */}
-            <button onClick={() => setAddOpen(true)} style={iconBtnStyle(false)} title="Add Series">
-              <Plus style={{ width: 16, height: 16, color: "hsl(var(--foreground))" }} />
-            </button>
           </div>
 
           {/* Expandable search input */}
@@ -535,74 +488,6 @@ export default function SeriesPage() {
         onToggleFavorite={toggleFavorite}
       />
 
-      {/* ── Add Series Dialog ─────────────────────────────────────────────── */}
-      <Dialog open={addOpen} onOpenChange={setAddOpen}>
-        <DialogContent className="sm:max-w-md bg-background border-border/60">
-          <DialogHeader>
-            <DialogTitle className="flex items-center gap-2">
-              <Clapperboard className="w-5 h-5 text-primary" />
-              Add Series
-            </DialogTitle>
-          </DialogHeader>
-          <div className="space-y-4 py-2">
-            <div className="space-y-1.5">
-              <label className="text-sm font-medium">Title <span className="text-primary">*</span></label>
-              <Input
-                placeholder="Series name"
-                value={addName}
-                onChange={e => setAddName(e.target.value)}
-                className="bg-card border-border/50 focus-visible:ring-primary"
-              />
-            </div>
-            <div className="space-y-1.5">
-              <label className="text-sm font-medium flex items-center gap-2">
-                <Youtube className="w-3.5 h-3.5" />
-                Direct Stream URL
-                {addUrlType !== "unknown" && addUrl.trim() && (
-                  <span className={`text-xs px-2 py-0.5 rounded-full border font-semibold ${urlTypeBadgeClass(addUrlType)}`}>
-                    {urlTypeLabel(addUrlType)}
-                  </span>
-                )}
-              </label>
-              <Input
-                placeholder="YouTube, HLS, MP4, FTP..."
-                value={addUrl}
-                onChange={e => setAddUrl(e.target.value)}
-                className="bg-card border-border/50 focus-visible:ring-primary font-mono text-sm"
-              />
-              <p className="text-xs text-muted-foreground">Optional — adds a direct watch button if provided</p>
-            </div>
-            <div className="space-y-1.5">
-              <label className="text-sm font-medium">Category</label>
-              <Input
-                placeholder="e.g. Drama, Anime..."
-                value={addCategory}
-                onChange={e => setAddCategory(e.target.value)}
-                className="bg-card border-border/50 focus-visible:ring-primary"
-              />
-            </div>
-            <div className="space-y-1.5">
-              <label className="text-sm font-medium">Poster URL</label>
-              <Input
-                placeholder="https://...poster.jpg"
-                value={addPoster}
-                onChange={e => setAddPoster(e.target.value)}
-                className="bg-card border-border/50 focus-visible:ring-primary font-mono text-sm"
-              />
-            </div>
-          </div>
-          <DialogFooter className="gap-2">
-            <Button variant="outline" onClick={() => setAddOpen(false)} className="border-border/50">Cancel</Button>
-            <Button
-              onClick={handleAddSeries}
-              disabled={!addName.trim() || addSubmitting}
-              className="bg-primary hover:bg-primary/90"
-            >
-              {addSubmitting ? "Adding..." : "Add Series"}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
     </div>
   );
 }
