@@ -1703,41 +1703,53 @@ export default function PlayerPage() {
                       onKeyDown={(e) => e.key === "Enter" && onClick()}
                       style={{
                         width: "100%", display: "flex", alignItems: "center", gap: 10,
-                        padding: "9px 12px",
+                        padding: "8px 12px",
                         background: isCurrent ? "rgba(225,29,72,0.12)" : "transparent",
                         borderLeft: isCurrent ? "3px solid hsl(var(--primary))" : "3px solid transparent",
                         borderBottom: "1px solid rgba(255,255,255,0.04)",
-                        cursor: "pointer", transition: "background 0.15s", outline: "none",
+                        color: isCurrent ? "white" : "rgba(255,255,255,0.6)",
+                        cursor: "pointer", textAlign: "left",
+                        transition: "background 0.15s", outline: "none",
                       }}
                     >
                       {/* Poster / avatar */}
                       <div style={{
-                        width: 40, height: 40, borderRadius: 8, flexShrink: 0,
+                        width: 34, height: 34, borderRadius: 8, flexShrink: 0,
                         background: isCurrent ? "hsl(var(--primary))" : "rgba(255,255,255,0.08)",
                         display: "flex", alignItems: "center", justifyContent: "center",
-                        fontSize: 16, fontWeight: 700, color: isCurrent ? "white" : "rgba(255,255,255,0.5)",
+                        fontSize: 13, fontWeight: 700,
+                        color: isCurrent ? "white" : "rgba(255,255,255,0.5)",
                         overflow: "hidden",
                       }}>
-                        {s.posterUrl ? <img src={s.posterUrl} alt="" style={{ width: "100%", height: "100%", objectFit: "cover" }} /> : initial}
+                        {s.posterUrl
+                          ? <img src={s.posterUrl} alt="" style={{ width: "100%", height: "100%", objectFit: "cover" }} onError={(e) => { (e.target as HTMLImageElement).style.display = "none"; }} />
+                          : isCurrent
+                            ? <Play style={{ width: 14, height: 14, marginLeft: 2 }} />
+                            : initial}
                       </div>
                       {/* Name + category */}
                       <div style={{ flex: 1, minWidth: 0 }}>
                         <div style={{
-                          fontSize: 13, fontWeight: isCurrent ? 700 : 500,
+                          fontSize: 13, fontWeight: isCurrent ? 700 : 400,
                           overflow: "hidden", whiteSpace: "nowrap", textOverflow: "ellipsis",
-                          color: isCurrent ? "white" : "rgba(255,255,255,0.85)",
+                          color: isCurrent ? "white" : "rgba(255,255,255,0.8)",
                         }}>
                           {s.name}
                         </div>
-                        {(s.category || isCurrent) && (
-                          <div style={{ fontSize: 11, marginTop: 2, color: isCurrent ? "hsl(var(--primary))" : "rgba(255,255,255,0.4)", fontWeight: isCurrent ? 700 : 400 }}>
-                            {isCurrent ? "NOW PLAYING" : s.category}
-                          </div>
-                        )}
+                        <div style={{ display: "flex", alignItems: "center", gap: 4, marginTop: 2 }}>
+                          <span style={{ display: "inline-flex", alignItems: "center", gap: 2, fontSize: 8, fontWeight: 700, color: "#f87171", letterSpacing: 0.6, flexShrink: 0 }}>
+                            <Radio style={{ width: 7, height: 7 }} /> SERIES
+                          </span>
+                          {s.category && (
+                            <span style={{ fontSize: 9, color: "rgba(255,255,255,0.38)", overflow: "hidden", whiteSpace: "nowrap", textOverflow: "ellipsis" }}>
+                              {s.category}
+                            </span>
+                          )}
+                        </div>
                       </div>
                       {/* NOW badge */}
                       {isCurrent && (
-                        <span style={{ fontSize: 8, fontWeight: 700, letterSpacing: 0.8, padding: "2px 7px", borderRadius: 999, background: "hsl(var(--primary))", color: "white", flexShrink: 0 }}>
+                        <span style={{ fontSize: 8, fontWeight: 700, letterSpacing: 0.8, padding: "2px 6px", borderRadius: 999, background: "hsl(var(--primary))", color: "white", flexShrink: 0 }}>
                           NOW
                         </span>
                       )}
