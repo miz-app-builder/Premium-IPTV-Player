@@ -19,6 +19,8 @@ import PlayerPage from '@/pages/player';
 import SettingsPage from '@/pages/settings';
 import HistoryPage from '@/pages/history';
 import ThemeSync from '@/components/theme-sync';
+import { AppLockGate } from '@/components/app-lock-screen';
+import { useGetSettings } from '@workspace/api-client-react';
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -50,16 +52,28 @@ function Router() {
   );
 }
 
+function AppWithLock() {
+  const { data: settings } = useGetSettings();
+  return (
+    <AppLockGate
+      appLockEnabled={!!settings?.appLockEnabled}
+      hasLockPin={!!settings?.hasLockPin}
+    >
+      <WouterRouter base={import.meta.env.BASE_URL.replace(/\/$/, '')}>
+        <ThemeSync />
+        <Router />
+      </WouterRouter>
+    </AppLockGate>
+  );
+}
+
 function App() {
   return (
     <ThemeProvider attribute="class" defaultTheme="dark" enableSystem disableTransitionOnChange>
       <QueryClientProvider client={queryClient}>
         <MiniPlayerProvider>
           <TooltipProvider>
-            <WouterRouter base={import.meta.env.BASE_URL.replace(/\/$/, '')}>
-              <ThemeSync />
-              <Router />
-            </WouterRouter>
+            <AppWithLock />
             <Toaster />
           </TooltipProvider>
         </MiniPlayerProvider>

@@ -735,7 +735,8 @@ export const UpdateSettingsBody = zod.object({
   "subtitleLanguage": zod.string().optional(),
   "bufferSize": zod.enum(['small', 'medium', 'large']).optional(),
   "lockPin": zod.string().nullish().describe('Set or clear the lock PIN (null to remove)'),
-  "hidePin": zod.string().nullish().describe('Set or clear the hide PIN (null to remove)')
+  "hidePin": zod.string().nullish().describe('Set or clear the hide PIN (null to remove)'),
+  "appLockEnabled": zod.boolean().optional()
 })
 
 export const updateSettingsResponseThemeDefault = `dark`;

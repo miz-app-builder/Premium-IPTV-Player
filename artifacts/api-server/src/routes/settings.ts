@@ -32,6 +32,7 @@ async function getAllSettings() {
     bufferSize: map.bufferSize as "small" | "medium" | "large",
     hasLockPin: !!map.lockPin,
     hasHidePin: !!map.hidePin,
+    appLockEnabled: map.appLockEnabled === "true",
   };
 }
 
@@ -63,7 +64,7 @@ router.put("/settings", async (req, res) => {
   const data = parsed.data as Record<string, unknown>;
 
   const stringFields = ["theme", "language", "defaultQuality", "subtitleLanguage", "bufferSize"];
-  const boolFields = ["autoPlay", "hardwareAcceleration"];
+  const boolFields = ["autoPlay", "hardwareAcceleration", "appLockEnabled"];
 
   for (const field of stringFields) {
     if (data[field] !== undefined) await upsertSetting(field, data[field] as string);

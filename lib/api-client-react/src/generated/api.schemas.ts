@@ -329,6 +329,7 @@ export interface Settings {
   bufferSize?: SettingsBufferSize;
   hasLockPin?: boolean;
   hasHidePin?: boolean;
+  appLockEnabled?: boolean;
 }
 
 export type SettingsInputTheme = typeof SettingsInputTheme[keyof typeof SettingsInputTheme];
@@ -378,6 +379,7 @@ export interface SettingsInput {
      * @nullable
      */
   hidePin?: string | null;
+  appLockEnabled?: boolean;
 }
 
 export interface Dashboard {

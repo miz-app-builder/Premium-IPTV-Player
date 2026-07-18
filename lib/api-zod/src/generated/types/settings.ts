@@ -19,4 +19,5 @@ export interface Settings {
   bufferSize?: SettingsBufferSize;
   hasLockPin?: boolean;
   hasHidePin?: boolean;
+  appLockEnabled?: boolean;
 }

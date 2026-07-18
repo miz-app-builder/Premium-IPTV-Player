@@ -27,4 +27,5 @@ export interface SettingsInput {
      * @nullable
      */
   hidePin?: string | null;
+  appLockEnabled?: boolean;
 }

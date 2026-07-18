@@ -6,7 +6,7 @@ import {
   Monitor, Moon, Sun, PlayCircle, HardDrive, Settings2, SkipForward,
   Shield, Lock, EyeOff, KeyRound, CheckCircle2, Trash2, Eye,
   LinkIcon, Server, RefreshCw, Database, Info, Type, Palette,
-  Tag, Plus, X, Tv, Film, Clapperboard, LayoutGrid, ChevronDown,
+  Tag, Plus, X, Tv, Film, Clapperboard, LayoutGrid, ChevronDown, Smartphone,
 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Label } from "@/components/ui/label";
@@ -648,6 +648,34 @@ export default function SettingsPage() {
       {/* Security */}
       <SettingSection id="security" openSection={openSection} onToggle={toggleSection} icon={<Shield className="w-5 h-5 shrink-0" />} iconColor="text-green-500" title="Security" subtitle="Lock PIN, Hide PIN, and hidden playlist management.">
         <div className="space-y-5">
+
+          {/* App Lock */}
+          <div className="flex items-start justify-between gap-4">
+            <div className="space-y-1 flex-1 min-w-0">
+              <div className="flex items-center gap-2">
+                <Smartphone className="w-4 h-4 text-primary shrink-0" />
+                <Label className="text-sm font-semibold md:text-base">App Lock</Label>
+                {settings?.appLockEnabled && (
+                  <span className="flex items-center gap-1 px-1.5 py-0.5 rounded-full bg-primary/15 text-primary text-[10px] font-bold border border-primary/30">
+                    <CheckCircle2 className="w-2.5 h-2.5" /> On
+                  </span>
+                )}
+              </div>
+              <p className="text-xs text-muted-foreground md:text-sm">
+                {settings?.hasLockPin
+                  ? "Require Lock PIN every time the app is opened or returns from background."
+                  : "Set a Lock PIN first to enable App Lock."}
+              </p>
+            </div>
+            <Switch
+              checked={!!settings?.appLockEnabled}
+              disabled={!settings?.hasLockPin}
+              onCheckedChange={(checked) => handleUpdate({ appLockEnabled: checked })}
+              className="data-[state=checked]:bg-primary shrink-0 mt-0.5"
+            />
+          </div>
+
+          <Separator className="bg-border/50" />
 
           {/* Lock PIN */}
           <div className="flex items-start justify-between gap-4">
