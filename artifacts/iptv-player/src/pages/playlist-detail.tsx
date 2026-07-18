@@ -12,7 +12,7 @@ import {
 } from "@workspace/api-client-react";
 import {
   ArrowLeft, Search, Tv, Film, Clapperboard, Trash2,
-  ChevronDown, X, Play, Pencil, Plus, Tag,
+  ChevronDown, X, Play, Pencil, Plus, Tag, Link as LinkIcon, Image as ImageIcon,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -93,6 +93,245 @@ function useEditSeries() {
     },
     onError: () => toast({ title: "Failed to update", variant: "destructive" }),
   });
+}
+
+// ─── Add hooks ────────────────────────────────────────────────────────────────
+function useAddChannel() {
+  const queryClient = useQueryClient();
+  const { toast } = useToast();
+  return useMutation({
+    mutationFn: (data: { accountId: number; name: string; streamUrl: string; groupTitle?: string; logoUrl?: string }) =>
+      fetch(`/api/channels`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(data),
+      }).then(r => { if (!r.ok) throw new Error(); return r.json(); }),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: getListChannelsQueryKey() });
+      queryClient.invalidateQueries({ queryKey: getListAccountsQueryKey() });
+      toast({ title: "Channel added" });
+    },
+    onError: () => toast({ title: "Failed to add channel", variant: "destructive" }),
+  });
+}
+function useAddMovie() {
+  const queryClient = useQueryClient();
+  const { toast } = useToast();
+  return useMutation({
+    mutationFn: (data: { accountId: number; name: string; streamUrl: string; category?: string; posterUrl?: string; description?: string }) =>
+      fetch(`/api/movies`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(data),
+      }).then(r => { if (!r.ok) throw new Error(); return r.json(); }),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: getListMoviesQueryKey() });
+      queryClient.invalidateQueries({ queryKey: getListAccountsQueryKey() });
+      toast({ title: "Movie added" });
+    },
+    onError: () => toast({ title: "Failed to add movie", variant: "destructive" }),
+  });
+}
+function useAddSeries() {
+  const queryClient = useQueryClient();
+  const { toast } = useToast();
+  return useMutation({
+    mutationFn: (data: { accountId: number; name: string; category?: string; posterUrl?: string; description?: string }) =>
+      fetch(`/api/series`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(data),
+      }).then(r => { if (!r.ok) throw new Error(); return r.json(); }),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: getListSeriesQueryKey() });
+      queryClient.invalidateQueries({ queryKey: getListAccountsQueryKey() });
+      toast({ title: "Series added" });
+    },
+    onError: () => toast({ title: "Failed to add series", variant: "destructive" }),
+  });
+}
+
+// ─── Add Item Dialog ──────────────────────────────────────────────────────────
+type AddDialogMode = "channel" | "movie" | "series";
+
+function AddItemDialog({
+  open,
+  onOpenChange,
+  mode,
+  accountId,
+  onAdded,
+}: {
+  open: boolean;
+  onOpenChange: (o: boolean) => void;
+  mode: AddDialogMode;
+  accountId: number;
+  onAdded: () => void;
+}) {
+  const [name, setName] = useState("");
+  const [streamUrl, setStreamUrl] = useState("");
+  const [groupTitle, setGroupTitle] = useState("");
+  const [category, setCategory] = useState("");
+  const [posterUrl, setPosterUrl] = useState("");
+  const [logoUrl, setLogoUrl] = useState("");
+  const [description, setDescription] = useState("");
+
+  const addChannel = useAddChannel();
+  const addMovie = useAddMovie();
+  const addSeries = useAddSeries();
+
+  const isPending = addChannel.isPending || addMovie.isPending || addSeries.isPending;
+
+  useEffect(() => {
+    if (open) {
+      setName(""); setStreamUrl(""); setGroupTitle(""); setCategory("");
+      setPosterUrl(""); setLogoUrl(""); setDescription("");
+    }
+  }, [open, mode]);
+
+  const handleSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    const n = name.trim();
+    const s = streamUrl.trim();
+    if (!n) return;
+
+    if (mode === "channel") {
+      addChannel.mutate(
+        { accountId, name: n, streamUrl: s, groupTitle: groupTitle.trim() || undefined, logoUrl: logoUrl.trim() || undefined },
+        { onSuccess: () => { onAdded(); onOpenChange(false); } }
+      );
+    } else if (mode === "movie") {
+      addMovie.mutate(
+        { accountId, name: n, streamUrl: s, category: category.trim() || undefined, posterUrl: posterUrl.trim() || undefined, description: description.trim() || undefined },
+        { onSuccess: () => { onAdded(); onOpenChange(false); } }
+      );
+    } else {
+      addSeries.mutate(
+        { accountId, name: n, category: category.trim() || undefined, posterUrl: posterUrl.trim() || undefined, description: description.trim() || undefined },
+        { onSuccess: () => { onAdded(); onOpenChange(false); } }
+      );
+    }
+  };
+
+  const titles: Record<AddDialogMode, string> = {
+    channel: "Add Channel",
+    movie: "Add Movie",
+    series: "Add Series",
+  };
+  const icons: Record<AddDialogMode, React.ReactNode> = {
+    channel: <Tv className="w-4 h-4 text-blue-400" />,
+    movie: <Film className="w-4 h-4 text-purple-400" />,
+    series: <Clapperboard className="w-4 h-4 text-amber-400" />,
+  };
+
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="sm:max-w-[440px]">
+        <DialogHeader>
+          <DialogTitle className="flex items-center gap-2">
+            {icons[mode]} {titles[mode]}
+          </DialogTitle>
+        </DialogHeader>
+        <form onSubmit={handleSubmit} className="space-y-4 mt-1">
+          {/* Name — always required */}
+          <div className="space-y-2">
+            <Label>Name <span className="text-destructive">*</span></Label>
+            <Input
+              className="h-11 bg-secondary/50"
+              value={name}
+              onChange={e => setName(e.target.value)}
+              placeholder={mode === "channel" ? "e.g. CNN HD" : mode === "movie" ? "e.g. Inception" : "e.g. Breaking Bad"}
+              autoFocus
+              required
+            />
+          </div>
+
+          {/* Stream URL — required for channel & movie, not for series */}
+          {(mode === "channel" || mode === "movie") && (
+            <div className="space-y-2">
+              <Label className="flex items-center gap-1.5">
+                <LinkIcon className="w-3.5 h-3.5" /> Stream URL <span className="text-destructive">*</span>
+              </Label>
+              <Input
+                className="h-11 bg-secondary/50 font-mono text-sm"
+                value={streamUrl}
+                onChange={e => setStreamUrl(e.target.value)}
+                placeholder="https://example.com/stream.m3u8"
+                required
+              />
+            </div>
+          )}
+
+          {/* Group/Category */}
+          {mode === "channel" && (
+            <div className="space-y-2">
+              <Label className="flex items-center gap-1.5"><Tag className="w-3.5 h-3.5" /> Group / Category <span className="text-muted-foreground text-xs">(optional)</span></Label>
+              <Input
+                className="h-11 bg-secondary/50"
+                value={groupTitle}
+                onChange={e => setGroupTitle(e.target.value)}
+                placeholder="e.g. News, Sports"
+              />
+            </div>
+          )}
+          {(mode === "movie" || mode === "series") && (
+            <div className="space-y-2">
+              <Label className="flex items-center gap-1.5"><Tag className="w-3.5 h-3.5" /> Category <span className="text-muted-foreground text-xs">(optional)</span></Label>
+              <Input
+                className="h-11 bg-secondary/50"
+                value={category}
+                onChange={e => setCategory(e.target.value)}
+                placeholder="e.g. Action, Drama"
+              />
+            </div>
+          )}
+
+          {/* Logo / Poster URL */}
+          {mode === "channel" && (
+            <div className="space-y-2">
+              <Label className="flex items-center gap-1.5"><ImageIcon className="w-3.5 h-3.5" /> Logo URL <span className="text-muted-foreground text-xs">(optional)</span></Label>
+              <Input
+                className="h-11 bg-secondary/50 font-mono text-sm"
+                value={logoUrl}
+                onChange={e => setLogoUrl(e.target.value)}
+                placeholder="https://example.com/logo.png"
+              />
+            </div>
+          )}
+          {(mode === "movie" || mode === "series") && (
+            <div className="space-y-2">
+              <Label className="flex items-center gap-1.5"><ImageIcon className="w-3.5 h-3.5" /> Poster URL <span className="text-muted-foreground text-xs">(optional)</span></Label>
+              <Input
+                className="h-11 bg-secondary/50 font-mono text-sm"
+                value={posterUrl}
+                onChange={e => setPosterUrl(e.target.value)}
+                placeholder="https://example.com/poster.jpg"
+              />
+            </div>
+          )}
+
+          {/* Description — movie & series */}
+          {(mode === "movie" || mode === "series") && (
+            <div className="space-y-2">
+              <Label>Description <span className="text-muted-foreground text-xs">(optional)</span></Label>
+              <textarea
+                className="w-full min-h-[72px] px-3 py-2 rounded-xl border border-border/50 bg-secondary/50 text-sm resize-none focus:outline-none focus:ring-2 focus:ring-primary/30 focus:border-primary/50 placeholder:text-muted-foreground transition-colors"
+                value={description}
+                onChange={e => setDescription(e.target.value)}
+                placeholder="Short description..."
+              />
+            </div>
+          )}
+
+          <DialogFooter>
+            <Button type="button" variant="ghost" onClick={() => onOpenChange(false)}>Cancel</Button>
+            <Button type="submit" disabled={!name.trim() || ((mode !== "series") && !streamUrl.trim()) || isPending}>
+              {isPending ? "Adding…" : `Add ${titles[mode].split(" ")[1]}`}
+            </Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
+  );
 }
 
 // ─── Delete hooks (raw fetch — no OpenAPI spec for these yet) ─────────────────
@@ -440,6 +679,7 @@ function ChannelsTab({ accountId }: { accountId: number }) {
   const [limit, setLimit] = useState(PAGE_SIZE);
   const [deleteId, setDeleteId] = useState<number | null>(null);
   const [editItem, setEditItem] = useState<EditItem | null>(null);
+  const [addOpen, setAddOpen] = useState(false);
   const [, navigate] = useLocation();
   const deleteChannel = useDeleteChannel();
   const editChannel = useEditChannel();
@@ -453,7 +693,19 @@ function ChannelsTab({ accountId }: { accountId: number }) {
 
   return (
     <div className="space-y-3">
-      <SearchBar value={search} onChange={v => { setSearch(v); setLimit(PAGE_SIZE); }} />
+      <div className="flex items-center gap-2">
+        <div className="flex-1">
+          <SearchBar value={search} onChange={v => { setSearch(v); setLimit(PAGE_SIZE); }} />
+        </div>
+        <Button
+          size="sm"
+          variant="outline"
+          className="shrink-0 h-10 gap-1.5 border-primary/30 text-primary hover:bg-primary/10 hover:border-primary/60"
+          onClick={() => setAddOpen(true)}
+        >
+          <Plus className="w-3.5 h-3.5" /> Add
+        </Button>
+      </div>
       {isLoading ? <LoadingRows /> : items.length === 0 ? (
         <Empty icon={<Tv className="w-8 h-8" />} label="No channels found" />
       ) : (
@@ -475,6 +727,13 @@ function ChannelsTab({ accountId }: { accountId: number }) {
           )}
         </div>
       )}
+      <AddItemDialog
+        open={addOpen}
+        onOpenChange={setAddOpen}
+        mode="channel"
+        accountId={accountId}
+        onAdded={() => setLimit(PAGE_SIZE)}
+      />
       <EditItemDialog
         open={!!editItem}
         onOpenChange={o => { if (!o) setEditItem(null); }}
@@ -501,6 +760,7 @@ function MoviesTab({ accountId }: { accountId: number }) {
   const [limit, setLimit] = useState(PAGE_SIZE);
   const [deleteId, setDeleteId] = useState<number | null>(null);
   const [editItem, setEditItem] = useState<EditItem | null>(null);
+  const [addOpen, setAddOpen] = useState(false);
   const [, navigate] = useLocation();
   const deleteMovie = useDeleteMovie();
   const editMovie = useEditMovie();
@@ -514,7 +774,19 @@ function MoviesTab({ accountId }: { accountId: number }) {
 
   return (
     <div className="space-y-3">
-      <SearchBar value={search} onChange={v => { setSearch(v); setLimit(PAGE_SIZE); }} />
+      <div className="flex items-center gap-2">
+        <div className="flex-1">
+          <SearchBar value={search} onChange={v => { setSearch(v); setLimit(PAGE_SIZE); }} />
+        </div>
+        <Button
+          size="sm"
+          variant="outline"
+          className="shrink-0 h-10 gap-1.5 border-purple-500/30 text-purple-400 hover:bg-purple-500/10 hover:border-purple-500/60"
+          onClick={() => setAddOpen(true)}
+        >
+          <Plus className="w-3.5 h-3.5" /> Add
+        </Button>
+      </div>
       {isLoading ? <LoadingRows /> : items.length === 0 ? (
         <Empty icon={<Film className="w-8 h-8" />} label="No movies found" />
       ) : (
@@ -536,6 +808,13 @@ function MoviesTab({ accountId }: { accountId: number }) {
           )}
         </div>
       )}
+      <AddItemDialog
+        open={addOpen}
+        onOpenChange={setAddOpen}
+        mode="movie"
+        accountId={accountId}
+        onAdded={() => setLimit(PAGE_SIZE)}
+      />
       <EditItemDialog
         open={!!editItem}
         onOpenChange={o => { if (!o) setEditItem(null); }}
@@ -562,20 +841,33 @@ function SeriesTab({ accountId }: { accountId: number }) {
   const [limit, setLimit] = useState(PAGE_SIZE);
   const [deleteId, setDeleteId] = useState<number | null>(null);
   const [editItem, setEditItem] = useState<EditItem | null>(null);
+  const [addOpen, setAddOpen] = useState(false);
   const [, navigate] = useLocation();
   const deleteSeries = useDeleteSeries();
   const editSeries = useEditSeries();
 
   const { data, isLoading } = useListSeries({
     accountId, search: search || undefined, limit, offset: 0,
-  } as any, { query: { queryKey: [...getListSeriesQueryKey(), accountId, search, limit] } });
+  } as any, { query: [...getListSeriesQueryKey(), accountId, search, limit] });
 
   const items = (data as any)?.items ?? [];
   const total = (data as any)?.total ?? 0;
 
   return (
     <div className="space-y-3">
-      <SearchBar value={search} onChange={v => { setSearch(v); setLimit(PAGE_SIZE); }} />
+      <div className="flex items-center gap-2">
+        <div className="flex-1">
+          <SearchBar value={search} onChange={v => { setSearch(v); setLimit(PAGE_SIZE); }} />
+        </div>
+        <Button
+          size="sm"
+          variant="outline"
+          className="shrink-0 h-10 gap-1.5 border-amber-500/30 text-amber-400 hover:bg-amber-500/10 hover:border-amber-500/60"
+          onClick={() => setAddOpen(true)}
+        >
+          <Plus className="w-3.5 h-3.5" /> Add
+        </Button>
+      </div>
       {isLoading ? <LoadingRows /> : items.length === 0 ? (
         <Empty icon={<Clapperboard className="w-8 h-8" />} label="No series found" />
       ) : (
@@ -597,6 +889,13 @@ function SeriesTab({ accountId }: { accountId: number }) {
           )}
         </div>
       )}
+      <AddItemDialog
+        open={addOpen}
+        onOpenChange={setAddOpen}
+        mode="series"
+        accountId={accountId}
+        onAdded={() => setLimit(PAGE_SIZE)}
+      />
       <EditItemDialog
         open={!!editItem}
         onOpenChange={o => { if (!o) setEditItem(null); }}

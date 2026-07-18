@@ -140,6 +140,30 @@ router.get("/channels/recent", async (req, res) => {
   res.json(result);
 });
 
+// POST /channels — manually add a channel to a playlist
+router.post("/channels", async (req, res) => {
+  const { accountId, name, streamUrl, groupTitle, logoUrl } = req.body as Record<string, unknown>;
+  if (typeof accountId !== "number" || typeof name !== "string" || !name.trim()) {
+    res.status(400).json({ error: "accountId and name are required" });
+    return;
+  }
+  if (typeof streamUrl !== "string" || !streamUrl.trim()) {
+    res.status(400).json({ error: "streamUrl is required" });
+    return;
+  }
+  const [ch] = await db
+    .insert(channelsTable)
+    .values({
+      accountId,
+      name: name.trim(),
+      streamUrl: streamUrl.trim(),
+      groupTitle: typeof groupTitle === "string" && groupTitle.trim() ? groupTitle.trim() : null,
+      logoUrl: typeof logoUrl === "string" && logoUrl.trim() ? logoUrl.trim() : null,
+    })
+    .returning();
+  res.status(201).json(formatChannel(ch));
+});
+
 // PATCH /channels/:id — update name / groupTitle
 router.patch("/channels/:id", async (req, res) => {
   const id = Number(req.params.id);

@@ -114,6 +114,26 @@ router.get("/series/categories", async (req, res) => {
   );
 });
 
+// POST /series — manually add a series to a playlist
+router.post("/series", async (req, res) => {
+  const { accountId, name, category, posterUrl, description } = req.body as Record<string, unknown>;
+  if (typeof accountId !== "number" || typeof name !== "string" || !name.trim()) {
+    res.status(400).json({ error: "accountId and name are required" });
+    return;
+  }
+  const [s] = await db
+    .insert(seriesTable)
+    .values({
+      accountId,
+      name: name.trim(),
+      category: typeof category === "string" && category.trim() ? category.trim() : null,
+      posterUrl: typeof posterUrl === "string" && posterUrl.trim() ? posterUrl.trim() : null,
+      description: typeof description === "string" && description.trim() ? description.trim() : null,
+    })
+    .returning();
+  res.status(201).json(s);
+});
+
 // PATCH /series/:id — update name / category
 router.patch("/series/:id", async (req, res) => {
   const id = Number(req.params.id);

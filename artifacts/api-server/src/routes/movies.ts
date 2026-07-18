@@ -115,6 +115,32 @@ router.get("/movies/recent", async (req, res) => {
   res.json(recent.map((r) => movieMap.get(r.itemId)).filter(Boolean));
 });
 
+// POST /movies — manually add a movie to a playlist
+router.post("/movies", async (req, res) => {
+  const { accountId, name, streamUrl, category, posterUrl, description } = req.body as Record<string, unknown>;
+  if (typeof accountId !== "number" || typeof name !== "string" || !name.trim()) {
+    res.status(400).json({ error: "accountId and name are required" });
+    return;
+  }
+  if (typeof streamUrl !== "string" || !streamUrl.trim()) {
+    res.status(400).json({ error: "streamUrl is required" });
+    return;
+  }
+  const [m] = await db
+    .insert(moviesTable)
+    .values({
+      accountId,
+      name: name.trim(),
+      streamUrl: streamUrl.trim(),
+      category: typeof category === "string" && category.trim() ? category.trim() : null,
+      posterUrl: typeof posterUrl === "string" && posterUrl.trim() ? posterUrl.trim() : null,
+      description: typeof description === "string" && description.trim() ? description.trim() : null,
+    })
+    .returning();
+  const [enriched] = await enrichMovies([m]);
+  res.status(201).json(enriched);
+});
+
 // PATCH /movies/:id — update name / category
 router.patch("/movies/:id", async (req, res) => {
   const id = Number(req.params.id);
