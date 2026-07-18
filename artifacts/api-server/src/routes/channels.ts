@@ -25,7 +25,7 @@ async function getHiddenAccountIds(): Promise<number[]> {
   return rows.map((r) => r.id);
 }
 
-function formatChannel(ch: typeof channelsTable.$inferSelect, isFavorite = false, lastWatchedAt: string | null = null) {
+function formatChannel(ch: typeof channelsTable.$inferSelect, isFavorite = false, lastWatchedAt: string | null = null, favoriteId: number | null = null) {
   return {
     id: ch.id,
     accountId: ch.accountId,
@@ -34,6 +34,7 @@ function formatChannel(ch: typeof channelsTable.$inferSelect, isFavorite = false
     logoUrl: ch.logoUrl,
     streamUrl: ch.streamUrl,
     isFavorite,
+    favoriteId,
     lastWatchedAt,
   };
 }
@@ -57,7 +58,7 @@ router.get("/channels", async (req, res) => {
   const hiddenIds = await getHiddenAccountIds();
 
   const favorites = await db.select().from(favoritesTable).where(eq(favoritesTable.itemType, "channel"));
-  const favSet = new Set(favorites.map((f) => f.itemId));
+  const favMap = new Map(favorites.map((f) => [f.itemId, f.id]));
 
   const conditions: ReturnType<typeof eq>[] = [];
   if (hiddenIds.length > 0) conditions.push(sql`${channelsTable.accountId} NOT IN (${sql.join(hiddenIds.map(id => sql`${id}`), sql`, `)})` as any);
@@ -65,7 +66,7 @@ router.get("/channels", async (req, res) => {
   if (category) conditions.push(eq(channelsTable.groupTitle, category));
   if (search) conditions.push(ilike(channelsTable.name, `%${search}%`));
   if (favoritesOnly) {
-    const favIds = Array.from(favSet);
+    const favIds = Array.from(favMap.keys());
     if (favIds.length === 0) { res.json({ items: [], total: 0 }); return; }
     conditions.push(inArray(channelsTable.id, favIds));
   }
@@ -81,7 +82,7 @@ router.get("/channels", async (req, res) => {
   const progressMap = new Map(progress.map((p) => [p.itemId, p.updatedAt?.toISOString() ?? null]));
 
   res.json({
-    items: rows.map((ch) => formatChannel(ch, favSet.has(ch.id), progressMap.get(ch.id) ?? null)),
+    items: rows.map((ch) => formatChannel(ch, favMap.has(ch.id), progressMap.get(ch.id) ?? null, favMap.get(ch.id) ?? null)),
     total: Number(countResult[0]?.count ?? 0),
   });
 });
@@ -125,7 +126,7 @@ router.get("/channels/recent", async (req, res) => {
   const ids = recent.map((r) => r.itemId);
   const channels = await db.select().from(channelsTable).where(inArray(channelsTable.id, ids));
   const favorites = await db.select().from(favoritesTable).where(eq(favoritesTable.itemType, "channel"));
-  const favSet = new Set(favorites.map((f) => f.itemId));
+  const favMap2 = new Map(favorites.map((f) => [f.itemId, f.id]));
   const channelMap = new Map(channels.map((c) => [c.id, c]));
   const hiddenSet = new Set(hiddenIds);
 
@@ -133,7 +134,7 @@ router.get("/channels/recent", async (req, res) => {
     .map((r) => {
       const ch = channelMap.get(r.itemId);
       if (!ch || hiddenSet.has(ch.accountId)) return null;
-      return formatChannel(ch, favSet.has(ch.id), r.updatedAt?.toISOString() ?? null);
+      return formatChannel(ch, favMap2.has(ch.id), r.updatedAt?.toISOString() ?? null, favMap2.get(ch.id) ?? null);
     })
     .filter(Boolean);
 
@@ -194,7 +195,7 @@ router.get("/channels/:id", async (req, res) => {
   const [ch] = await db.select().from(channelsTable).where(eq(channelsTable.id, parsed.data.id));
   if (!ch) { res.status(404).json({ error: "Channel not found" }); return; }
   const [fav] = await db.select().from(favoritesTable).where(and(eq(favoritesTable.itemType, "channel"), eq(favoritesTable.itemId, ch.id)));
-  res.json(formatChannel(ch, !!fav, null));
+  res.json(formatChannel(ch, !!fav, null, fav?.id ?? null));
 });
 
 export default router;

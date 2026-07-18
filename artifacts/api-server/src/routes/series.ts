@@ -29,7 +29,7 @@ async function enrichSeries(rows: typeof seriesTable.$inferSelect[]) {
     .select()
     .from(favoritesTable)
     .where(eq(favoritesTable.itemType, "series"));
-  const favSet = new Set(favorites.map((f) => f.itemId));
+  const favMap = new Map(favorites.map((f) => [f.itemId, f.id]));
 
   const seasonCounts = await db
     .select({ seriesId: seasonsTable.seriesId, count: sql<number>`count(*)` })
@@ -46,7 +46,8 @@ async function enrichSeries(rows: typeof seriesTable.$inferSelect[]) {
     streamUrl: s.streamUrl ?? null,
     description: s.description,
     releaseDate: s.releaseDate,
-    isFavorite: favSet.has(s.id),
+    isFavorite: favMap.has(s.id),
+    favoriteId: favMap.get(s.id) ?? null,
     seasonCount: seasonCountMap.get(s.id) ?? 0,
   }));
 }

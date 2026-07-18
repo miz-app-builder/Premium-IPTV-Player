@@ -59,6 +59,18 @@ function getTimeSlot(hourOffset = 0): string {
   return `${String(h).padStart(2,"0")}:00–${String((h+1)%24).padStart(2,"0")}:00`;
 }
 
+// ── Avatar color from name hash (module-level, never recreated) ──────────────
+const _avatarColors = [
+  "#e53935","#d81b60","#8e24aa","#5e35b1","#3949ab",
+  "#1e88e5","#039be5","#00897b","#43a047","#fb8c00",
+  "#f4511e","#6d4c41","#546e7a","#c0392b","#2980b9",
+];
+function nameToColor(name: string): string {
+  let hash = 0;
+  for (let i = 0; i < name.length; i++) hash = name.charCodeAt(i) + ((hash << 5) - hash);
+  return _avatarColors[Math.abs(hash) % _avatarColors.length];
+}
+
 export default function PlayerPage() {
   const [, navigate] = useLocation();
   const videoRef = useRef<HTMLVideoElement>(null);
@@ -85,8 +97,12 @@ export default function PlayerPage() {
   const { checkLock, LockDialog } = useLockGate();
   const queryClient = useQueryClient();
 
-  const addFav = useAddFavorite({ mutation: { onSuccess: () => queryClient.invalidateQueries({ queryKey: ["player-channels-all"] }) } });
-  const removeFav = useRemoveFavorite({ mutation: { onSuccess: () => queryClient.invalidateQueries({ queryKey: ["player-channels-all"] }) } });
+  const invalidateFavQueries = () => {
+    queryClient.invalidateQueries({ queryKey: ["player-channels-all"] });
+    queryClient.invalidateQueries({ queryKey: ["player-series-all"] });
+  };
+  const addFav = useAddFavorite({ mutation: { onSuccess: invalidateFavQueries } });
+  const removeFav = useRemoveFavorite({ mutation: { onSuccess: invalidateFavQueries } });
   const toggleChannelFav = (e: React.MouseEvent, ch: any) => {
     e.stopPropagation();
     if (ch.isFavorite) removeFav.mutate({ id: ch.favoriteId } as any);
@@ -1112,6 +1128,7 @@ export default function PlayerPage() {
   };
 
   const pipSupported = typeof document !== "undefined" && "pictureInPictureEnabled" in document && (document as any).pictureInPictureEnabled;
+
   const safeTop    = "max(16px, env(safe-area-inset-top))";
   const safeBottom = "max(16px, env(safe-area-inset-bottom))";
   const safeSide   = "max(16px, env(safe-area-inset-left))";
@@ -1697,9 +1714,9 @@ export default function PlayerPage() {
                         {/* Poster / avatar */}
                         <div style={{
                           width: 52, height: 52, borderRadius: 10,
-                          background: isCurrent ? "hsl(var(--primary))" : "rgba(255,255,255,0.1)",
+                          background: isCurrent ? "hsl(var(--primary))" : nameToColor(s.name),
                           display: "flex", alignItems: "center", justifyContent: "center",
-                          fontSize: 20, fontWeight: 700, color: isCurrent ? "white" : "rgba(255,255,255,0.5)",
+                          fontSize: 20, fontWeight: 700, color: "white",
                           overflow: "hidden", flexShrink: 0,
                         }}>
                           {s.posterUrl ? <img src={s.posterUrl} alt="" style={{ width: "100%", height: "100%", objectFit: "cover" }} /> : initial}
@@ -1736,10 +1753,10 @@ export default function PlayerPage() {
                       {/* Poster / avatar */}
                       <div style={{
                         width: 34, height: 34, borderRadius: 8, flexShrink: 0,
-                        background: isCurrent ? "hsl(var(--primary))" : "rgba(255,255,255,0.08)",
+                        background: isCurrent ? "hsl(var(--primary))" : nameToColor(s.name),
                         display: "flex", alignItems: "center", justifyContent: "center",
                         fontSize: 13, fontWeight: 700,
-                        color: isCurrent ? "white" : "rgba(255,255,255,0.5)",
+                        color: "white",
                         overflow: "hidden",
                       }}>
                         {s.posterUrl
