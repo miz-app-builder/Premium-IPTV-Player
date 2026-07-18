@@ -293,6 +293,7 @@ export default function PlayerPage() {
   const channelListRef = useRef<HTMLDivElement>(null);
   const chSentinelRef  = useRef<HTMLDivElement>(null);
   const movieListRef   = useRef<HTMLDivElement>(null);
+  const seriesListRef  = useRef<HTMLDivElement>(null);
 
   const updateProgressMutation = useUpdateProgress();
 
@@ -460,6 +461,19 @@ export default function PlayerPage() {
     }, 120);
     return () => clearTimeout(t);
   }, [currentUrl, allMoviesList.length]);
+
+  // ── Auto-scroll series list — bring current item to top of container ───
+  useEffect(() => {
+    if (!seriesListRef.current || allSeriesList.length === 0) return;
+    const t = setTimeout(() => {
+      const container = seriesListRef.current;
+      const el = container?.querySelector("[data-sr-current='true']") as HTMLElement | null;
+      if (el && container) {
+        container.scrollTop = el.offsetTop - container.offsetTop;
+      }
+    }, 120);
+    return () => clearTimeout(t);
+  }, [currentTitle, currentChannelId, allSeriesList.length]);
 
   // ── Landscape hint (once, 2s after first play) ────────────────────────────
   useEffect(() => {
@@ -1728,16 +1742,19 @@ export default function PlayerPage() {
               </div>
 
               {/* ── Scrollable list / grid ──────────────────────────────────── */}
-              <div style={{
-                flex: 1, overflowY: "auto", paddingBottom: safeBottom,
-                ...(srView === "grid" ? {
-                  display: "grid",
-                  gridTemplateColumns: "repeat(auto-fill, minmax(90px, 1fr))",
-                  gap: 8,
-                  padding: `8px ${safeSide}px ${safeBottom}px`,
-                  alignContent: "start",
-                } : {}),
-              }}>
+              <div
+                ref={seriesListRef}
+                style={{
+                  flex: 1, overflowY: "auto", paddingBottom: safeBottom,
+                  ...(srView === "grid" ? {
+                    display: "grid",
+                    gridTemplateColumns: "repeat(auto-fill, minmax(90px, 1fr))",
+                    gap: 8,
+                    padding: `8px ${safeSide}px ${safeBottom}px`,
+                    alignContent: "start",
+                  } : {}),
+                }}
+              >
                 {allSeriesList.map((s: any) => {
                   // Direct series play: match by currentChannelId (updates when prev/next navigates)
                   // Episode play: current title starts with "<seriesName> -" or equals series name
@@ -1752,6 +1769,7 @@ export default function PlayerPage() {
                     return (
                       <div
                         key={s.id}
+                        data-sr-current={isCurrent ? "true" : undefined}
                         onClick={onClick}
                         role="button"
                         tabIndex={0}
@@ -1806,6 +1824,7 @@ export default function PlayerPage() {
                   return (
                     <div
                       key={s.id}
+                      data-sr-current={isCurrent ? "true" : undefined}
                       onClick={onClick}
                       role="button"
                       tabIndex={0}
