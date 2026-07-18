@@ -740,22 +740,75 @@ function ItemRow({
   onDelete: (id: number) => void;
   onPlay?: () => void;
 }) {
+  const urlType = streamUrl ? detectUrlType(streamUrl) : "unknown";
+
+  // Playability
+  const isPlayable   = urlType === "hls" || urlType === "direct-video" || urlType === "youtube";
+  const isMaybePlay  = urlType === "web";
+  const isUnplayable = !streamUrl || urlType === "ftp" || urlType === "unknown";
+
+  const dotColor = isPlayable  ? "bg-green-400 shadow-[0_0_4px_rgba(74,222,128,0.8)]"
+                 : isMaybePlay ? "bg-yellow-400 shadow-[0_0_4px_rgba(250,204,21,0.8)]"
+                                : "bg-red-500  shadow-[0_0_4px_rgba(239,68,68,0.7)]";
+
+  const dotTitle = isPlayable  ? "Play হবে"
+                 : isMaybePlay ? "হয়তো play হবে"
+                                : streamUrl && urlType === "ftp" ? "FTP — play হবে না" : "Stream URL নেই";
+
+  // Type badge (tiny, only when set)
+  const typeLabel = urlType !== "unknown" ? urlTypeLabel(urlType) : null;
+  const typeBadge = urlType !== "unknown" ? urlTypeBadgeClass(urlType) : "";
+
   return (
-    <div className="flex items-center gap-3 px-4 py-3 hover:bg-secondary/40 rounded-xl transition-colors group">
-      {/* Thumbnail / icon */}
-      <div className="w-10 h-10 rounded-lg bg-secondary/60 shrink-0 overflow-hidden flex items-center justify-center">
+    <div className={`flex items-center gap-3 px-3 py-2.5 rounded-xl transition-all duration-150 group
+      ${isUnplayable ? "opacity-70 hover:opacity-90" : "hover:bg-secondary/50"}
+    `}>
+      {/* Thumbnail */}
+      <div
+        className="relative w-10 h-10 rounded-lg bg-secondary/70 shrink-0 overflow-hidden flex items-center justify-center cursor-pointer"
+        onClick={isPlayable || isMaybePlay ? onPlay : undefined}
+        title={dotTitle}
+      >
         {imageUrl ? (
           <img src={imageUrl} alt="" className="w-full h-full object-cover" onError={e => { (e.target as HTMLImageElement).style.display = "none"; }} />
         ) : (
-          <div className="w-4 h-4 rounded-full bg-primary/30" />
+          <div className="w-4 h-4 rounded-full bg-primary/20" />
         )}
+        {/* play overlay on hover */}
+        {(isPlayable || isMaybePlay) && (
+          <div className="absolute inset-0 bg-black/50 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity">
+            <Play className="w-4 h-4 text-white fill-white" />
+          </div>
+        )}
+        {/* playability dot */}
+        <span className={`absolute bottom-0.5 right-0.5 w-2 h-2 rounded-full border border-background ${dotColor}`} title={dotTitle} />
       </div>
 
       {/* Text */}
       <div className="flex-1 min-w-0">
-        <p className="text-sm font-medium text-foreground truncate leading-tight">{name}</p>
+        <div className="flex items-center gap-1.5 min-w-0">
+          <p className={`text-sm font-medium truncate leading-tight ${isUnplayable ? "text-muted-foreground" : "text-foreground"}`}>
+            {name}
+          </p>
+          {typeLabel && (
+            <span className={`hidden sm:inline-flex shrink-0 text-[9px] font-bold px-1.5 py-0.5 rounded-full border ${typeBadge}`}>
+              {typeLabel}
+            </span>
+          )}
+        </div>
         <CategoryBadges subtitle={subtitle} />
       </div>
+
+      {/* Quick play button (hover) */}
+      {(isPlayable || isMaybePlay) && onPlay && (
+        <button
+          onClick={onPlay}
+          className="shrink-0 w-7 h-7 rounded-lg flex items-center justify-center text-primary bg-primary/10 border border-primary/20 opacity-0 group-hover:opacity-100 transition-opacity hover:bg-primary/20 active:scale-90"
+          title="Play"
+        >
+          <Play className="w-3.5 h-3.5 fill-current" />
+        </button>
+      )}
 
       {/* 3-dot menu */}
       <DropdownMenu>
@@ -771,7 +824,7 @@ function ItemRow({
         <DropdownMenuContent align="end" className="w-40">
           {onPlay && (
             <>
-              <DropdownMenuItem onClick={onPlay}>
+              <DropdownMenuItem onClick={onPlay} disabled={isUnplayable}>
                 <Play className="w-3.5 h-3.5 mr-2 text-primary" /> Play
               </DropdownMenuItem>
               <DropdownMenuSeparator />
