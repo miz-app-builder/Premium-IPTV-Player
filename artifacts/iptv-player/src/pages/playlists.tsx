@@ -104,14 +104,15 @@ function PinDialog({ open, onOpenChange, title, description, confirmLabel = "Con
 
 // ─── Edit Dialog ──────────────────────────────────────────────────────────────
 function EditDialog({ open, onOpenChange, account }: { open: boolean; onOpenChange: (o: boolean) => void; account: Account | null }) {
+  const [type, setType]           = useState<"m3u_url" | "m3u_file" | "xtream">("m3u_url");
   const [name, setName]           = useState("");
   const [url, setUrl]             = useState("");
   const [serverUrl, setServerUrl] = useState("");
   const [username, setUsername]   = useState("");
   const [password, setPassword]   = useState("");
-  const [selectedFile, setSelectedFile]       = useState<File | null>(null);
+  const [selectedFile, setSelectedFile]         = useState<File | null>(null);
   const [fileChannelCount, setFileChannelCount] = useState<number | null>(null);
-  const [fileError, setFileError]             = useState<string | null>(null);
+  const [fileError, setFileError]               = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const queryClient = useQueryClient();
@@ -119,6 +120,7 @@ function EditDialog({ open, onOpenChange, account }: { open: boolean; onOpenChan
 
   useEffect(() => {
     if (account) {
+      setType((account.type as "m3u_url" | "m3u_file" | "xtream") ?? "m3u_url");
       setName(account.name ?? "");
       setUrl(account.url ?? "");
       setServerUrl(account.serverUrl ?? "");
@@ -146,10 +148,10 @@ function EditDialog({ open, onOpenChange, account }: { open: boolean; onOpenChan
     setSelectedFile(file);
     setFileError(null);
     setFileChannelCount(null);
+    if (!name) setName(file.name.replace(/\.(m3u8?|txt)$/i, ""));
     const reader = new FileReader();
     reader.onload = (ev) => {
-      const text = ev.target?.result as string;
-      const count = (text.match(/^#EXTINF/gm) || []).length;
+      const count = ((ev.target?.result as string).match(/^#EXTINF/gm) || []).length;
       setFileChannelCount(count);
     };
     reader.onerror = () => setFileError("Failed to read file");
@@ -159,17 +161,17 @@ function EditDialog({ open, onOpenChange, account }: { open: boolean; onOpenChan
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!account || !name.trim()) return;
-    const data: Record<string, unknown> = { name: name.trim() };
+    const data: Record<string, unknown> = { name: name.trim(), type };
 
-    if (account.type === "m3u_url") {
-      if (url.trim()) data.url = url.trim();
+    if (type === "m3u_url") {
+      if (!url.trim()) { toast({ title: "URL is required", variant: "destructive" }); return; }
+      data.url = url.trim();
       updateAccount.mutate({ id: account.id, data: data as Parameters<typeof updateAccount.mutate>[0]["data"] });
-    } else if (account.type === "m3u_file") {
+    } else if (type === "m3u_file") {
       if (selectedFile) {
         const reader = new FileReader();
         reader.onload = (ev) => {
-          const text = ev.target?.result as string;
-          const b64 = btoa(unescape(encodeURIComponent(text)));
+          const b64 = btoa(unescape(encodeURIComponent(ev.target?.result as string)));
           data.url = `data:text/plain;base64,${b64}`;
           updateAccount.mutate({ id: account.id, data: data as Parameters<typeof updateAccount.mutate>[0]["data"] });
         };
@@ -178,108 +180,123 @@ function EditDialog({ open, onOpenChange, account }: { open: boolean; onOpenChan
       } else {
         updateAccount.mutate({ id: account.id, data: data as Parameters<typeof updateAccount.mutate>[0]["data"] });
       }
-    } else if (account.type === "xtream") {
-      if (serverUrl.trim()) data.serverUrl = serverUrl.trim();
-      if (username.trim()) data.username = username.trim();
-      if (password)        data.password = password;
+    } else {
+      if (!serverUrl.trim() || !username.trim()) { toast({ title: "Server URL and username are required", variant: "destructive" }); return; }
+      data.serverUrl = serverUrl.trim();
+      data.username  = username.trim();
+      if (password) data.password = password;
       updateAccount.mutate({ id: account.id, data: data as Parameters<typeof updateAccount.mutate>[0]["data"] });
     }
   };
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-[480px]">
+      <DialogContent className="sm:max-w-[500px]">
         <DialogHeader>
-          <DialogTitle className="flex items-center gap-2">
-            <Pencil className="w-5 h-5 text-primary" /> Edit Playlist
-          </DialogTitle>
-          <DialogDescription>
-            {account?.type === "m3u_url"  && "M3U URL playlist"}
-            {account?.type === "xtream"   && "Xtream Codes playlist"}
-            {account?.type === "m3u_file" && "Local M3U file playlist"}
-          </DialogDescription>
+          <DialogTitle className="text-2xl">Edit Playlist</DialogTitle>
+          <DialogDescription>Update your playlist connection details.</DialogDescription>
         </DialogHeader>
 
-        <form onSubmit={handleSubmit} className="space-y-4 mt-1">
-          {/* Name — always shown */}
+        <form onSubmit={handleSubmit} className="space-y-6 mt-4">
+          {/* Playlist Type — same as Add form */}
           <div className="space-y-2">
-            <Label>Friendly Name</Label>
-            <Input className="h-11 bg-secondary/50" value={name} onChange={e => setName(e.target.value)} placeholder="Playlist name" />
+            <Label>Playlist Type</Label>
+            <Select value={type} onValueChange={(v: any) => { setType(v); setSelectedFile(null); setFileChannelCount(null); setFileError(null); }}>
+              <SelectTrigger className="h-12 bg-secondary/50">
+                <SelectValue placeholder="Select type" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="m3u_url">M3U Playlist URL</SelectItem>
+                <SelectItem value="m3u_file">Local M3U File</SelectItem>
+                <SelectItem value="xtream">Xtream Codes API</SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
+
+          {/* Friendly Name */}
+          <div className="space-y-2">
+            <Label htmlFor="edit-name">Friendly Name</Label>
+            <Input id="edit-name" placeholder="e.g. My Premium IPTV" className="h-12 bg-secondary/50" value={name} onChange={e => setName(e.target.value)} />
           </div>
 
           {/* M3U URL */}
-          {account?.type === "m3u_url" && (
-            <div className="space-y-2">
-              <Label className="flex items-center gap-2"><LinkIcon className="w-3.5 h-3.5" /> Playlist URL</Label>
-              <Input className="h-11 bg-secondary/50 font-mono text-sm" value={url} onChange={e => setUrl(e.target.value)} placeholder="https://example.com/playlist.m3u" />
+          {type === "m3u_url" && (
+            <div className="space-y-2 animate-in fade-in slide-in-from-top-2">
+              <Label htmlFor="edit-url">Playlist URL (.m3u or .m3u8)</Label>
+              <div className="relative">
+                <LinkIcon className="absolute left-3.5 top-1/2 -translate-y-1/2 w-5 h-5 text-muted-foreground" />
+                <Input id="edit-url" placeholder="http://domain.com/get.php?..." className="h-12 pl-11 bg-secondary/50" value={url} onChange={e => setUrl(e.target.value)} />
+              </div>
             </div>
           )}
 
-          {/* M3U File re-upload */}
-          {account?.type === "m3u_file" && (
-            <div className="space-y-3">
-              <Label>M3U File <span className="text-muted-foreground text-xs">(optional — leave blank to keep current)</span></Label>
+          {/* M3U File upload */}
+          {type === "m3u_file" && (
+            <div className="space-y-3 animate-in fade-in slide-in-from-top-2">
+              <Label>M3U File <span className="text-muted-foreground text-xs">(leave blank to keep current)</span></Label>
               <div
                 onClick={() => fileInputRef.current?.click()}
-                className="border-2 border-dashed border-border/50 hover:border-primary/50 rounded-xl p-5 text-center cursor-pointer transition-colors group"
+                className="border-2 border-dashed border-border/50 hover:border-primary/50 rounded-xl p-6 text-center cursor-pointer transition-colors group"
                 style={{ background: "hsl(var(--secondary) / 0.3)" }}
               >
-                <input
-                  ref={fileInputRef}
-                  type="file"
-                  accept=".m3u,.m3u8,.txt"
-                  className="hidden"
-                  onChange={handleFileChange}
-                />
+                <input ref={fileInputRef} type="file" accept=".m3u,.m3u8,.txt" className="hidden" onChange={handleFileChange} />
                 {selectedFile ? (
                   <div className="space-y-1">
                     <div className="flex items-center justify-center gap-2 text-primary">
                       <FileText className="w-5 h-5" />
                       <span className="font-medium text-sm truncate max-w-[280px]">{selectedFile.name}</span>
                     </div>
-                    {fileChannelCount !== null && (
-                      <p className="text-xs text-muted-foreground">{fileChannelCount.toLocaleString()} channels found</p>
-                    )}
+                    {fileChannelCount !== null && <p className="text-xs text-muted-foreground">{fileChannelCount.toLocaleString()} channels found</p>}
                     {fileError && <p className="text-xs text-destructive">{fileError}</p>}
-                    <p className="text-xs text-muted-foreground/60 mt-1">Click to change file</p>
+                    <p className="text-xs text-muted-foreground/60 mt-2">Click to change file</p>
                   </div>
                 ) : (
                   <div className="space-y-2">
-                    <Upload className="w-7 h-7 text-muted-foreground/40 mx-auto group-hover:text-primary/60 transition-colors" />
-                    <p className="text-sm font-medium text-muted-foreground">Click to replace file</p>
+                    <Upload className="w-8 h-8 text-muted-foreground/40 mx-auto group-hover:text-primary/60 transition-colors" />
+                    <p className="text-sm font-medium text-muted-foreground">Click to browse or drag & drop</p>
                     <p className="text-xs text-muted-foreground/60">.m3u, .m3u8 files supported</p>
                   </div>
                 )}
               </div>
+              <p className="text-xs text-muted-foreground/60 flex items-start gap-1.5">
+                <Info className="w-3.5 h-3.5 mt-0.5 shrink-0" />
+                File content is stored locally on the server and synced automatically.
+              </p>
             </div>
           )}
 
           {/* Xtream credentials */}
-          {account?.type === "xtream" && (
-            <>
+          {type === "xtream" && (
+            <div className="space-y-4 animate-in fade-in slide-in-from-top-2">
               <div className="space-y-2">
-                <Label className="flex items-center gap-2"><Server className="w-3.5 h-3.5" /> Server URL</Label>
+                <Label htmlFor="edit-server">Server URL</Label>
                 <div className="relative">
-                  <Server className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
-                  <Input className="h-11 bg-secondary/50 font-mono text-sm pl-10" value={serverUrl} onChange={e => setServerUrl(e.target.value)} placeholder="http://server.com:8080" />
+                  <Server className="absolute left-3.5 top-1/2 -translate-y-1/2 w-5 h-5 text-muted-foreground" />
+                  <Input id="edit-server" placeholder="http://domain.com:8080" className="h-12 pl-11 bg-secondary/50" value={serverUrl} onChange={e => setServerUrl(e.target.value)} />
                 </div>
               </div>
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-2 gap-4">
                 <div className="space-y-2">
-                  <Label className="flex items-center gap-2"><User className="w-3.5 h-3.5" /> Username</Label>
-                  <Input className="h-11 bg-secondary/50" value={username} onChange={e => setUsername(e.target.value)} placeholder="Username" />
+                  <Label htmlFor="edit-username">Username</Label>
+                  <div className="relative">
+                    <User className="absolute left-3.5 top-1/2 -translate-y-1/2 w-5 h-5 text-muted-foreground" />
+                    <Input id="edit-username" placeholder="Username" className="h-12 pl-11 bg-secondary/50" value={username} onChange={e => setUsername(e.target.value)} />
+                  </div>
                 </div>
                 <div className="space-y-2">
-                  <Label>Password <span className="text-muted-foreground text-xs">(blank = keep)</span></Label>
-                  <Input className="h-11 bg-secondary/50" type="password" value={password} onChange={e => setPassword(e.target.value)} placeholder="••••••••" />
+                  <Label htmlFor="edit-password">Password <span className="text-muted-foreground text-xs">(blank = keep)</span></Label>
+                  <div className="relative">
+                    <Lock className="absolute left-3.5 top-1/2 -translate-y-1/2 w-5 h-5 text-muted-foreground" />
+                    <Input id="edit-password" type="password" placeholder="••••••••" className="h-12 pl-11 bg-secondary/50" value={password} onChange={e => setPassword(e.target.value)} />
+                  </div>
                 </div>
               </div>
-            </>
+            </div>
           )}
 
           <DialogFooter>
             <Button type="button" variant="ghost" onClick={() => onOpenChange(false)}>Cancel</Button>
-            <Button type="submit" disabled={!name.trim() || updateAccount.isPending}>
+            <Button type="submit" disabled={!name.trim() || updateAccount.isPending} className="px-8 shadow-[0_0_15px_rgba(225,29,72,0.3)]">
               {updateAccount.isPending ? "Saving…" : "Save Changes"}
             </Button>
           </DialogFooter>
