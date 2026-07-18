@@ -1,4 +1,4 @@
-import { useState, useRef } from "react";
+import { useState, useRef, useEffect } from "react";
 import { useGetSettings, useUpdateSettings, useVerifyPin, useUpdateAccount, getGetSettingsQueryKey, getListAccountsQueryKey } from "@workspace/api-client-react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTheme } from "next-themes";
@@ -6,8 +6,12 @@ import {
   Monitor, Moon, Sun, PlayCircle, HardDrive, Settings2, SkipForward,
   Shield, Lock, EyeOff, KeyRound, CheckCircle2, Trash2, Eye,
   LinkIcon, Server, RefreshCw, Database, Info, Type, Palette,
-  Tag, Plus, X, Tv, Film, Clapperboard, LayoutGrid, ChevronDown, Smartphone,
+  Tag, Plus, X, Tv, Film, Clapperboard, LayoutGrid, ChevronDown, Smartphone, Fingerprint,
 } from "lucide-react";
+import {
+  isBiometricAvailable, isBiometricEnabled, isBiometricRegistered,
+  registerBiometric, clearBiometric,
+} from "@/components/app-lock-screen";
 import { Badge } from "@/components/ui/badge";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
@@ -245,6 +249,40 @@ export default function SettingsPage() {
 
   const [openSection, setOpenSection] = useState<string | null>(null);
   const toggleSection = (id: string) => setOpenSection(prev => prev === id ? null : id);
+
+  // ─── Biometric state ─────────────────────────────────────────────────────
+  const [biometricSupported, setBiometricSupported] = useState(false);
+  const [biometricOn, setBiometricOn] = useState(false);
+  const [biometricSaving, setBiometricSaving] = useState(false);
+  useEffect(() => {
+    isBiometricAvailable().then(supported => {
+      setBiometricSupported(supported);
+      if (supported) setBiometricOn(isBiometricEnabled() && isBiometricRegistered());
+    });
+  }, []);
+  const handleBiometricToggle = async (checked: boolean) => {
+    if (checked) {
+      setBiometricSaving(true);
+      try {
+        const ok = await registerBiometric();
+        if (ok) {
+          setBiometricOn(true);
+          toast({ title: "Biometric unlock enabled ✓" });
+        } else {
+          toast({ title: "Registration failed", description: "Try again or use PIN only.", variant: "destructive" });
+        }
+      } catch {
+        toast({ title: "Biometric not supported on this device.", variant: "destructive" });
+      } finally {
+        setBiometricSaving(false);
+      }
+    } else {
+      clearBiometric();
+      setBiometricOn(false);
+      toast({ title: "Biometric unlock disabled" });
+    }
+  };
+  // ─────────────────────────────────────────────────────────────────────────
 
   const [lockPinOpen, setLockPinOpen] = useState(false);
   const [hidePinOpen, setHidePinOpen] = useState(false);
@@ -674,6 +712,38 @@ export default function SettingsPage() {
               className="data-[state=checked]:bg-primary shrink-0 mt-0.5"
             />
           </div>
+
+          {/* Biometric Unlock — shown only when App Lock is on and device supports it */}
+          {settings?.appLockEnabled && biometricSupported && (
+            <>
+              <Separator className="bg-border/50" />
+              <div className="flex items-start justify-between gap-4">
+                <div className="space-y-1 flex-1 min-w-0">
+                  <div className="flex items-center gap-2">
+                    <Fingerprint className="w-4 h-4 text-blue-400 shrink-0" />
+                    <Label className="text-sm font-semibold md:text-base">Biometric Unlock</Label>
+                    {biometricOn && (
+                      <span className="flex items-center gap-1 px-1.5 py-0.5 rounded-full bg-blue-500/15 text-blue-400 text-[10px] font-bold border border-blue-400/30">
+                        <CheckCircle2 className="w-2.5 h-2.5" /> On
+                      </span>
+                    )}
+                  </div>
+                  <p className="text-xs text-muted-foreground md:text-sm">
+                    Use fingerprint or face ID to unlock the app instead of typing your PIN.
+                  </p>
+                </div>
+                {biometricSaving ? (
+                  <RefreshCw className="w-5 h-5 animate-spin text-muted-foreground shrink-0 mt-0.5" />
+                ) : (
+                  <Switch
+                    checked={biometricOn}
+                    onCheckedChange={handleBiometricToggle}
+                    className="data-[state=checked]:bg-blue-500 shrink-0 mt-0.5"
+                  />
+                )}
+              </div>
+            </>
+          )}
 
           <Separator className="bg-border/50" />
 
