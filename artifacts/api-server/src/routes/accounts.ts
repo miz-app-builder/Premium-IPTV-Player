@@ -8,7 +8,7 @@ import {
   seasonsTable,
   episodesTable,
 } from "@workspace/db";
-import { eq, sql, ne, and } from "drizzle-orm";
+import { eq, sql, ne, and, inArray } from "drizzle-orm";
 import { CreateAccountBody, SyncAccountParams, GetAccountParams, DeleteAccountParams } from "@workspace/api-zod";
 const router = Router();
 
@@ -201,63 +201,82 @@ router.post("/accounts/:id/sync", async (req, res) => {
       }
       const entries = parseM3U(text);
 
-      // Remove synced content only — preserve manually added items
-      await db.delete(channelsTable).where(and(eq(channelsTable.accountId, account.id), eq(channelsTable.manuallyAdded, false)));
-      await db.delete(moviesTable).where(and(eq(moviesTable.accountId, account.id), eq(moviesTable.manuallyAdded, false)));
-      await db.delete(seriesTable).where(and(eq(seriesTable.accountId, account.id), eq(seriesTable.manuallyAdded, false)));
-
+      // ── Classify new entries ────────────────────────────────────────────
+      const newChannelEntries: M3UEntry[] = [];
+      const newMovieEntries:  M3UEntry[] = [];
+      const newSeriesMap = new Map<string, M3UEntry>(); // name → first entry
       for (const entry of entries) {
         if (!entry.streamUrl) continue;
         if (entry.streamUrl.includes("/movie/") || entry.group?.toLowerCase().includes("movie") || entry.group?.toLowerCase().includes("vod")) {
-          await db.insert(moviesTable).values({
-            accountId: account.id,
-            name: entry.name,
-            category: entry.group ?? null,
-            streamUrl: entry.streamUrl,
-            posterUrl: entry.logo ?? null,
-          });
-          movieCount++;
+          newMovieEntries.push(entry);
         } else if (entry.streamUrl.includes("/series/") || entry.group?.toLowerCase().includes("series")) {
-          // Check only within this account to avoid cross-account name collisions
-          const existingSeries = await db
-            .select()
-            .from(seriesTable)
-            .where(and(eq(seriesTable.accountId, account.id), eq(seriesTable.name, entry.name)))
-            .limit(1);
-          if (existingSeries.length === 0) {
-            const [s] = await db.insert(seriesTable).values({
-              accountId: account.id,
-              name: entry.name,
-              category: entry.group ?? null,
-              posterUrl: entry.logo ?? null,
-            }).returning();
-            const [season] = await db.insert(seasonsTable).values({ seriesId: s.id, seasonNum: 1, name: "Season 1" }).returning();
-            await db.insert(episodesTable).values({
-              seasonId: season.id,
-              episodeNum: 1,
-              name: entry.name,
-              streamUrl: entry.streamUrl,
-            });
-            seriesCount++;
-          }
+          if (!newSeriesMap.has(entry.name)) newSeriesMap.set(entry.name, entry);
         } else {
-          await db.insert(channelsTable).values({
-            accountId: account.id,
-            name: entry.name,
-            groupTitle: entry.group ?? null,
-            logoUrl: entry.logo ?? null,
-            streamUrl: entry.streamUrl,
-          });
-          channelCount++;
+          newChannelEntries.push(entry);
         }
+      }
+
+      const newChannelUrlSet = new Set(newChannelEntries.map((e) => e.streamUrl!));
+      const newMovieUrlSet   = new Set(newMovieEntries.map((e) => e.streamUrl!));
+      const newSeriesNameSet = new Set(newSeriesMap.keys());
+
+      // ── Smart delete: only remove synced items absent from new playlist ─
+      // Items added manually (manuallyAdded=true OR URL not in playlist) are preserved.
+      const [existingSyncedChannels, existingSyncedMovies, existingSyncedSeries] = await Promise.all([
+        db.select({ id: channelsTable.id, streamUrl: channelsTable.streamUrl })
+          .from(channelsTable).where(and(eq(channelsTable.accountId, account.id), eq(channelsTable.manuallyAdded, false))),
+        db.select({ id: moviesTable.id, streamUrl: moviesTable.streamUrl })
+          .from(moviesTable).where(and(eq(moviesTable.accountId, account.id), eq(moviesTable.manuallyAdded, false))),
+        db.select({ id: seriesTable.id, name: seriesTable.name })
+          .from(seriesTable).where(and(eq(seriesTable.accountId, account.id), eq(seriesTable.manuallyAdded, false))),
+      ]);
+
+      const staleChannelIds = existingSyncedChannels.filter((c) => !newChannelUrlSet.has(c.streamUrl)).map((c) => c.id);
+      const staleMovieIds   = existingSyncedMovies.filter((m) => m.streamUrl && !newMovieUrlSet.has(m.streamUrl)).map((m) => m.id);
+      const staleSeriesIds  = existingSyncedSeries.filter((s) => !newSeriesNameSet.has(s.name)).map((s) => s.id);
+
+      for (let i = 0; i < staleChannelIds.length; i += 500) await db.delete(channelsTable).where(inArray(channelsTable.id, staleChannelIds.slice(i, i + 500)));
+      for (let i = 0; i < staleMovieIds.length;   i += 500) await db.delete(moviesTable).where(inArray(moviesTable.id, staleMovieIds.slice(i, i + 500)));
+      for (let i = 0; i < staleSeriesIds.length;  i += 500) await db.delete(seriesTable).where(inArray(seriesTable.id, staleSeriesIds.slice(i, i + 500)));
+
+      // ── Build "all existing" sets to skip items already in DB ───────────
+      const [allExistingChannels, allExistingMovies, allExistingSeries] = await Promise.all([
+        db.select({ streamUrl: channelsTable.streamUrl }).from(channelsTable).where(eq(channelsTable.accountId, account.id)),
+        db.select({ streamUrl: moviesTable.streamUrl }).from(moviesTable).where(eq(moviesTable.accountId, account.id)),
+        db.select({ name: seriesTable.name }).from(seriesTable).where(eq(seriesTable.accountId, account.id)),
+      ]);
+      const existingChannelUrlSet = new Set(allExistingChannels.map((c) => c.streamUrl));
+      const existingMovieUrlSet   = new Set(allExistingMovies.map((m) => m.streamUrl));
+      const existingSeriesNameSet = new Set(allExistingSeries.map((s) => s.name));
+
+      // ── Insert new channels ─────────────────────────────────────────────
+      const channelBatch = newChannelEntries
+        .filter((e) => !existingChannelUrlSet.has(e.streamUrl!))
+        .map((e) => ({ accountId: account.id, name: e.name, streamUrl: e.streamUrl!, groupTitle: e.group ?? null, logoUrl: e.logo ?? null }));
+      for (let i = 0; i < channelBatch.length; i += 500) {
+        await db.insert(channelsTable).values(channelBatch.slice(i, i + 500));
+      }
+      channelCount = channelBatch.length;
+
+      // ── Insert new movies ───────────────────────────────────────────────
+      const movieBatch = newMovieEntries
+        .filter((e) => !existingMovieUrlSet.has(e.streamUrl!))
+        .map((e) => ({ accountId: account.id, name: e.name, streamUrl: e.streamUrl!, category: e.group ?? null, posterUrl: e.logo ?? null }));
+      for (let i = 0; i < movieBatch.length; i += 500) {
+        await db.insert(moviesTable).values(movieBatch.slice(i, i + 500));
+      }
+      movieCount = movieBatch.length;
+
+      // ── Insert new series ───────────────────────────────────────────────
+      for (const [seriesName, entry] of newSeriesMap) {
+        if (existingSeriesNameSet.has(seriesName)) continue;
+        const [s] = await db.insert(seriesTable).values({ accountId: account.id, name: seriesName, category: entry.group ?? null, posterUrl: entry.logo ?? null }).returning();
+        const [season] = await db.insert(seasonsTable).values({ seriesId: s.id, seasonNum: 1, name: "Season 1" }).returning();
+        await db.insert(episodesTable).values({ seasonId: season.id, episodeNum: 1, name: seriesName, streamUrl: entry.streamUrl! });
+        seriesCount++;
       }
     } else if (account.type === "xtream" && account.serverUrl && account.username && account.password) {
       const base = `${account.serverUrl}/player_api.php?username=${encodeURIComponent(account.username)}&password=${encodeURIComponent(account.password)}`;
-
-      // Remove synced content only — preserve manually added items
-      await db.delete(channelsTable).where(and(eq(channelsTable.accountId, account.id), eq(channelsTable.manuallyAdded, false)));
-      await db.delete(moviesTable).where(and(eq(moviesTable.accountId, account.id), eq(moviesTable.manuallyAdded, false)));
-      await db.delete(seriesTable).where(and(eq(seriesTable.accountId, account.id), eq(seriesTable.manuallyAdded, false)));
 
       const [liveCats, liveStreams, vodStreams, seriesStreams] = await Promise.allSettled([
         fetch(`${base}&action=get_live_categories`, { signal: AbortSignal.timeout(15000) }).then((r) => r.json()),
@@ -271,43 +290,88 @@ router.post("/accounts/:id/sync", async (req, res) => {
         for (const c of liveCats.value) catMap[c.category_id] = c.category_name;
       }
 
+      // ── Build new Xtream data sets ──────────────────────────────────────
+      const newXtreamChannels: { accountId: number; name: string; groupTitle: string | null; logoUrl: string | null; streamUrl: string }[] = [];
+      const newXtreamMovies:   { accountId: number; name: string; category: string | null; posterUrl: string | null; streamUrl: string }[] = [];
+      const newXtreamSeriesNames = new Set<string>();
+
       if (liveStreams.status === "fulfilled" && Array.isArray(liveStreams.value)) {
-        const rows = liveStreams.value.slice(0, 2000).map((s: Record<string, unknown>) => ({
-          accountId: account.id,
-          name: String(s.name ?? "Unknown"),
-          groupTitle: catMap[String(s.category_id)] ?? null,
-          logoUrl: s.stream_icon ? String(s.stream_icon) : null,
-          streamUrl: `${account.serverUrl}/live/${account.username}/${account.password}/${s.stream_id}.m3u8`,
-        }));
-        if (rows.length > 0) {
-          for (let i = 0; i < rows.length; i += 500) {
-            await db.insert(channelsTable).values(rows.slice(i, i + 500));
-          }
-          channelCount = rows.length;
-        }
-      }
-
-      if (vodStreams.status === "fulfilled" && Array.isArray(vodStreams.value)) {
-        const rows = vodStreams.value.slice(0, 2000).map((s: Record<string, unknown>) => ({
-          accountId: account.id,
-          name: String(s.name ?? "Unknown"),
-          category: s.category_name ? String(s.category_name) : null,
-          posterUrl: s.stream_icon ? String(s.stream_icon) : null,
-          streamUrl: `${account.serverUrl}/movie/${account.username}/${account.password}/${s.stream_id}.mp4`,
-        }));
-        if (rows.length > 0) {
-          for (let i = 0; i < rows.length; i += 500) {
-            await db.insert(moviesTable).values(rows.slice(i, i + 500));
-          }
-          movieCount = rows.length;
-        }
-      }
-
-      if (seriesStreams.status === "fulfilled" && Array.isArray(seriesStreams.value)) {
-        for (const s of seriesStreams.value.slice(0, 500)) {
-          const [inserted] = await db.insert(seriesTable).values({
+        for (const s of liveStreams.value.slice(0, 2000)) {
+          newXtreamChannels.push({
             accountId: account.id,
             name: String(s.name ?? "Unknown"),
+            groupTitle: catMap[String(s.category_id)] ?? null,
+            logoUrl: s.stream_icon ? String(s.stream_icon) : null,
+            streamUrl: `${account.serverUrl}/live/${account.username}/${account.password}/${s.stream_id}.m3u8`,
+          });
+        }
+      }
+      if (vodStreams.status === "fulfilled" && Array.isArray(vodStreams.value)) {
+        for (const s of vodStreams.value.slice(0, 2000)) {
+          newXtreamMovies.push({
+            accountId: account.id,
+            name: String(s.name ?? "Unknown"),
+            category: s.category_name ? String(s.category_name) : null,
+            posterUrl: s.stream_icon ? String(s.stream_icon) : null,
+            streamUrl: `${account.serverUrl}/movie/${account.username}/${account.password}/${s.stream_id}.mp4`,
+          });
+        }
+      }
+      if (seriesStreams.status === "fulfilled" && Array.isArray(seriesStreams.value)) {
+        for (const s of seriesStreams.value.slice(0, 500)) {
+          newXtreamSeriesNames.add(String(s.name ?? "Unknown"));
+        }
+      }
+
+      const newXtreamChannelUrlSet = new Set(newXtreamChannels.map((c) => c.streamUrl));
+      const newXtreamMovieUrlSet   = new Set(newXtreamMovies.map((m) => m.streamUrl));
+
+      // ── Smart delete: remove synced items absent from new Xtream data ───
+      const [exSyncedCh, exSyncedMv, exSyncedSr] = await Promise.all([
+        db.select({ id: channelsTable.id, streamUrl: channelsTable.streamUrl })
+          .from(channelsTable).where(and(eq(channelsTable.accountId, account.id), eq(channelsTable.manuallyAdded, false))),
+        db.select({ id: moviesTable.id, streamUrl: moviesTable.streamUrl })
+          .from(moviesTable).where(and(eq(moviesTable.accountId, account.id), eq(moviesTable.manuallyAdded, false))),
+        db.select({ id: seriesTable.id, name: seriesTable.name })
+          .from(seriesTable).where(and(eq(seriesTable.accountId, account.id), eq(seriesTable.manuallyAdded, false))),
+      ]);
+
+      const stCh = exSyncedCh.filter((c) => !newXtreamChannelUrlSet.has(c.streamUrl)).map((c) => c.id);
+      const stMv = exSyncedMv.filter((m) => m.streamUrl && !newXtreamMovieUrlSet.has(m.streamUrl)).map((m) => m.id);
+      const stSr = exSyncedSr.filter((s) => !newXtreamSeriesNames.has(s.name)).map((s) => s.id);
+
+      for (let i = 0; i < stCh.length; i += 500) await db.delete(channelsTable).where(inArray(channelsTable.id, stCh.slice(i, i + 500)));
+      for (let i = 0; i < stMv.length; i += 500) await db.delete(moviesTable).where(inArray(moviesTable.id, stMv.slice(i, i + 500)));
+      for (let i = 0; i < stSr.length; i += 500) await db.delete(seriesTable).where(inArray(seriesTable.id, stSr.slice(i, i + 500)));
+
+      // ── Get all existing URLs to skip duplicates ────────────────────────
+      const [allExCh, allExMv, allExSr] = await Promise.all([
+        db.select({ streamUrl: channelsTable.streamUrl }).from(channelsTable).where(eq(channelsTable.accountId, account.id)),
+        db.select({ streamUrl: moviesTable.streamUrl }).from(moviesTable).where(eq(moviesTable.accountId, account.id)),
+        db.select({ name: seriesTable.name }).from(seriesTable).where(eq(seriesTable.accountId, account.id)),
+      ]);
+      const existingChUrlSet = new Set(allExCh.map((c) => c.streamUrl));
+      const existingMvUrlSet = new Set(allExMv.map((m) => m.streamUrl));
+      const existingSrNameSet = new Set(allExSr.map((s) => s.name));
+
+      // ── Insert new channels ─────────────────────────────────────────────
+      const newChRows = newXtreamChannels.filter((c) => !existingChUrlSet.has(c.streamUrl));
+      for (let i = 0; i < newChRows.length; i += 500) await db.insert(channelsTable).values(newChRows.slice(i, i + 500));
+      channelCount = newChRows.length;
+
+      // ── Insert new movies ───────────────────────────────────────────────
+      const newMvRows = newXtreamMovies.filter((m) => !existingMvUrlSet.has(m.streamUrl));
+      for (let i = 0; i < newMvRows.length; i += 500) await db.insert(moviesTable).values(newMvRows.slice(i, i + 500));
+      movieCount = newMvRows.length;
+
+      // ── Insert new series ───────────────────────────────────────────────
+      if (seriesStreams.status === "fulfilled" && Array.isArray(seriesStreams.value)) {
+        for (const s of seriesStreams.value.slice(0, 500)) {
+          const seriesName = String(s.name ?? "Unknown");
+          if (existingSrNameSet.has(seriesName)) continue;
+          const [inserted] = await db.insert(seriesTable).values({
+            accountId: account.id,
+            name: seriesName,
             category: s.category_name ? String(s.category_name) : null,
             posterUrl: s.cover ? String(s.cover) : null,
             description: s.plot ? String(s.plot) : null,

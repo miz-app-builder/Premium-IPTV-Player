@@ -145,6 +145,7 @@ router.post("/series", async (req, res) => {
       posterUrl: (typeof posterUrl === "string" && posterUrl.trim() ? posterUrl.trim() : undefined) as any,
       description: (typeof description === "string" && description.trim() ? description.trim() : undefined) as any,
       streamUrl: (typeof streamUrl === "string" && streamUrl.trim() ? streamUrl.trim() : undefined) as any,
+      manuallyAdded: true,
     })
     .returning();
   res.status(201).json({ ...s, streamUrl: (s as any).streamUrl ?? null });
