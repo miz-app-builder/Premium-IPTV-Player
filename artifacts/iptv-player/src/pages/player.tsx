@@ -99,7 +99,9 @@ export default function PlayerPage() {
 
   const invalidateFavQueries = () => {
     queryClient.invalidateQueries({ queryKey: ["player-channels-all"] });
-    queryClient.invalidateQueries({ queryKey: ["player-series-all"] });
+    queryClient.invalidateQueries({ queryKey: getListSeriesQueryKey() });
+    queryClient.invalidateQueries({ queryKey: getListMoviesQueryKey() });
+    queryClient.invalidateQueries({ queryKey: ["favorites"] });
   };
   const addFav = useAddFavorite({ mutation: { onSuccess: invalidateFavQueries } });
   const removeFav = useRemoveFavorite({ mutation: { onSuccess: invalidateFavQueries } });
