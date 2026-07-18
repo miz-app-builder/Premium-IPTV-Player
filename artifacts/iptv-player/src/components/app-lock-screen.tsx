@@ -2,22 +2,10 @@ import { useState, useEffect, useRef, useCallback } from "react";
 import { Monitor, Lock, Fingerprint } from "lucide-react";
 import { Button } from "@/components/ui/button";
 
-// ─── Session helpers ──────────────────────────────────────────────────────────
-const SESSION_KEY = "app_unlocked_at";
+// ─── Biometric helpers ────────────────────────────────────────────────────────
 const BIOMETRIC_CRED_KEY = "vision_biometric_cred";
 const BIOMETRIC_ENABLED_KEY = "vision_biometric_enabled";
 
-export function markUnlocked() {
-  sessionStorage.setItem(SESSION_KEY, String(Date.now()));
-}
-export function clearUnlocked() {
-  sessionStorage.removeItem(SESSION_KEY);
-}
-export function isUnlocked(): boolean {
-  return !!sessionStorage.getItem(SESSION_KEY);
-}
-
-// ─── Biometric helpers ────────────────────────────────────────────────────────
 export async function isBiometricAvailable(): Promise<boolean> {
   try {
     if (!window.PublicKeyCredential) return false;
@@ -26,20 +14,16 @@ export async function isBiometricAvailable(): Promise<boolean> {
     return false;
   }
 }
-
 export function isBiometricEnabled(): boolean {
   return localStorage.getItem(BIOMETRIC_ENABLED_KEY) === "true";
 }
-
 export function isBiometricRegistered(): boolean {
   return !!localStorage.getItem(BIOMETRIC_CRED_KEY);
 }
-
 export function clearBiometric() {
   localStorage.removeItem(BIOMETRIC_CRED_KEY);
   localStorage.removeItem(BIOMETRIC_ENABLED_KEY);
 }
-
 export async function registerBiometric(): Promise<boolean> {
   try {
     const challenge = crypto.getRandomValues(new Uint8Array(32));
@@ -72,7 +56,6 @@ export async function registerBiometric(): Promise<boolean> {
     return false;
   }
 }
-
 export async function authenticateWithBiometric(): Promise<boolean> {
   try {
     const credIdBase64 = localStorage.getItem(BIOMETRIC_CRED_KEY);
@@ -96,51 +79,88 @@ export async function authenticateWithBiometric(): Promise<boolean> {
 }
 
 // ─── AppLockGate ──────────────────────────────────────────────────────────────
+// Strategy:
+//  - Start LOCKED (locked=true) so there is NO flash of content while settings loads.
+//  - Once settings confirms no lock is needed → setLocked(false).
+//  - Use a useRef (module-scope reset on page reload) instead of sessionStorage
+//    (sessionStorage survives page reloads inside the same tab).
+//  - visibilitychange hidden→visible re-locks.
+
 export function AppLockGate({
   appLockEnabled,
   hasLockPin,
+  isSettingsLoading,
   children,
 }: {
   appLockEnabled: boolean;
   hasLockPin: boolean;
+  isSettingsLoading: boolean;
   children: React.ReactNode;
 }) {
-  const [locked, setLocked] = useState(() => {
-    if (!appLockEnabled || !hasLockPin) return false;
-    return !isUnlocked();
-  });
+  // Always start locked — we unlock once we know lock isn't needed.
+  const [locked, setLocked] = useState(true);
 
+  // In-memory flag: did the user unlock in this page-load session?
+  // useRef resets to false on every full page reload (unlike sessionStorage).
+  const unlockedRef = useRef(false);
+
+  // Track previous appLockEnabled value to detect the false→true transition
+  // (user just enabled App Lock while already inside the app = already authenticated).
+  const prevAppLockEnabledRef = useRef(false);
+
+  // Once settings has loaded, decide whether to show lock or pass through.
+  useEffect(() => {
+    if (isSettingsLoading) return;
+
+    if (!appLockEnabled || !hasLockPin) {
+      // Lock not needed → always unlock.
+      prevAppLockEnabledRef.current = false;
+      setLocked(false);
+      return;
+    }
+
+    // App lock IS required. If the user just turned it ON while already inside
+    // the app (false → true transition), they're already authenticated — don't
+    // kick them to the lock screen immediately.
+    if (!prevAppLockEnabledRef.current && appLockEnabled) {
+      unlockedRef.current = true;
+    }
+    prevAppLockEnabledRef.current = appLockEnabled;
+
+    if (!unlockedRef.current) {
+      setLocked(true);
+    }
+  }, [appLockEnabled, hasLockPin, isSettingsLoading]);
+
+  // Re-lock when tab goes to background.
   useEffect(() => {
     if (!appLockEnabled || !hasLockPin) return;
+
     const handleVisibility = () => {
-      if (document.visibilityState === "visible") {
-        if (!isUnlocked()) setLocked(true);
-      } else {
-        clearUnlocked();
+      if (document.visibilityState === "hidden") {
+        unlockedRef.current = false;
+        setLocked(true);
       }
     };
     document.addEventListener("visibilitychange", handleVisibility);
     return () => document.removeEventListener("visibilitychange", handleVisibility);
   }, [appLockEnabled, hasLockPin]);
 
-  useEffect(() => {
-    if (!appLockEnabled || !hasLockPin) {
-      setLocked(false);
-    } else if (!isUnlocked()) {
-      setLocked(true);
-    }
-  }, [appLockEnabled, hasLockPin]);
+  const handleUnlock = useCallback(() => {
+    unlockedRef.current = true;
+    setLocked(false);
+  }, []);
 
-  if (locked) {
-    return (
-      <AppLockScreen
-        onUnlock={() => {
-          markUnlocked();
-          setLocked(false);
-        }}
-      />
-    );
+  // While settings are loading, show the lock shell to prevent content flash.
+  if (isSettingsLoading) {
+    return <AppLockScreen onUnlock={handleUnlock} />;
   }
+
+  // Show lock screen only when lock is actually active.
+  if (locked && appLockEnabled && hasLockPin) {
+    return <AppLockScreen onUnlock={handleUnlock} />;
+  }
+
   return <>{children}</>;
 }
 
@@ -154,22 +174,11 @@ function AppLockScreen({ onUnlock }: { onUnlock: () => void }) {
   const [showBiometric, setShowBiometric] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
 
-  // Check biometric availability on mount
-  useEffect(() => {
-    if (isBiometricEnabled() && isBiometricRegistered()) {
-      setShowBiometric(true);
-      const timer = setTimeout(() => triggerBiometric(), 400);
-      return () => clearTimeout(timer);
-    }
-    setTimeout(() => inputRef.current?.focus(), 100);
-    return undefined;
-  }, []);
-
-  const triggerError = (msg: string) => {
+  const triggerError = useCallback((msg: string) => {
     setError(msg);
     setShake(true);
     setTimeout(() => setShake(false), 600);
-  };
+  }, []);
 
   const triggerBiometric = useCallback(async () => {
     setBiometricLoading(true);
@@ -188,7 +197,18 @@ function AppLockScreen({ onUnlock }: { onUnlock: () => void }) {
     } finally {
       setBiometricLoading(false);
     }
-  }, [onUnlock]);
+  }, [onUnlock, triggerError]);
+
+  // Check biometric availability on mount
+  useEffect(() => {
+    if (isBiometricEnabled() && isBiometricRegistered()) {
+      setShowBiometric(true);
+      const timer = setTimeout(() => triggerBiometric(), 400);
+      return () => clearTimeout(timer);
+    }
+    setTimeout(() => inputRef.current?.focus(), 100);
+    return undefined;
+  }, [triggerBiometric]);
 
   const handleUnlock = useCallback(async (e?: React.FormEvent) => {
     e?.preventDefault();
@@ -214,7 +234,7 @@ function AppLockScreen({ onUnlock }: { onUnlock: () => void }) {
     } finally {
       setLoading(false);
     }
-  }, [pin, loading, onUnlock]);
+  }, [pin, loading, onUnlock, triggerError]);
 
   const handlePinChange = (val: string) => {
     const numeric = val.replace(/\D/g, "").slice(0, 8);

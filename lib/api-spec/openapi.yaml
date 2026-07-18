@@ -1178,6 +1178,9 @@ components:
         hasHidePin:
           type: boolean
           default: false
+        appLockEnabled:
+          type: boolean
+          default: false
 
     SettingsInput:
       type: object
@@ -1205,6 +1208,9 @@ components:
         hidePin:
           type: ["string", "null"]
           description: Set or clear the hide PIN (null to remove)
+        appLockEnabled:
+          type: boolean
+          description: Enable or disable app lock (requires lockPin to be set)
 
     # ── Dashboard ────────────────────────────────────────────────────────────
     Dashboard:

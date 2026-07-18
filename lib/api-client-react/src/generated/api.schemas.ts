@@ -64,6 +64,10 @@ export interface AccountInput {
 
 export interface AccountUpdateInput {
   name?: string;
+  url?: string;
+  serverUrl?: string;
+  username?: string;
+  password?: string;
   isLocked?: boolean;
   isHidden?: boolean;
 }
@@ -379,6 +383,7 @@ export interface SettingsInput {
      * @nullable
      */
   hidePin?: string | null;
+  /** Enable or disable app lock (requires lockPin to be set) */
   appLockEnabled?: boolean;
 }
 

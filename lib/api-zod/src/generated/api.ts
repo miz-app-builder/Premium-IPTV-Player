@@ -99,6 +99,10 @@ export const UpdateAccountParams = zod.object({
 
 export const UpdateAccountBody = zod.object({
   "name": zod.string().optional(),
+  "url": zod.string().optional(),
+  "serverUrl": zod.string().optional(),
+  "username": zod.string().optional(),
+  "password": zod.string().optional(),
   "isLocked": zod.boolean().optional(),
   "isHidden": zod.boolean().optional()
 })
@@ -709,6 +713,7 @@ export const getSettingsResponseSubtitleLanguageDefault = `en`;
 export const getSettingsResponseBufferSizeDefault = `medium`;
 export const getSettingsResponseHasLockPinDefault = false;
 export const getSettingsResponseHasHidePinDefault = false;
+export const getSettingsResponseAppLockEnabledDefault = false;
 
 export const GetSettingsResponse = zod.object({
   "theme": zod.enum(['dark', 'light', 'system']).default(getSettingsResponseThemeDefault),
@@ -719,7 +724,8 @@ export const GetSettingsResponse = zod.object({
   "subtitleLanguage": zod.string().default(getSettingsResponseSubtitleLanguageDefault),
   "bufferSize": zod.enum(['small', 'medium', 'large']).default(getSettingsResponseBufferSizeDefault),
   "hasLockPin": zod.boolean().default(getSettingsResponseHasLockPinDefault),
-  "hasHidePin": zod.boolean().default(getSettingsResponseHasHidePinDefault)
+  "hasHidePin": zod.boolean().default(getSettingsResponseHasHidePinDefault),
+  "appLockEnabled": zod.boolean().default(getSettingsResponseAppLockEnabledDefault)
 })
 
 
@@ -736,7 +742,7 @@ export const UpdateSettingsBody = zod.object({
   "bufferSize": zod.enum(['small', 'medium', 'large']).optional(),
   "lockPin": zod.string().nullish().describe('Set or clear the lock PIN (null to remove)'),
   "hidePin": zod.string().nullish().describe('Set or clear the hide PIN (null to remove)'),
-  "appLockEnabled": zod.boolean().optional()
+  "appLockEnabled": zod.boolean().optional().describe('Enable or disable app lock (requires lockPin to be set)')
 })
 
 export const updateSettingsResponseThemeDefault = `dark`;
@@ -748,6 +754,7 @@ export const updateSettingsResponseSubtitleLanguageDefault = `en`;
 export const updateSettingsResponseBufferSizeDefault = `medium`;
 export const updateSettingsResponseHasLockPinDefault = false;
 export const updateSettingsResponseHasHidePinDefault = false;
+export const updateSettingsResponseAppLockEnabledDefault = false;
 
 export const UpdateSettingsResponse = zod.object({
   "theme": zod.enum(['dark', 'light', 'system']).default(updateSettingsResponseThemeDefault),
@@ -758,7 +765,8 @@ export const UpdateSettingsResponse = zod.object({
   "subtitleLanguage": zod.string().default(updateSettingsResponseSubtitleLanguageDefault),
   "bufferSize": zod.enum(['small', 'medium', 'large']).default(updateSettingsResponseBufferSizeDefault),
   "hasLockPin": zod.boolean().default(updateSettingsResponseHasLockPinDefault),
-  "hasHidePin": zod.boolean().default(updateSettingsResponseHasHidePinDefault)
+  "hasHidePin": zod.boolean().default(updateSettingsResponseHasHidePinDefault),
+  "appLockEnabled": zod.boolean().default(updateSettingsResponseAppLockEnabledDefault)
 })
 
 

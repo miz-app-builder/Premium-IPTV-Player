@@ -53,11 +53,12 @@ function Router() {
 }
 
 function AppWithLock() {
-  const { data: settings } = useGetSettings();
+  const { data: settings, isLoading: isSettingsLoading } = useGetSettings();
   return (
     <AppLockGate
       appLockEnabled={!!settings?.appLockEnabled}
       hasLockPin={!!settings?.hasLockPin}
+      isSettingsLoading={isSettingsLoading}
     >
       <WouterRouter base={import.meta.env.BASE_URL.replace(/\/$/, '')}>
         <ThemeSync />
