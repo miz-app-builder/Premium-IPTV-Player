@@ -1512,17 +1512,20 @@ export default function PlayerPage() {
                     {isMuted || volume === 0 ? <VolumeX style={{ width: 18, height: 18 }} /> : <Volume2 style={{ width: 18, height: 18 }} />}
                   </button>
 
-                  {/* CENTER: Prev / Play(or Spinner) / Next — pill group */}
+                  {/* CENTER: Prev / Play(or Spinner) / Next — pill group
+                      Prev/Next only shown when a multi-item playlist is loaded */}
                   <div style={{ display: "flex", alignItems: "center", gap: 4, padding: "4px 8px", borderRadius: 999, background: "rgba(0,0,0,0.5)", border: "1px solid rgba(255,255,255,0.15)", backdropFilter: "blur(6px)" }}>
-                    <button
-                      className="ctrl-btn-press"
-                      style={{ width: 32, height: 32, borderRadius: "50%", display: "flex", alignItems: "center", justifyContent: "center", background: !prevItem ? "rgba(255,255,255,0.04)" : "rgba(255,255,255,0.12)", border: "1px solid rgba(255,255,255,0.15)", color: !prevItem ? "rgba(255,255,255,0.2)" : "white", cursor: !prevItem ? "not-allowed" : "pointer", flexShrink: 0, transition: "all 0.15s" }}
-                      disabled={!prevItem}
-                      onClick={() => prevItem && goToItem(prevItem, playlist!.currentIndex - 1)}
-                      title={prevItem?.name ?? "No previous"}
-                    >
-                      <SkipBack style={{ width: 14, height: 14 }} />
-                    </button>
+                    {playlist && playlist.items.length > 1 && (
+                      <button
+                        className="ctrl-btn-press"
+                        style={{ width: 32, height: 32, borderRadius: "50%", display: "flex", alignItems: "center", justifyContent: "center", background: !prevItem ? "rgba(255,255,255,0.04)" : "rgba(255,255,255,0.12)", border: "1px solid rgba(255,255,255,0.15)", color: !prevItem ? "rgba(255,255,255,0.2)" : "white", cursor: !prevItem ? "not-allowed" : "pointer", flexShrink: 0, transition: "all 0.15s" }}
+                        disabled={!prevItem}
+                        onClick={() => prevItem && goToItem(prevItem, playlist!.currentIndex - 1)}
+                        title={prevItem?.name ?? "No previous"}
+                      >
+                        <SkipBack style={{ width: 14, height: 14 }} />
+                      </button>
+                    )}
                     {/* Play/Pause button — shows spinner when buffering so controls stay unified */}
                     <button
                       className="ctrl-btn-press"
@@ -1543,15 +1546,17 @@ export default function PlayerPage() {
                           ? <Play style={{ width: 22, height: 22, marginLeft: 2 }} />
                           : <Pause style={{ width: 22, height: 22 }} />}
                     </button>
-                    <button
-                      className="ctrl-btn-press"
-                      style={{ width: 32, height: 32, borderRadius: "50%", display: "flex", alignItems: "center", justifyContent: "center", background: !nextItem ? "rgba(255,255,255,0.04)" : "rgba(255,255,255,0.12)", border: "1px solid rgba(255,255,255,0.15)", color: !nextItem ? "rgba(255,255,255,0.2)" : "white", cursor: !nextItem ? "not-allowed" : "pointer", flexShrink: 0, transition: "all 0.15s" }}
-                      disabled={!nextItem}
-                      onClick={() => nextItem && goToItem(nextItem, playlist!.currentIndex + 1)}
-                      title={nextItem?.name ?? "No next"}
-                    >
-                      <SkipForward style={{ width: 14, height: 14 }} />
-                    </button>
+                    {playlist && playlist.items.length > 1 && (
+                      <button
+                        className="ctrl-btn-press"
+                        style={{ width: 32, height: 32, borderRadius: "50%", display: "flex", alignItems: "center", justifyContent: "center", background: !nextItem ? "rgba(255,255,255,0.04)" : "rgba(255,255,255,0.12)", border: "1px solid rgba(255,255,255,0.15)", color: !nextItem ? "rgba(255,255,255,0.2)" : "white", cursor: !nextItem ? "not-allowed" : "pointer", flexShrink: 0, transition: "all 0.15s" }}
+                        disabled={!nextItem}
+                        onClick={() => nextItem && goToItem(nextItem, playlist!.currentIndex + 1)}
+                        title={nextItem?.name ?? "No next"}
+                      >
+                        <SkipForward style={{ width: 14, height: 14 }} />
+                      </button>
+                    )}
                   </div>
 
                   {/* RIGHT: Fullscreen */}
