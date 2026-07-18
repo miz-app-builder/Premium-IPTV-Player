@@ -1404,11 +1404,11 @@ export default function PlayerPage() {
           {SeekHintOverlay}
           {FtpWebOverlay}
           {IframeEmbedOverlay}
-          {urlType !== "youtube" && BufferingOverlay}
+          {/* Portrait mobile: buffering shown inside play button — no floating overlay */}
           {urlType !== "youtube" && AutoplayOverlay}
           {ErrorOverlay}
 
-          {/* ── Controls overlay — shown on tap, auto-hides ──────────── */}
+          {/* ── Controls overlay — always visible while playing, auto-hides on inactivity ──────────── */}
           {!isLocked && (
             <div
               style={{
@@ -1419,8 +1419,8 @@ export default function PlayerPage() {
               }}
               onClick={e => e.stopPropagation()}
             >
-              {/* Gradient scrim */}
-              <div style={{ position: "absolute", inset: 0, background: "linear-gradient(to top, rgba(0,0,0,0.88) 0%, rgba(0,0,0,0.4) 70%, transparent 100%)", pointerEvents: "none" }} />
+              {/* Gradient scrim — stronger so controls always readable */}
+              <div style={{ position: "absolute", inset: 0, background: "linear-gradient(to top, rgba(0,0,0,0.92) 0%, rgba(0,0,0,0.55) 65%, transparent 100%)", pointerEvents: "none" }} />
 
               <div style={{ position: "relative", paddingLeft: safeSide, paddingRight: safeSide, paddingBottom: 10, paddingTop: 8, display: "flex", flexDirection: "column", gap: 8 }}>
 
@@ -1467,8 +1467,8 @@ export default function PlayerPage() {
                     {isMuted || volume === 0 ? <VolumeX style={{ width: 18, height: 18 }} /> : <Volume2 style={{ width: 18, height: 18 }} />}
                   </button>
 
-                  {/* CENTER: Prev / Play / Next — pill group */}
-                  <div style={{ display: "flex", alignItems: "center", gap: 4, padding: "4px 8px", borderRadius: 999, background: "rgba(0,0,0,0.4)", border: "1px solid rgba(255,255,255,0.12)" }}>
+                  {/* CENTER: Prev / Play(or Spinner) / Next — pill group */}
+                  <div style={{ display: "flex", alignItems: "center", gap: 4, padding: "4px 8px", borderRadius: 999, background: "rgba(0,0,0,0.5)", border: "1px solid rgba(255,255,255,0.15)", backdropFilter: "blur(6px)" }}>
                     <button
                       className="ctrl-btn-press"
                       style={{ width: 32, height: 32, borderRadius: "50%", display: "flex", alignItems: "center", justifyContent: "center", background: !prevItem ? "rgba(255,255,255,0.04)" : "rgba(255,255,255,0.12)", border: "1px solid rgba(255,255,255,0.15)", color: !prevItem ? "rgba(255,255,255,0.2)" : "white", cursor: !prevItem ? "not-allowed" : "pointer", flexShrink: 0, transition: "all 0.15s" }}
@@ -1478,14 +1478,25 @@ export default function PlayerPage() {
                     >
                       <SkipBack style={{ width: 14, height: 14 }} />
                     </button>
+                    {/* Play/Pause button — shows spinner when buffering so controls stay unified */}
                     <button
                       className="ctrl-btn-press"
-                      onClick={togglePlay}
-                      style={{ width: 50, height: 50, borderRadius: "50%", display: "flex", alignItems: "center", justifyContent: "center", background: "hsl(var(--primary))", color: "white", cursor: "pointer", border: "none", flexShrink: 0, transition: "all 0.15s", animation: isLive ? "liveRing 2s ease-out infinite" : "none" }}
+                      onClick={isBuffering && !error && !isAutoplayBlocked ? undefined : togglePlay}
+                      style={{
+                        width: 52, height: 52, borderRadius: "50%",
+                        display: "flex", alignItems: "center", justifyContent: "center",
+                        background: "hsl(var(--primary))", color: "white",
+                        cursor: isBuffering && !error && !isAutoplayBlocked ? "default" : "pointer",
+                        border: "2px solid rgba(255,255,255,0.18)", flexShrink: 0, transition: "all 0.15s",
+                        boxShadow: "0 0 18px rgba(225,29,72,0.55)",
+                        animation: isBuffering && !error && !isAutoplayBlocked ? "none" : isLive ? "liveRing 2s ease-out infinite" : "none",
+                      }}
                     >
-                      {isAutoplayBlocked || !isPlaying
-                        ? <Play style={{ width: 20, height: 20, marginLeft: 2 }} />
-                        : <Pause style={{ width: 20, height: 20 }} />}
+                      {isBuffering && !error && !isAutoplayBlocked
+                        ? <Loader2 style={{ width: 22, height: 22, animation: "spin 1s linear infinite" }} />
+                        : isAutoplayBlocked || !isPlaying
+                          ? <Play style={{ width: 22, height: 22, marginLeft: 2 }} />
+                          : <Pause style={{ width: 22, height: 22 }} />}
                     </button>
                     <button
                       className="ctrl-btn-press"
