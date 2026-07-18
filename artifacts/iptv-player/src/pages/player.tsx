@@ -242,18 +242,44 @@ export default function PlayerPage() {
 
   // ── Channel list filter state ─────────────────────────────────────────────
   const [chCategory,     setChCategory]     = useState<string | undefined>(undefined);
+  const [chCatOpen,      setChCatOpen]      = useState(false);
   const [chSearch,       setChSearch]       = useState("");
   const [chDebSearch,    setChDebSearch]    = useState("");
   const [chFavOnly,      setChFavOnly]      = useState(false);
   const [chSearchOpen,   setChSearchOpen]   = useState(false);
   const [chView,         setChView]         = useState<"list" | "grid">("list");
+  const chCatRef = useRef<HTMLDivElement>(null);
+
+  // Close channel category dropdown on outside tap
+  useEffect(() => {
+    if (!chCatOpen) return;
+    const handler = (e: MouseEvent | TouchEvent) => {
+      if (chCatRef.current && !chCatRef.current.contains(e.target as Node)) setChCatOpen(false);
+    };
+    document.addEventListener("mousedown", handler);
+    document.addEventListener("touchstart", handler);
+    return () => { document.removeEventListener("mousedown", handler); document.removeEventListener("touchstart", handler); };
+  }, [chCatOpen]);
 
   // ── Series panel filter state ─────────────────────────────────────────────
   const [srCategory,   setSrCategory]   = useState<string | undefined>(undefined);
+  const [srCatOpen,    setSrCatOpen]    = useState(false);
   const [srSearch,     setSrSearch]     = useState("");
   const [srSearchOpen, setSrSearchOpen] = useState(false);
   const [srView,       setSrView]       = useState<"list" | "grid">("list");
   const [srFavOnly,    setSrFavOnly]    = useState(false);
+  const srCatRef = useRef<HTMLDivElement>(null);
+
+  // Close series category dropdown on outside tap
+  useEffect(() => {
+    if (!srCatOpen) return;
+    const handler = (e: MouseEvent | TouchEvent) => {
+      if (srCatRef.current && !srCatRef.current.contains(e.target as Node)) setSrCatOpen(false);
+    };
+    document.addEventListener("mousedown", handler);
+    document.addEventListener("touchstart", handler);
+    return () => { document.removeEventListener("mousedown", handler); document.removeEventListener("touchstart", handler); };
+  }, [srCatOpen]);
 
   // ── Movies panel filter state ─────────────────────────────────────────────
   const [mvCategory,   setMvCategory]   = useState<string | undefined>(undefined);
@@ -1695,25 +1721,63 @@ export default function PlayerPage() {
               }}>
                 {/* Row 1: category dropdown + search + grid toggle */}
                 <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-                  {/* Category dropdown */}
-                  <div style={{ position: "relative", flex: 1, minWidth: 0 }}>
-                    <select
-                      value={srCategory ?? ""}
-                      onChange={(e) => setSrCategory(e.target.value || undefined)}
+                  {/* Category dropdown — custom dark */}
+                  <div ref={srCatRef} style={{ position: "relative", flex: 1, minWidth: 0 }}>
+                    <button
+                      onClick={() => setSrCatOpen(p => !p)}
                       style={{
                         width: "100%", height: 38, borderRadius: 10,
-                        border: "1px solid rgba(255,255,255,0.12)",
-                        background: "rgba(255,255,255,0.07)", color: "white",
+                        border: srCatOpen ? "1px solid rgba(255,255,255,0.28)" : "1px solid rgba(255,255,255,0.12)",
+                        background: srCatOpen ? "rgba(255,255,255,0.11)" : "rgba(255,255,255,0.07)",
+                        color: srCategory ? "white" : "rgba(255,255,255,0.55)",
                         fontSize: 13, paddingLeft: 10, paddingRight: 28,
-                        appearance: "none", cursor: "pointer", outline: "none",
+                        display: "flex", alignItems: "center", cursor: "pointer", outline: "none", textAlign: "left",
                       }}
                     >
-                      <option value="">All Series</option>
-                      {(srCategories as any[])?.map((cat: any) => (
-                        <option key={cat.name} value={cat.name}>{cat.name || "Other"}</option>
-                      ))}
-                    </select>
-                    <ChevronDown style={{ position: "absolute", right: 8, top: "50%", transform: "translateY(-50%)", width: 14, height: 14, pointerEvents: "none", color: "rgba(255,255,255,0.4)" }} />
+                      <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", flex: 1 }}>
+                        {srCategory ?? "All Series"}
+                      </span>
+                    </button>
+                    <ChevronDown style={{
+                      position: "absolute", right: 8, top: "50%",
+                      transform: srCatOpen ? "translateY(-50%) rotate(180deg)" : "translateY(-50%)",
+                      width: 14, height: 14, pointerEvents: "none",
+                      color: "rgba(255,255,255,0.4)", transition: "transform 0.2s",
+                    }} />
+                    {srCatOpen && (
+                      <div style={{
+                        position: "absolute", top: "calc(100% + 4px)", left: 0, right: 0,
+                        background: "#1c1c1e", border: "1px solid rgba(255,255,255,0.12)",
+                        borderRadius: 12, overflow: "hidden", overflowY: "auto",
+                        maxHeight: 260, zIndex: 120, boxShadow: "0 8px 32px rgba(0,0,0,0.6)",
+                      }}>
+                        <button
+                          onClick={() => { setSrCategory(undefined); setSrFavOnly(false); setSrCatOpen(false); }}
+                          style={{
+                            width: "100%", padding: "11px 14px", textAlign: "left",
+                            background: !srCategory ? "rgba(225,29,72,0.18)" : "transparent",
+                            color: !srCategory ? "#f43f5e" : "rgba(255,255,255,0.85)",
+                            fontSize: 13, fontWeight: !srCategory ? 600 : 400,
+                            border: "none", borderBottom: "1px solid rgba(255,255,255,0.06)", cursor: "pointer", display: "block",
+                          }}
+                        >All Series</button>
+                        {(srCategories as any[])?.map((cat: any) => {
+                          const active = srCategory === cat.name;
+                          return (
+                            <button key={cat.name}
+                              onClick={() => { setSrCategory(cat.name); setSrFavOnly(false); setSrCatOpen(false); }}
+                              style={{
+                                width: "100%", padding: "11px 14px", textAlign: "left",
+                                background: active ? "rgba(225,29,72,0.18)" : "transparent",
+                                color: active ? "#f43f5e" : "rgba(255,255,255,0.85)",
+                                fontSize: 13, fontWeight: active ? 600 : 400,
+                                border: "none", borderBottom: "1px solid rgba(255,255,255,0.04)", cursor: "pointer", display: "block",
+                              }}
+                            >{cat.name || "Other"}</button>
+                          );
+                        })}
+                      </div>
+                    )}
                   </div>
 
                   {/* Favorites */}
@@ -2246,25 +2310,63 @@ export default function PlayerPage() {
               }}>
                 {/* Row 1: category dropdown + icons */}
                 <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-                  {/* Category dropdown */}
-                  <div style={{ position: "relative", flex: 1, minWidth: 0 }}>
-                    <select
-                      value={chCategory ?? ""}
-                      onChange={(e) => { setChCategory(e.target.value || undefined); setChFavOnly(false); }}
+                  {/* Category dropdown — custom dark */}
+                  <div ref={chCatRef} style={{ position: "relative", flex: 1, minWidth: 0 }}>
+                    <button
+                      onClick={() => setChCatOpen(p => !p)}
                       style={{
                         width: "100%", height: 38, borderRadius: 10,
-                        border: "1px solid rgba(255,255,255,0.12)",
-                        background: "rgba(255,255,255,0.07)", color: "white",
+                        border: chCatOpen ? "1px solid rgba(255,255,255,0.28)" : "1px solid rgba(255,255,255,0.12)",
+                        background: chCatOpen ? "rgba(255,255,255,0.11)" : "rgba(255,255,255,0.07)",
+                        color: chCategory ? "white" : "rgba(255,255,255,0.55)",
                         fontSize: 13, paddingLeft: 10, paddingRight: 28,
-                        appearance: "none", cursor: "pointer", outline: "none",
+                        display: "flex", alignItems: "center", cursor: "pointer", outline: "none", textAlign: "left",
                       }}
                     >
-                      <option value="">All Channels</option>
-                      {(chCategories as any[])?.map((cat: any) => (
-                        <option key={cat.name} value={cat.name}>{cat.name || "Other"}</option>
-                      ))}
-                    </select>
-                    <ChevronDown style={{ position: "absolute", right: 8, top: "50%", transform: "translateY(-50%)", width: 14, height: 14, pointerEvents: "none", color: "rgba(255,255,255,0.4)" }} />
+                      <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", flex: 1 }}>
+                        {chCategory ?? "All Channels"}
+                      </span>
+                    </button>
+                    <ChevronDown style={{
+                      position: "absolute", right: 8, top: "50%",
+                      transform: chCatOpen ? "translateY(-50%) rotate(180deg)" : "translateY(-50%)",
+                      width: 14, height: 14, pointerEvents: "none",
+                      color: "rgba(255,255,255,0.4)", transition: "transform 0.2s",
+                    }} />
+                    {chCatOpen && (
+                      <div style={{
+                        position: "absolute", top: "calc(100% + 4px)", left: 0, right: 0,
+                        background: "#1c1c1e", border: "1px solid rgba(255,255,255,0.12)",
+                        borderRadius: 12, overflow: "hidden", overflowY: "auto",
+                        maxHeight: 260, zIndex: 120, boxShadow: "0 8px 32px rgba(0,0,0,0.6)",
+                      }}>
+                        <button
+                          onClick={() => { setChCategory(undefined); setChFavOnly(false); setChCatOpen(false); }}
+                          style={{
+                            width: "100%", padding: "11px 14px", textAlign: "left",
+                            background: !chCategory ? "rgba(225,29,72,0.18)" : "transparent",
+                            color: !chCategory ? "#f43f5e" : "rgba(255,255,255,0.85)",
+                            fontSize: 13, fontWeight: !chCategory ? 600 : 400,
+                            border: "none", borderBottom: "1px solid rgba(255,255,255,0.06)", cursor: "pointer", display: "block",
+                          }}
+                        >All Channels</button>
+                        {(chCategories as any[])?.map((cat: any) => {
+                          const active = chCategory === cat.name;
+                          return (
+                            <button key={cat.name}
+                              onClick={() => { setChCategory(cat.name); setChFavOnly(false); setChCatOpen(false); }}
+                              style={{
+                                width: "100%", padding: "11px 14px", textAlign: "left",
+                                background: active ? "rgba(225,29,72,0.18)" : "transparent",
+                                color: active ? "#f43f5e" : "rgba(255,255,255,0.85)",
+                                fontSize: 13, fontWeight: active ? 600 : 400,
+                                border: "none", borderBottom: "1px solid rgba(255,255,255,0.04)", cursor: "pointer", display: "block",
+                              }}
+                            >{cat.name || "Other"}</button>
+                          );
+                        })}
+                      </div>
+                    )}
                   </div>
 
                   {/* Favorites */}
