@@ -162,9 +162,10 @@ export function AppLockGate({
     setLocked(false);
   }, []);
 
-  // While settings are loading, show the lock shell to prevent content flash.
+  // While settings are loading, show a plain blank screen (no PIN input)
+  // so there's no content flash AND no fake lock screen for users without a lock.
   if (isSettingsLoading) {
-    return <AppLockScreen onUnlock={handleUnlock} />;
+    return <div className="fixed inset-0 z-[9999] bg-background" />;
   }
 
   // Show lock screen only when lock is actually active.
