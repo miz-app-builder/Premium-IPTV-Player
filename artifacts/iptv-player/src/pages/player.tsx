@@ -1678,6 +1678,22 @@ export default function PlayerPage() {
                           transition: "background 0.15s", outline: "none",
                         }}
                       >
+                        {/* Favorite button — top-right corner */}
+                        <button
+                          onClick={(e) => toggleSeriesFav(e, s)}
+                          style={{
+                            position: "absolute", top: 5, right: 5,
+                            width: 20, height: 20, borderRadius: "50%",
+                            background: s.isFavorite ? "rgba(225,29,72,0.35)" : "rgba(0,0,0,0.45)",
+                            border: s.isFavorite ? "1px solid rgba(225,29,72,0.6)" : "1px solid rgba(255,255,255,0.15)",
+                            display: "flex", alignItems: "center", justifyContent: "center",
+                            cursor: "pointer", padding: 0, zIndex: 2,
+                          }}
+                          title={s.isFavorite ? "Remove from favorites" : "Add to favorites"}
+                        >
+                          <Heart style={{ width: 9, height: 9, color: s.isFavorite ? "#f43f5e" : "rgba(255,255,255,0.5)", fill: s.isFavorite ? "#f43f5e" : "none" }} />
+                        </button>
+
                         {/* Poster / avatar */}
                         <div style={{
                           width: 52, height: 52, borderRadius: 10,
@@ -1692,7 +1708,7 @@ export default function PlayerPage() {
                           {s.name}
                         </span>
                         {isCurrent && (
-                          <span style={{ position: "absolute", top: 5, right: 5, fontSize: 7, fontWeight: 700, letterSpacing: 0.5, padding: "2px 5px", borderRadius: 999, background: "hsl(var(--primary))", color: "white" }}>NOW</span>
+                          <span style={{ fontSize: 8, fontWeight: 700, letterSpacing: 0.8, padding: "1px 5px", borderRadius: 999, background: "hsl(var(--primary))", color: "white" }}>NOW</span>
                         )}
                       </div>
                     );
