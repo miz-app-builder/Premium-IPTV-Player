@@ -16,6 +16,7 @@ import {
   Youtube, MoreVertical,
 } from "lucide-react";
 import { detectUrlType, urlTypeLabel, urlTypeBadgeClass } from "@/lib/url-type";
+import { ImageUrlOrUpload } from "@/components/image-url-or-upload";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -323,10 +324,9 @@ function AddItemDialog({
           {mode === "channel" && (
             <div className="space-y-2">
               <Label className="flex items-center gap-1.5"><ImageIcon className="w-3.5 h-3.5" /> Logo URL <span className="text-muted-foreground text-xs">(optional)</span></Label>
-              <Input
-                className="h-11 bg-secondary/50 font-mono text-sm"
+              <ImageUrlOrUpload
                 value={logoUrl}
-                onChange={e => setLogoUrl(e.target.value)}
+                onChange={setLogoUrl}
                 placeholder="https://example.com/logo.png"
               />
             </div>
@@ -336,10 +336,9 @@ function AddItemDialog({
           {(mode === "movie" || mode === "series") && (
             <div className="space-y-2">
               <Label className="flex items-center gap-1.5"><ImageIcon className="w-3.5 h-3.5" /> Poster URL <span className="text-muted-foreground text-xs">(optional)</span></Label>
-              <Input
-                className="h-11 bg-secondary/50 font-mono text-sm"
+              <ImageUrlOrUpload
                 value={posterUrl}
-                onChange={e => setPosterUrl(e.target.value)}
+                onChange={setPosterUrl}
                 placeholder="https://example.com/poster.jpg"
               />
             </div>
@@ -666,10 +665,9 @@ function EditItemDialog({
                 <ImageIcon className="w-3.5 h-3.5 text-muted-foreground" /> Logo URL
                 <span className="text-muted-foreground text-xs">(optional)</span>
               </Label>
-              <Input
-                className="h-11 bg-secondary/50"
+              <ImageUrlOrUpload
                 value={logoUrl}
-                onChange={e => setLogoUrl(e.target.value)}
+                onChange={setLogoUrl}
                 placeholder="https://example.com/logo.png"
               />
             </div>
@@ -682,10 +680,9 @@ function EditItemDialog({
                 <ImageIcon className="w-3.5 h-3.5 text-muted-foreground" /> Poster URL
                 <span className="text-muted-foreground text-xs">(optional)</span>
               </Label>
-              <Input
-                className="h-11 bg-secondary/50"
+              <ImageUrlOrUpload
                 value={logoUrl}
-                onChange={e => setLogoUrl(e.target.value)}
+                onChange={setLogoUrl}
                 placeholder="https://example.com/poster.jpg"
               />
             </div>
