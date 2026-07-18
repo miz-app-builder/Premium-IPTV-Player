@@ -292,6 +292,7 @@ export default function PlayerPage() {
   const touchStartRef = useRef<{ x: number; y: number } | null>(null);
   const channelListRef = useRef<HTMLDivElement>(null);
   const chSentinelRef  = useRef<HTMLDivElement>(null);
+  const movieListRef   = useRef<HTMLDivElement>(null);
 
   const updateProgressMutation = useUpdateProgress();
 
@@ -446,6 +447,19 @@ export default function PlayerPage() {
     }, 120);
     return () => clearTimeout(t);
   }, [currentUrl, allChannels.length]);
+
+  // ── Auto-scroll movie list — bring current item to top of container ────
+  useEffect(() => {
+    if (!movieListRef.current || allMoviesList.length === 0) return;
+    const t = setTimeout(() => {
+      const container = movieListRef.current;
+      const el = container?.querySelector("[data-mv-current='true']") as HTMLElement | null;
+      if (el && container) {
+        container.scrollTop = el.offsetTop - container.offsetTop;
+      }
+    }, 120);
+    return () => clearTimeout(t);
+  }, [currentUrl, allMoviesList.length]);
 
   // ── Landscape hint (once, 2s after first play) ────────────────────────────
   useEffect(() => {
@@ -1948,16 +1962,19 @@ export default function PlayerPage() {
               </div>
 
               {/* ── Scrollable list / grid ──────────────────────────────────── */}
-              <div style={{
-                flex: 1, overflowY: "auto", paddingBottom: safeBottom,
-                ...(mvView === "grid" ? {
-                  display: "grid",
-                  gridTemplateColumns: "repeat(auto-fill, minmax(90px, 1fr))",
-                  gap: 8,
-                  padding: `8px ${safeSide}px ${safeBottom}px`,
-                  alignContent: "start",
-                } : {}),
-              }}>
+              <div
+                ref={movieListRef}
+                style={{
+                  flex: 1, overflowY: "auto", paddingBottom: safeBottom,
+                  ...(mvView === "grid" ? {
+                    display: "grid",
+                    gridTemplateColumns: "repeat(auto-fill, minmax(90px, 1fr))",
+                    gap: 8,
+                    padding: `8px ${safeSide}px ${safeBottom}px`,
+                    alignContent: "start",
+                  } : {}),
+                }}
+              >
                 {filteredMoviesList.map((m: any) => {
                   const isCurrent = m.streamUrl === currentUrl;
                   const initial = m.name.charAt(0).toUpperCase();
@@ -1977,6 +1994,7 @@ export default function PlayerPage() {
                     return (
                       <div
                         key={m.id}
+                        data-mv-current={isCurrent ? "true" : undefined}
                         onClick={playMovie}
                         role="button"
                         tabIndex={0}
@@ -2039,6 +2057,7 @@ export default function PlayerPage() {
                   return (
                     <div
                       key={m.id}
+                      data-mv-current={isCurrent ? "true" : undefined}
                       onClick={playMovie}
                       role="button"
                       tabIndex={0}
