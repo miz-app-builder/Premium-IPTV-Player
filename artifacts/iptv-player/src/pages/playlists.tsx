@@ -582,24 +582,15 @@ export default function PlaylistsPage() {
           { label: "Series",     value: totalSeries,      icon: <Clapperboard className="w-4 h-4" />, color: "text-amber-400",  bg: "bg-amber-500/10",  border: "border-amber-500/20"  },
         ];
         return (
-          <div className="rounded-2xl border border-border/50 bg-card/60 backdrop-blur-sm overflow-hidden">
-            {/* top accent line */}
-            <div className="h-[2px] w-full bg-gradient-to-r from-primary via-purple-500 to-amber-500 opacity-70" />
-            <div className="px-4 py-3 flex items-center justify-between gap-2 border-b border-border/40">
-              <span className="text-[11px] font-bold uppercase tracking-widest text-muted-foreground">Library Overview</span>
-              <span className="text-[10px] text-muted-foreground">{accounts.length} playlist{accounts.length > 1 ? "s" : ""} connected</span>
-            </div>
-            <div className="grid grid-cols-4 divide-x divide-border/40">
-              {summaryStats.map((s) => (
-                <div key={s.label} className="flex flex-col items-center justify-center gap-1.5 py-4 px-2">
-                  <div className={`w-8 h-8 rounded-lg flex items-center justify-center ${s.bg} border ${s.border} ${s.color}`}>
-                    {s.icon}
-                  </div>
-                  <span className={`text-xl font-bold tabular-nums ${s.color}`}>{s.value.toLocaleString()}</span>
-                  <span className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">{s.label}</span>
-                </div>
-              ))}
-            </div>
+          <div className="flex items-center gap-2 px-3 py-2 rounded-xl border border-border/40 bg-card/50 backdrop-blur-sm">
+            <span className="text-[10px] font-bold uppercase tracking-widest text-muted-foreground/60 shrink-0 pr-2 border-r border-border/40">Total</span>
+            {summaryStats.map((s, i) => (
+              <div key={s.label} className={`flex items-center gap-1.5 ${i < summaryStats.length - 1 ? "pr-2 border-r border-border/40" : ""} flex-1 justify-center`}>
+                <span className={`${s.color} opacity-70`}>{s.icon}</span>
+                <span className={`text-sm font-bold tabular-nums ${s.color}`}>{s.value.toLocaleString()}</span>
+                <span className="text-[10px] text-muted-foreground hidden sm:inline">{s.label}</span>
+              </div>
+            ))}
           </div>
         );
       })()}
