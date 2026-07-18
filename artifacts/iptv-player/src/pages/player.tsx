@@ -240,6 +240,11 @@ export default function PlayerPage() {
   const [hlsSubtitleTracks, setHlsSubtitleTracks] = useState<Array<{ id: number; name: string }>>([]);
   const sleepTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
+  // ── Subtitle appearance (synced with /settings localStorage) ─────────────
+  const [subtitleFontSize, setSubtitleFontSize] = useState(() => localStorage.getItem("subtitleFontSize") || "18px");
+  const [subtitleColor, setSubtitleColor]       = useState(() => localStorage.getItem("subtitleColor") || "white");
+  const [subtitleBackground, setSubtitleBg]     = useState(() => localStorage.getItem("subtitleBackground") || "none");
+
   // ── Channel list filter state ─────────────────────────────────────────────
   const [chCategory,     setChCategory]     = useState<string | undefined>(undefined);
   const [chCatOpen,      setChCatOpen]      = useState(false);
@@ -942,6 +947,23 @@ export default function PlayerPage() {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sleepTimer]);
 
+  // ── Subtitle ::cue styles (applied from localStorage prefs) ───────────────
+  useEffect(() => {
+    const bgMap: Record<string, string> = {
+      none: "transparent",
+      semi: "rgba(0,0,0,0.65)",
+      solid: "rgba(0,0,0,1)",
+    };
+    const bg = bgMap[subtitleBackground] ?? "transparent";
+    const existing = document.getElementById("__subtitle-cue-style__");
+    if (existing) existing.remove();
+    const style = document.createElement("style");
+    style.id = "__subtitle-cue-style__";
+    style.textContent = `::cue { font-size: ${subtitleFontSize} !important; color: ${subtitleColor} !important; background: ${bg} !important; }`;
+    document.head.appendChild(style);
+    return () => { style.remove(); };
+  }, [subtitleFontSize, subtitleColor, subtitleBackground]);
+
   // ── Aspect ratio ──────────────────────────────────────────────────────────
   const getVideoStyle = (): React.CSSProperties => {
     switch (aspectRatio) {
@@ -1107,41 +1129,110 @@ export default function PlayerPage() {
             </div>
           </div>
 
-          {/* ── AUDIO & SUBTITLES ── */}
-          {(hlsAudioTracks.length > 1 || hlsSubtitleTracks.length > 0) && (
+          {/* ── AUDIO ── */}
+          {hlsAudioTracks.length > 1 && (
             <div>
-              <span style={sSectionLabel}>Audio &amp; Subtitles</span>
+              <span style={sSectionLabel}>Audio</span>
               <div style={sCard}>
-                {hlsAudioTracks.length > 1 && (
-                  <div style={hlsSubtitleTracks.length > 0 ? sRowStyle : { ...sRowStyle, borderBottom: "none" }}>
-                    <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-                      <div style={sIconBox()}><Music2 style={{ width: 14, height: 14 }} /></div>
-                      <span style={sLabel}>Audio Track</span>
-                    </div>
-                    <select value={selectedAudio} onChange={e => applyAudioTrack(Number(e.target.value))} style={sSelectStyle}>
-                      {hlsAudioTracks.map(track => (
-                        <option key={track.id} value={track.id} style={{ background: "#1a1a1a" }}>{track.name}</option>
-                      ))}
-                    </select>
+                <div style={{ ...sRowStyle, borderBottom: "none" }}>
+                  <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+                    <div style={sIconBox()}><Music2 style={{ width: 14, height: 14 }} /></div>
+                    <span style={sLabel}>Audio Track</span>
                   </div>
-                )}
-                {hlsSubtitleTracks.length > 0 && (
-                  <div style={{ ...sRowStyle, borderBottom: "none" }}>
-                    <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-                      <div style={sIconBox()}><Captions style={{ width: 14, height: 14 }} /></div>
-                      <span style={sLabel}>Subtitles</span>
-                    </div>
-                    <select value={selectedSubtitle} onChange={e => applySubtitle(Number(e.target.value))} style={sSelectStyle}>
-                      <option value={-1} style={{ background: "#1a1a1a" }}>Off</option>
-                      {hlsSubtitleTracks.map(track => (
-                        <option key={track.id} value={track.id} style={{ background: "#1a1a1a" }}>{track.name}</option>
-                      ))}
-                    </select>
-                  </div>
-                )}
+                  <select value={selectedAudio} onChange={e => applyAudioTrack(Number(e.target.value))} style={sSelectStyle}>
+                    {hlsAudioTracks.map(track => (
+                      <option key={track.id} value={track.id} style={{ background: "#1a1a1a" }}>{track.name}</option>
+                    ))}
+                  </select>
+                </div>
               </div>
             </div>
           )}
+
+          {/* ── SUBTITLES ── */}
+          <div>
+            <span style={sSectionLabel}>Subtitles</span>
+            <div style={sCard}>
+              {/* Track selector — always show (Off + HLS tracks if available) */}
+              <div style={sRowStyle}>
+                <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+                  <div style={sIconBox(selectedSubtitle !== -1)}><Captions style={{ width: 14, height: 14 }} /></div>
+                  <div>
+                    <div style={sLabel}>Track</div>
+                    <div style={sSub}>{hlsSubtitleTracks.length === 0 ? "No tracks in stream" : `${hlsSubtitleTracks.length} track${hlsSubtitleTracks.length > 1 ? "s" : ""} available`}</div>
+                  </div>
+                </div>
+                <select
+                  value={selectedSubtitle}
+                  onChange={e => applySubtitle(Number(e.target.value))}
+                  style={{ ...sSelectStyle, opacity: hlsSubtitleTracks.length === 0 ? 0.4 : 1 }}
+                  disabled={hlsSubtitleTracks.length === 0}
+                >
+                  <option value={-1} style={{ background: "#1a1a1a" }}>Off</option>
+                  {hlsSubtitleTracks.map(track => (
+                    <option key={track.id} value={track.id} style={{ background: "#1a1a1a" }}>{track.name}</option>
+                  ))}
+                </select>
+              </div>
+
+              {/* Font size */}
+              <div style={sRowStyle}>
+                <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+                  <div style={sIconBox()}><span style={{ fontSize: 11, fontWeight: 700, color: "rgba(255,255,255,0.55)" }}>Aa</span></div>
+                  <span style={sLabel}>Font Size</span>
+                </div>
+                <select
+                  value={subtitleFontSize}
+                  onChange={e => { setSubtitleFontSize(e.target.value); localStorage.setItem("subtitleFontSize", e.target.value); }}
+                  style={sSelectStyle}
+                >
+                  <option value="14px" style={{ background: "#1a1a1a" }}>Small</option>
+                  <option value="18px" style={{ background: "#1a1a1a" }}>Medium</option>
+                  <option value="22px" style={{ background: "#1a1a1a" }}>Large</option>
+                  <option value="28px" style={{ background: "#1a1a1a" }}>X-Large</option>
+                </select>
+              </div>
+
+              {/* Color */}
+              <div style={sRowStyle}>
+                <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+                  <div style={sIconBox()}>
+                    <div style={{ width: 10, height: 10, borderRadius: "50%", background: subtitleColor === "white" ? "white" : subtitleColor, border: "1px solid rgba(255,255,255,0.2)" }} />
+                  </div>
+                  <span style={sLabel}>Text Color</span>
+                </div>
+                <select
+                  value={subtitleColor}
+                  onChange={e => { setSubtitleColor(e.target.value); localStorage.setItem("subtitleColor", e.target.value); }}
+                  style={sSelectStyle}
+                >
+                  <option value="white" style={{ background: "#1a1a1a" }}>White</option>
+                  <option value="yellow" style={{ background: "#1a1a1a" }}>Yellow</option>
+                  <option value="lime" style={{ background: "#1a1a1a" }}>Green</option>
+                  <option value="cyan" style={{ background: "#1a1a1a" }}>Cyan</option>
+                </select>
+              </div>
+
+              {/* Background */}
+              <div style={{ ...sRowStyle, borderBottom: "none" }}>
+                <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+                  <div style={sIconBox()}>
+                    <div style={{ width: 14, height: 10, borderRadius: 3, background: subtitleBackground === "none" ? "transparent" : subtitleBackground === "semi" ? "rgba(0,0,0,0.6)" : "#000", border: "1px solid rgba(255,255,255,0.25)" }} />
+                  </div>
+                  <span style={sLabel}>Background</span>
+                </div>
+                <select
+                  value={subtitleBackground}
+                  onChange={e => { setSubtitleBg(e.target.value); localStorage.setItem("subtitleBackground", e.target.value); }}
+                  style={sSelectStyle}
+                >
+                  <option value="none" style={{ background: "#1a1a1a" }}>None</option>
+                  <option value="semi" style={{ background: "#1a1a1a" }}>Semi-dark</option>
+                  <option value="solid" style={{ background: "#1a1a1a" }}>Solid black</option>
+                </select>
+              </div>
+            </div>
+          </div>
 
           {/* ── DISPLAY ── */}
           <div>
