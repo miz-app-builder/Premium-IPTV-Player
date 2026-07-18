@@ -19,6 +19,7 @@ import { detectUrlType, urlTypeLabel, urlTypeBadgeClass } from "@/lib/url-type";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
 import { useToast } from "@/hooks/use-toast";
 import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent,
@@ -53,11 +54,11 @@ function useEditChannel() {
   const queryClient = useQueryClient();
   const { toast } = useToast();
   return useMutation({
-    mutationFn: ({ id, name, groupTitle, streamUrl }: { id: number; name: string; groupTitle: string; streamUrl?: string }) =>
+    mutationFn: ({ id, name, groupTitle, streamUrl, logoUrl }: { id: number; name: string; groupTitle: string; streamUrl?: string; logoUrl?: string }) =>
       fetch(`/api/channels/${id}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ name, groupTitle: groupTitle || null, ...(streamUrl ? { streamUrl } : {}) }),
+        body: JSON.stringify({ name, groupTitle: groupTitle || null, logoUrl: logoUrl ?? null, ...(streamUrl ? { streamUrl } : {}) }),
       }).then(r => r.json()),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: getListChannelsQueryKey() });
@@ -70,11 +71,11 @@ function useEditMovie() {
   const queryClient = useQueryClient();
   const { toast } = useToast();
   return useMutation({
-    mutationFn: ({ id, name, category, streamUrl }: { id: number; name: string; category: string; streamUrl?: string }) =>
+    mutationFn: ({ id, name, category, streamUrl, posterUrl, description }: { id: number; name: string; category: string; streamUrl?: string; posterUrl?: string; description?: string }) =>
       fetch(`/api/movies/${id}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ name, category: category || null, streamUrl: streamUrl || null }),
+        body: JSON.stringify({ name, category: category || null, streamUrl: streamUrl || null, posterUrl: posterUrl ?? null, description: description ?? null }),
       }).then(r => r.json()),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: getListMoviesQueryKey() });
@@ -87,11 +88,11 @@ function useEditSeries() {
   const queryClient = useQueryClient();
   const { toast } = useToast();
   return useMutation({
-    mutationFn: ({ id, name, category, streamUrl }: { id: number; name: string; category: string; streamUrl?: string }) =>
+    mutationFn: ({ id, name, category, streamUrl, posterUrl, description }: { id: number; name: string; category: string; streamUrl?: string; posterUrl?: string; description?: string }) =>
       fetch(`/api/series/${id}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ name, category: category || null, streamUrl: streamUrl || null }),
+        body: JSON.stringify({ name, category: category || null, streamUrl: streamUrl || null, posterUrl: posterUrl ?? null, description: description ?? null }),
       }).then(r => r.json()),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: getListSeriesQueryKey() });
@@ -414,7 +415,7 @@ function useDeleteSeries() {
 }
 
 // ─── Edit Item Dialog ─────────────────────────────────────────────────────────
-interface EditItem { id: number; name: string; subtitle: string; streamUrl?: string | null; }
+interface EditItem { id: number; name: string; subtitle: string; streamUrl?: string | null; logoUrl?: string | null; description?: string | null; }
 
 // Parse comma-separated category string → array of trimmed names
 function parseCats(raw: string): string[] {
@@ -577,24 +578,28 @@ function EditItemDialog({
 }: {
   open: boolean; onOpenChange: (o: boolean) => void;
   item: EditItem | null; categoryLabel: string; itemType: ItemType;
-  onSave: (id: number, name: string, category: string, streamUrl: string) => void;
+  onSave: (id: number, name: string, category: string, streamUrl: string, logoUrl: string, description: string) => void;
   isPending: boolean;
 }) {
   const [name, setName] = useState("");
   const [selectedCats, setSelectedCats] = useState<string[]>([]);
   const [streamUrl, setStreamUrl] = useState("");
+  const [logoUrl, setLogoUrl] = useState("");
+  const [description, setDescription] = useState("");
 
   useEffect(() => {
     if (open && item) {
       setName(item.name);
       setSelectedCats(parseCats(item.subtitle));
       setStreamUrl(item.streamUrl ?? "");
+      setLogoUrl(item.logoUrl ?? "");
+      setDescription(item.description ?? "");
     }
   }, [open, item]);
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (item && name.trim()) onSave(item.id, name.trim(), serializeCats(selectedCats), streamUrl.trim());
+    if (item && name.trim()) onSave(item.id, name.trim(), serializeCats(selectedCats), streamUrl.trim(), logoUrl.trim(), description.trim());
   };
 
   const urlType = streamUrl.trim() ? detectUrlType(streamUrl.trim()) : null;
@@ -609,7 +614,7 @@ function EditItemDialog({
         </DialogHeader>
         <form onSubmit={handleSubmit} className="space-y-4 mt-1">
           <div className="space-y-2">
-            <Label>Name</Label>
+            <Label>Name <span className="text-destructive text-xs">*</span></Label>
             <Input
               className="h-11 bg-secondary/50"
               value={name}
@@ -618,23 +623,19 @@ function EditItemDialog({
               autoFocus
             />
           </div>
-          <div className="space-y-2">
-            <Label>{categoryLabel}</Label>
-            <CategoryPicker
-              itemType={itemType}
-              selected={selectedCats}
-              onChange={setSelectedCats}
-            />
-          </div>
+
+          {/* Stream URL */}
           <div className="space-y-2">
             <Label className="flex items-center gap-1.5">
-              <LinkIcon className="w-3.5 h-3.5 text-muted-foreground" /> Stream URL
+              <LinkIcon className="w-3.5 h-3.5 text-muted-foreground" />
+              {itemType === "channel" ? "Stream URL" : "Stream / Video URL"}
+              <span className="text-muted-foreground text-xs">(optional)</span>
             </Label>
             <Input
               className="h-11 bg-secondary/50 font-mono text-xs"
               value={streamUrl}
               onChange={e => setStreamUrl(e.target.value)}
-              placeholder="https://… or leave blank to keep existing"
+              placeholder={itemType === "channel" ? "https://example.com/stream.m3u8" : "YouTube, FTP, MP4, M3U8, or any web URL…"}
             />
             {urlType && (
               <span className={`inline-flex items-center gap-1 text-[10px] font-semibold px-2 py-0.5 rounded-full ${urlTypeBadgeClass(urlType)}`}>
@@ -643,9 +644,69 @@ function EditItemDialog({
               </span>
             )}
           </div>
+
+          {/* Category */}
+          <div className="space-y-2">
+            <Label className="flex items-center gap-1.5">
+              <Tag className="w-3.5 h-3.5 text-muted-foreground" />
+              {categoryLabel}
+              <span className="text-muted-foreground text-xs">(optional)</span>
+            </Label>
+            <CategoryPicker
+              itemType={itemType}
+              selected={selectedCats}
+              onChange={setSelectedCats}
+            />
+          </div>
+
+          {/* Logo URL — channel only */}
+          {itemType === "channel" && (
+            <div className="space-y-2">
+              <Label className="flex items-center gap-1.5">
+                <ImageIcon className="w-3.5 h-3.5 text-muted-foreground" /> Logo URL
+                <span className="text-muted-foreground text-xs">(optional)</span>
+              </Label>
+              <Input
+                className="h-11 bg-secondary/50"
+                value={logoUrl}
+                onChange={e => setLogoUrl(e.target.value)}
+                placeholder="https://example.com/logo.png"
+              />
+            </div>
+          )}
+
+          {/* Poster URL — movie & series */}
+          {(itemType === "movie" || itemType === "series") && (
+            <div className="space-y-2">
+              <Label className="flex items-center gap-1.5">
+                <ImageIcon className="w-3.5 h-3.5 text-muted-foreground" /> Poster URL
+                <span className="text-muted-foreground text-xs">(optional)</span>
+              </Label>
+              <Input
+                className="h-11 bg-secondary/50"
+                value={logoUrl}
+                onChange={e => setLogoUrl(e.target.value)}
+                placeholder="https://example.com/poster.jpg"
+              />
+            </div>
+          )}
+
+          {/* Description — movie & series */}
+          {(itemType === "movie" || itemType === "series") && (
+            <div className="space-y-2">
+              <Label>Description <span className="text-muted-foreground text-xs">(optional)</span></Label>
+              <Textarea
+                className="bg-secondary/50 min-h-[80px] resize-none"
+                value={description}
+                onChange={e => setDescription(e.target.value)}
+                placeholder="Short description…"
+              />
+            </div>
+          )}
+
           <DialogFooter>
             <Button type="button" variant="ghost" onClick={() => onOpenChange(false)}>Cancel</Button>
-            <Button type="submit" disabled={!name.trim() || isPending}>
+            <Button type="submit" disabled={!name.trim() || isPending} className="bg-primary hover:bg-primary/90">
               {isPending ? "Saving…" : "Save Changes"}
             </Button>
           </DialogFooter>
@@ -675,9 +736,9 @@ function CategoryBadges({ subtitle }: { subtitle?: string }) {
 }
 
 function ItemRow({
-  id, name, subtitle, imageUrl, streamUrl, onEdit, onDelete, onPlay,
+  id, name, subtitle, imageUrl, streamUrl, description, onEdit, onDelete, onPlay,
 }: {
-  id: number; name: string; subtitle?: string; imageUrl?: string | null; streamUrl?: string | null;
+  id: number; name: string; subtitle?: string; imageUrl?: string | null; streamUrl?: string | null; description?: string | null;
   onEdit: (item: EditItem) => void;
   onDelete: (id: number) => void;
   onPlay?: () => void;
@@ -719,7 +780,7 @@ function ItemRow({
               <DropdownMenuSeparator />
             </>
           )}
-          <DropdownMenuItem onClick={() => onEdit({ id, name, subtitle: subtitle ?? "", streamUrl })}>
+          <DropdownMenuItem onClick={() => onEdit({ id, name, subtitle: subtitle ?? "", streamUrl, logoUrl: imageUrl, description })}>
             <Pencil className="w-3.5 h-3.5 mr-2 text-blue-400" /> Edit
           </DropdownMenuItem>
           <DropdownMenuSeparator />
@@ -805,8 +866,8 @@ function ChannelsTab({ accountId }: { accountId: number }) {
         item={editItem}
         categoryLabel="Group / Category"
         itemType="channel"
-        onSave={(id, name, category, streamUrl) => {
-          editChannel.mutate({ id, name, groupTitle: category, streamUrl: streamUrl || undefined }, { onSuccess: () => setEditItem(null) });
+        onSave={(id, name, category, streamUrl, logoUrl) => {
+          editChannel.mutate({ id, name, groupTitle: category, streamUrl: streamUrl || undefined, logoUrl: logoUrl || undefined }, { onSuccess: () => setEditItem(null) });
         }}
         isPending={editChannel.isPending}
       />
@@ -864,6 +925,7 @@ function MoviesTab({ accountId }: { accountId: number }) {
               subtitle={m.category ?? undefined}
               imageUrl={m.posterUrl}
               streamUrl={m.streamUrl}
+              description={m.description ?? null}
               onEdit={setEditItem}
               onDelete={setDeleteId}
               onPlay={() => m.streamUrl && navigate(`/player?url=${encodeURIComponent(m.streamUrl)}&title=${encodeURIComponent(m.name)}&type=movie&id=${m.id}&from=/playlists`)}
@@ -887,8 +949,8 @@ function MoviesTab({ accountId }: { accountId: number }) {
         item={editItem}
         categoryLabel="Category"
         itemType="movie"
-        onSave={(id, name, category, streamUrl) => {
-          editMovie.mutate({ id, name, category, streamUrl: streamUrl || undefined }, { onSuccess: () => setEditItem(null) });
+        onSave={(id, name, category, streamUrl, posterUrl, description) => {
+          editMovie.mutate({ id, name, category, streamUrl: streamUrl || undefined, posterUrl: posterUrl || undefined, description: description || undefined }, { onSuccess: () => setEditItem(null) });
         }}
         isPending={editMovie.isPending}
       />
@@ -946,6 +1008,7 @@ function SeriesTab({ accountId }: { accountId: number }) {
               subtitle={s.category ?? undefined}
               imageUrl={s.posterUrl}
               streamUrl={s.streamUrl}
+              description={s.description ?? null}
               onEdit={setEditItem}
               onDelete={setDeleteId}
               onPlay={() => navigate(`/series/${s.id}`)}
@@ -969,8 +1032,8 @@ function SeriesTab({ accountId }: { accountId: number }) {
         item={editItem}
         categoryLabel="Category"
         itemType="series"
-        onSave={(id, name, category, streamUrl) => {
-          editSeries.mutate({ id, name, category, streamUrl: streamUrl || undefined }, { onSuccess: () => setEditItem(null) });
+        onSave={(id, name, category, streamUrl, posterUrl, description) => {
+          editSeries.mutate({ id, name, category, streamUrl: streamUrl || undefined, posterUrl: posterUrl || undefined, description: description || undefined }, { onSuccess: () => setEditItem(null) });
         }}
         isPending={editSeries.isPending}
       />
