@@ -12,6 +12,14 @@ import {
   useGetSettings,
 } from "@workspace/api-client-react";
 import {
+  getCachedAccounts,
+  setCachedAccounts,
+  upsertCachedAccount,
+  patchCachedAccount,
+  removeCachedAccount,
+  type CachedAccount,
+} from "@/lib/playlist-cache";
+import {
   Plus, ListVideo, Server, HardDrive, RefreshCw, Trash2,
   Link as LinkIcon, Lock, Unlock, EyeOff, User, MoreVertical,
   Pencil, ShieldCheck, FileText, Upload, Info, Tv, Film, Clapperboard,
@@ -456,8 +464,24 @@ function PlaylistCard({
 
 // ─── Main Page ────────────────────────────────────────────────────────────────
 export default function PlaylistsPage() {
-  const { data: accounts, isLoading } = useListAccounts();
+  // localStorage-first: show cached data instantly while server fetch runs in background
+  const { data: accounts, isLoading } = useListAccounts({
+    query: {
+      queryKey: getListAccountsQueryKey(),
+      placeholderData: () => {
+        const cached = getCachedAccounts();
+        return cached.length > 0 ? (cached as any) : undefined;
+      },
+    },
+  });
   const { data: settings } = useGetSettings();
+
+  // Whenever server responds with fresh data, persist to localStorage
+  useEffect(() => {
+    if (accounts && Array.isArray(accounts)) {
+      setCachedAccounts(accounts as CachedAccount[]);
+    }
+  }, [accounts]);
   const [isAddOpen, setIsAddOpen] = useState(false);
   const [deleteId, setDeleteId] = useState<number | null>(null);
   const [syncingId, setSyncingId] = useState<number | null>(null);
@@ -487,6 +511,7 @@ export default function PlaylistsPage() {
         queryClient.invalidateQueries({ queryKey: getGetDashboardQueryKey() });
         // Background stream health check — force=true so changed streams get re-probed
         checkAccountStreams(variables.id, { force: true }).catch(() => {});
+        // localStorage is refreshed via the useEffect when the query re-fetches
       },
       onError: (err: any) => {
         setSyncingId(null);
@@ -497,9 +522,10 @@ export default function PlaylistsPage() {
 
   const deleteAccount = useDeleteAccount({
     mutation: {
-      onSuccess: () => {
+      onSuccess: (_data: unknown, variables: { id: number }) => {
         toast({ title: "Playlist deleted" });
         setDeleteId(null);
+        removeCachedAccount(variables.id); // remove from localStorage immediately
         queryClient.invalidateQueries({ queryKey: getListAccountsQueryKey() });
         queryClient.invalidateQueries({ queryKey: getGetDashboardQueryKey() });
       }
@@ -508,7 +534,8 @@ export default function PlaylistsPage() {
 
   const updateAccount = useUpdateAccount({
     mutation: {
-      onSuccess: () => {
+      onSuccess: (_data: unknown, variables: { id: number; data: any }) => {
+        patchCachedAccount(variables.id, variables.data as Partial<CachedAccount>); // update localStorage immediately
         queryClient.invalidateQueries({ queryKey: getListAccountsQueryKey() });
       }
     }
@@ -738,6 +765,24 @@ function AddAccountDialog({ open, onOpenChange }: { open: boolean, onOpenChange:
     mutation: {
       onSuccess: (data: any) => {
         toast({ title: "Playlist added successfully", description: "Syncing content... this may take a few minutes." });
+        // Save to localStorage immediately so it appears instantly on re-visit
+        if (data?.id) {
+          upsertCachedAccount({
+            id: data.id,
+            name: data.name,
+            type: data.type,
+            url: data.url ?? null,
+            serverUrl: data.serverUrl ?? null,
+            username: data.username ?? null,
+            lastSyncedAt: data.lastSyncedAt ?? null,
+            channelCount: data.channelCount ?? 0,
+            movieCount: data.movieCount ?? 0,
+            seriesCount: data.seriesCount ?? 0,
+            isLocked: data.isLocked ?? false,
+            isHidden: data.isHidden ?? false,
+            createdAt: data.createdAt ?? new Date().toISOString(),
+          });
+        }
         queryClient.invalidateQueries({ queryKey: getListAccountsQueryKey() });
         queryClient.invalidateQueries({ queryKey: getGetDashboardQueryKey() });
         onOpenChange(false);
