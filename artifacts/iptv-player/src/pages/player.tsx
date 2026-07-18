@@ -1696,10 +1696,10 @@ export default function PlayerPage() {
               }}>
                 {allSeriesList.map((s: any) => {
                   // Direct series play: match by currentChannelId (updates when prev/next navigates)
-                  // Episode play: playlist items named "<seriesName> - Episode X"
+                  // Episode play: current title starts with "<seriesName> -" or equals series name
                   const isCurrent =
                     (type === "movie" && fromPage === "/series" && s.id === currentChannelId) ||
-                    (!!playlist?.items?.some((it) => it.name.startsWith(s.name + " -") || it.name === s.name));
+                    (type === "episode" && (currentTitle.startsWith(s.name + " -") || currentTitle === s.name));
                   const initial = s.name.charAt(0).toUpperCase();
                   const onClick = () => navigate("/series");
 
