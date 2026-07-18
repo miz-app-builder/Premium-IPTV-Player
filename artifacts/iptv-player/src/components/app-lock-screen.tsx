@@ -26,21 +26,31 @@ export function clearBiometric() {
 }
 export async function registerBiometric(): Promise<boolean> {
   try {
+    // Clear any previously stored credential before re-registering
+    localStorage.removeItem(BIOMETRIC_CRED_KEY);
+
     const challenge = crypto.getRandomValues(new Uint8Array(32));
     const userId = crypto.getRandomValues(new Uint8Array(16));
     const credential = await navigator.credentials.create({
       publicKey: {
         challenge,
-        rp: { name: "Vision", id: window.location.hostname },
-        user: { id: userId, name: "vision-user", displayName: "Vision User" },
+        // Do NOT include rp.id — let the browser default to the current origin.
+        // Specifying it on Replit's shared domain can fail RP-ID validation.
+        rp: { name: "Vision IPTV" },
+        user: { id: userId, name: "vision-user", displayName: "Vision IPTV" },
         pubKeyCredParams: [
-          { type: "public-key", alg: -7 },
-          { type: "public-key", alg: -257 },
+          { type: "public-key", alg: -7 },   // ES256
+          { type: "public-key", alg: -257 }, // RS256
         ],
         authenticatorSelection: {
+          // "platform" = use the device's own biometric (fingerprint / face).
           authenticatorAttachment: "platform",
           userVerification: "required",
-          residentKey: "preferred",
+          // "discouraged" = do NOT create a resident/discoverable credential.
+          // This prevents Chrome from showing the "Save passkey to Google
+          // Password Manager" dialog — it will ask for fingerprint directly.
+          residentKey: "discouraged",
+          requireResidentKey: false,
         },
         timeout: 60000,
         attestation: "none",
@@ -65,7 +75,8 @@ export async function authenticateWithBiometric(): Promise<boolean> {
     const assertion = await navigator.credentials.get({
       publicKey: {
         challenge,
-        rpId: window.location.hostname,
+        // No rpId specified — browser defaults to current origin, matching
+        // how registration was done (no rp.id in registerBiometric).
         allowCredentials: [{ type: "public-key", id: credIdBytes }],
         userVerification: "required",
         timeout: 60000,
