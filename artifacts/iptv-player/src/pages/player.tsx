@@ -12,7 +12,7 @@ import { Slider } from "@/components/ui/slider";
 import { Input } from "@/components/ui/input";
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { useInfiniteQuery, useQueryClient } from "@tanstack/react-query";
-import { listChannels, useListChannelCategories, useUpdateProgress, useGetChannel, getGetChannelQueryKey, getListChannelCategoriesQueryKey, useAddFavorite, useRemoveFavorite, useListSeries, useListMovies } from "@workspace/api-client-react";
+import { listChannels, useListChannelCategories, useUpdateProgress, useGetChannel, getGetChannelQueryKey, getListChannelCategoriesQueryKey, useAddFavorite, useRemoveFavorite, useListSeries, useListMovies, useListSeriesCategories } from "@workspace/api-client-react";
 import { useSkipDuration } from "@/hooks/use-skip-duration";
 import { useLockGate } from "@/hooks/use-lock-gate";
 import { useToast } from "@/hooks/use-toast";
@@ -217,6 +217,12 @@ export default function PlayerPage() {
   const [chSearchOpen,   setChSearchOpen]   = useState(false);
   const [chView,         setChView]         = useState<"list" | "grid">("list");
 
+  // ── Series panel filter state ─────────────────────────────────────────────
+  const [srCategory,   setSrCategory]   = useState<string | undefined>(undefined);
+  const [srSearch,     setSrSearch]     = useState("");
+  const [srSearchOpen, setSrSearchOpen] = useState(false);
+  const [srView,       setSrView]       = useState<"list" | "grid">("list");
+
   // Debounce channel search
   useEffect(() => {
     const t = setTimeout(() => setChDebSearch(chSearch), 300);
@@ -270,10 +276,19 @@ export default function PlayerPage() {
   const { data: chCategories } = useListChannelCategories(undefined, { query: { enabled: type === "channel", queryKey: getListChannelCategoriesQueryKey() } });
 
   // ── Series / Movies list for VOD bottom panel ─────────────────────────────
-  const { data: seriesListData } = useListSeries(undefined, { query: { enabled: type === "episode" || fromPage === "/series" } });
+  const isSeriesPanel = type === "episode" || (type === "movie" && fromPage === "/series");
+  const { data: seriesListData } = useListSeries(undefined, { query: { enabled: isSeriesPanel } });
+  const { data: srCategories }   = useListSeriesCategories(undefined, { query: { enabled: isSeriesPanel } });
   const { data: moviesListData } = useListMovies(undefined, { query: { enabled: type === "movie" && fromPage !== "/series" } });
-  const allSeriesList: any[] = (seriesListData as any)?.items ?? [];
+  const rawSeriesList: any[] = (seriesListData as any)?.items ?? [];
   const allMoviesList: any[] = (moviesListData as any)?.items ?? [];
+
+  // Apply series category filter + search client-side
+  const allSeriesList = rawSeriesList.filter((s: any) => {
+    if (srCategory && s.category !== srCategory) return false;
+    if (srSearch && !s.name.toLowerCase().includes(srSearch.toLowerCase())) return false;
+    return true;
+  });
 
   // ── All-channels query (portrait list — filterable, full 12k+) ────────────
   const {
@@ -1545,71 +1560,167 @@ export default function PlayerPage() {
         }}>
 
           {/* ── Series list panel (episode player OR series-sourced movie) ──── */}
-          {(type === "episode" || (type === "movie" && fromPage === "/series")) && (
+          {isSeriesPanel && (
             <div style={{ flex: 1, display: "flex", flexDirection: "column", overflow: "hidden" }}>
-              {/* Header */}
+              {/* ── Filter bar ─────────────────────────────────────────────── */}
               <div style={{
                 paddingLeft: safeSide, paddingRight: safeSide,
                 paddingTop: 10, paddingBottom: 10,
                 background: "#0d0d0d",
                 borderBottom: "1px solid rgba(255,255,255,0.06)",
                 flexShrink: 0,
-                display: "flex", alignItems: "center", gap: 8,
               }}>
-                <span style={{ color: "rgba(255,255,255,0.9)", fontWeight: 700, fontSize: 13 }}>Series</span>
-                {allSeriesList.length > 0 && (
-                  <span style={{ fontSize: 11, color: "rgba(255,255,255,0.35)", background: "rgba(255,255,255,0.07)", borderRadius: 999, padding: "2px 8px" }}>
-                    {allSeriesList.length}
-                  </span>
+                {/* Row 1: category dropdown + search + grid toggle */}
+                <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                  {/* Category dropdown */}
+                  <div style={{ position: "relative", flex: 1, minWidth: 0 }}>
+                    <select
+                      value={srCategory ?? ""}
+                      onChange={(e) => setSrCategory(e.target.value || undefined)}
+                      style={{
+                        width: "100%", height: 38, borderRadius: 10,
+                        border: "1px solid rgba(255,255,255,0.12)",
+                        background: "rgba(255,255,255,0.07)", color: "white",
+                        fontSize: 13, paddingLeft: 10, paddingRight: 28,
+                        appearance: "none", cursor: "pointer", outline: "none",
+                      }}
+                    >
+                      <option value="">All Series</option>
+                      {(srCategories as any[])?.map((cat: any) => (
+                        <option key={cat.name} value={cat.name}>{cat.name || "Other"}</option>
+                      ))}
+                    </select>
+                    <ChevronDown style={{ position: "absolute", right: 8, top: "50%", transform: "translateY(-50%)", width: 14, height: 14, pointerEvents: "none", color: "rgba(255,255,255,0.4)" }} />
+                  </div>
+
+                  {/* Search toggle */}
+                  <button
+                    onClick={() => { if (srSearchOpen) setSrSearch(""); setSrSearchOpen(p => !p); }}
+                    style={{ width: 38, height: 38, borderRadius: 10, border: "1px solid rgba(255,255,255,0.12)", background: srSearchOpen ? "hsl(var(--primary))" : "rgba(255,255,255,0.07)", color: srSearchOpen ? "white" : "rgba(255,255,255,0.6)", display: "flex", alignItems: "center", justifyContent: "center", cursor: "pointer", flexShrink: 0 }}
+                    title="Search"
+                  >
+                    {srSearchOpen ? <X style={{ width: 15, height: 15 }} /> : <Search style={{ width: 15, height: 15 }} />}
+                  </button>
+
+                  {/* List / Grid toggle */}
+                  <button
+                    onClick={() => setSrView(v => v === "grid" ? "list" : "grid")}
+                    style={{ width: 38, height: 38, borderRadius: 10, border: "1px solid rgba(255,255,255,0.12)", background: "rgba(255,255,255,0.07)", color: "rgba(255,255,255,0.6)", display: "flex", alignItems: "center", justifyContent: "center", cursor: "pointer", flexShrink: 0 }}
+                    title={srView === "grid" ? "List view" : "Grid view"}
+                  >
+                    {srView === "grid" ? <List style={{ width: 15, height: 15 }} /> : <LayoutGrid style={{ width: 15, height: 15 }} />}
+                  </button>
+                </div>
+
+                {/* Row 2: search input */}
+                {srSearchOpen && (
+                  <div style={{ position: "relative", marginTop: 8 }}>
+                    <Search style={{ position: "absolute", left: 10, top: "50%", transform: "translateY(-50%)", width: 14, height: 14, color: "rgba(255,255,255,0.35)", pointerEvents: "none" }} />
+                    <Input
+                      placeholder="Search series…"
+                      value={srSearch}
+                      onChange={(e) => setSrSearch(e.target.value)}
+                      autoFocus
+                      style={{ width: "100%", height: 38, paddingLeft: 34, paddingRight: 12, borderRadius: 10, fontSize: 13, background: "rgba(255,255,255,0.07)", border: "1px solid rgba(255,255,255,0.12)", color: "white" }}
+                    />
+                  </div>
                 )}
               </div>
-              <div style={{ flex: 1, overflowY: "auto", paddingBottom: safeBottom }}>
+
+              {/* ── Scrollable list / grid ──────────────────────────────────── */}
+              <div style={{
+                flex: 1, overflowY: "auto", paddingBottom: safeBottom,
+                ...(srView === "grid" ? {
+                  display: "grid",
+                  gridTemplateColumns: "repeat(auto-fill, minmax(90px, 1fr))",
+                  gap: 8,
+                  padding: `8px ${safeSide}px ${safeBottom}px`,
+                  alignContent: "start",
+                } : {}),
+              }}>
                 {allSeriesList.map((s: any) => {
-                  // current series = the one whose episodes are in the playlist
                   const isCurrent = playlist?.items?.some((it) => it.name.startsWith(s.name));
                   const initial = s.name.charAt(0).toUpperCase();
+                  const onClick = () => navigate("/series");
+
+                  /* ── Grid card ─────────────────────────────────────────── */
+                  if (srView === "grid") {
+                    return (
+                      <div
+                        key={s.id}
+                        onClick={onClick}
+                        role="button"
+                        tabIndex={0}
+                        onKeyDown={(e) => e.key === "Enter" && onClick()}
+                        style={{
+                          position: "relative",
+                          display: "flex", flexDirection: "column", alignItems: "center",
+                          gap: 6, padding: "10px 6px",
+                          background: isCurrent ? "rgba(225,29,72,0.15)" : "rgba(255,255,255,0.04)",
+                          border: isCurrent ? "1.5px solid hsl(var(--primary))" : "1.5px solid transparent",
+                          borderRadius: 12, cursor: "pointer", width: "100%",
+                          transition: "background 0.15s", outline: "none",
+                        }}
+                      >
+                        {/* Poster / avatar */}
+                        <div style={{
+                          width: 52, height: 52, borderRadius: 10,
+                          background: isCurrent ? "hsl(var(--primary))" : "rgba(255,255,255,0.1)",
+                          display: "flex", alignItems: "center", justifyContent: "center",
+                          fontSize: 20, fontWeight: 700, color: isCurrent ? "white" : "rgba(255,255,255,0.5)",
+                          overflow: "hidden", flexShrink: 0,
+                        }}>
+                          {s.posterUrl ? <img src={s.posterUrl} alt="" style={{ width: "100%", height: "100%", objectFit: "cover" }} /> : initial}
+                        </div>
+                        <span style={{ fontSize: 10, textAlign: "center", color: isCurrent ? "white" : "rgba(255,255,255,0.7)", fontWeight: isCurrent ? 700 : 400, lineHeight: 1.2, maxWidth: "100%", overflow: "hidden", display: "-webkit-box", WebkitLineClamp: 2, WebkitBoxOrient: "vertical" }}>
+                          {s.name}
+                        </span>
+                        {isCurrent && (
+                          <span style={{ position: "absolute", top: 5, right: 5, fontSize: 7, fontWeight: 700, letterSpacing: 0.5, padding: "2px 5px", borderRadius: 999, background: "hsl(var(--primary))", color: "white" }}>NOW</span>
+                        )}
+                      </div>
+                    );
+                  }
+
+                  /* ── List row ──────────────────────────────────────────── */
                   return (
                     <div
                       key={s.id}
-                      onClick={() => navigate("/series")}
+                      onClick={onClick}
                       role="button"
                       tabIndex={0}
-                      onKeyDown={(e) => e.key === "Enter" && navigate("/series")}
+                      onKeyDown={(e) => e.key === "Enter" && onClick()}
                       style={{
                         width: "100%", display: "flex", alignItems: "center", gap: 10,
-                        padding: "10px 12px",
+                        padding: "9px 12px",
                         background: isCurrent ? "rgba(225,29,72,0.12)" : "transparent",
                         borderLeft: isCurrent ? "3px solid hsl(var(--primary))" : "3px solid transparent",
                         borderBottom: "1px solid rgba(255,255,255,0.04)",
-                        cursor: "pointer",
-                        transition: "background 0.15s", outline: "none",
+                        cursor: "pointer", transition: "background 0.15s", outline: "none",
                       }}
                     >
-                      {/* Avatar / poster */}
+                      {/* Poster / avatar */}
                       <div style={{
-                        width: 36, height: 36, borderRadius: 8, flexShrink: 0,
+                        width: 40, height: 40, borderRadius: 8, flexShrink: 0,
                         background: isCurrent ? "hsl(var(--primary))" : "rgba(255,255,255,0.08)",
                         display: "flex", alignItems: "center", justifyContent: "center",
-                        fontSize: 14, fontWeight: 700,
-                        color: isCurrent ? "white" : "rgba(255,255,255,0.5)",
+                        fontSize: 16, fontWeight: 700, color: isCurrent ? "white" : "rgba(255,255,255,0.5)",
                         overflow: "hidden",
                       }}>
-                        {s.posterUrl
-                          ? <img src={s.posterUrl} alt="" style={{ width: "100%", height: "100%", objectFit: "cover" }} />
-                          : initial}
+                        {s.posterUrl ? <img src={s.posterUrl} alt="" style={{ width: "100%", height: "100%", objectFit: "cover" }} /> : initial}
                       </div>
-                      {/* Name + meta */}
+                      {/* Name + category */}
                       <div style={{ flex: 1, minWidth: 0 }}>
                         <div style={{
-                          fontSize: 13, fontWeight: isCurrent ? 700 : 400,
+                          fontSize: 13, fontWeight: isCurrent ? 700 : 500,
                           overflow: "hidden", whiteSpace: "nowrap", textOverflow: "ellipsis",
-                          color: isCurrent ? "white" : "rgba(255,255,255,0.8)",
+                          color: isCurrent ? "white" : "rgba(255,255,255,0.85)",
                         }}>
                           {s.name}
                         </div>
-                        {isCurrent && (
-                          <div style={{ fontSize: 9, color: "hsl(var(--primary))", fontWeight: 700, marginTop: 2, letterSpacing: 0.5 }}>
-                            NOW PLAYING
+                        {(s.category || isCurrent) && (
+                          <div style={{ fontSize: 11, marginTop: 2, color: isCurrent ? "hsl(var(--primary))" : "rgba(255,255,255,0.4)", fontWeight: isCurrent ? 700 : 400 }}>
+                            {isCurrent ? "NOW PLAYING" : s.category}
                           </div>
                         )}
                       </div>
