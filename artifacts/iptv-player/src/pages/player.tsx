@@ -463,7 +463,7 @@ export default function PlayerPage() {
       }
     }, 120);
     return () => clearTimeout(t);
-  }, [currentUrl, allMoviesList.length]);
+  }, [currentChannelId, allMoviesList.length]);
 
   // ── Auto-scroll series list — bring current item to top of container ───
   useEffect(() => {
@@ -1998,7 +1998,7 @@ export default function PlayerPage() {
                 }}
               >
                 {filteredMoviesList.map((m: any) => {
-                  const isCurrent = m.streamUrl === currentUrl;
+                  const isCurrent = m.id != null && m.id === currentChannelId;
                   const initial = m.name.charAt(0).toUpperCase();
                   const playMovie = () => {
                     if (isCurrent || !m.streamUrl) return;
