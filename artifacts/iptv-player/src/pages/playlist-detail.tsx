@@ -13,7 +13,7 @@ import {
 import {
   ArrowLeft, Search, Tv, Film, Clapperboard, Trash2,
   ChevronDown, X, Play, Pencil, Plus, Tag, Link as LinkIcon, Image as ImageIcon,
-  Youtube,
+  Youtube, MoreVertical,
 } from "lucide-react";
 import { detectUrlType, urlTypeLabel, urlTypeBadgeClass } from "@/lib/url-type";
 import { Button } from "@/components/ui/button";
@@ -27,6 +27,10 @@ import {
 import {
   Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter,
 } from "@/components/ui/dialog";
+import {
+  DropdownMenu, DropdownMenuContent, DropdownMenuItem,
+  DropdownMenuSeparator, DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 type Tab = "channels" | "movies" | "series";
@@ -695,30 +699,38 @@ function ItemRow({
         <CategoryBadges subtitle={subtitle} />
       </div>
 
-      {/* Actions */}
-      <div className="flex items-center gap-1 opacity-100 sm:opacity-0 sm:group-hover:opacity-100 transition-opacity shrink-0">
-        {onPlay && (
-          <Button size="icon" variant="ghost" className="h-7 w-7 text-muted-foreground hover:text-primary" onClick={onPlay}>
-            <Play className="w-3.5 h-3.5" />
+      {/* 3-dot menu */}
+      <DropdownMenu>
+        <DropdownMenuTrigger asChild>
+          <Button
+            size="icon"
+            variant="ghost"
+            className="h-7 w-7 text-muted-foreground hover:text-foreground shrink-0"
+          >
+            <MoreVertical className="w-4 h-4" />
           </Button>
-        )}
-        <Button
-          size="icon"
-          variant="ghost"
-          className="h-7 w-7 text-muted-foreground hover:text-blue-400 hover:bg-blue-400/10"
-          onClick={() => onEdit({ id, name, subtitle: subtitle ?? "", streamUrl })}
-        >
-          <Pencil className="w-3.5 h-3.5" />
-        </Button>
-        <Button
-          size="icon"
-          variant="ghost"
-          className="h-7 w-7 text-muted-foreground hover:text-destructive hover:bg-destructive/10"
-          onClick={() => onDelete(id)}
-        >
-          <Trash2 className="w-3.5 h-3.5" />
-        </Button>
-      </div>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end" className="w-40">
+          {onPlay && (
+            <>
+              <DropdownMenuItem onClick={onPlay}>
+                <Play className="w-3.5 h-3.5 mr-2 text-primary" /> Play
+              </DropdownMenuItem>
+              <DropdownMenuSeparator />
+            </>
+          )}
+          <DropdownMenuItem onClick={() => onEdit({ id, name, subtitle: subtitle ?? "", streamUrl })}>
+            <Pencil className="w-3.5 h-3.5 mr-2 text-blue-400" /> Edit
+          </DropdownMenuItem>
+          <DropdownMenuSeparator />
+          <DropdownMenuItem
+            onClick={() => onDelete(id)}
+            className="text-destructive focus:bg-destructive/10 focus:text-destructive"
+          >
+            <Trash2 className="w-3.5 h-3.5 mr-2" /> Delete
+          </DropdownMenuItem>
+        </DropdownMenuContent>
+      </DropdownMenu>
     </div>
   );
 }
